@@ -1,0 +1,28 @@
+{
+  "name": "tempo-docs",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "node scripts/check.mjs",
+    "check:api": "node scripts/check-api.mjs",
+    "check:glyphs": "node scripts/check-glyphs.mjs",
+    "check:cpp-snippets": "node scripts/check-cpp-snippets.mjs",
+    "check:links": "node scripts/check-links.mjs",
+    "test:ui": "node --test --test-concurrency=1 scripts/ui.test.mjs",
+    "test:content": "node --test scripts/content.test.mjs scripts/checks.test.mjs",
+    "test:budget": "node --test scripts/budget.test.mjs",
+    "test:text": "node --test scripts/docs-text.test.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "^0.30.0",
+    "@pagefind/default-ui": "1.5.2",
+    "astro": "^5.0.0"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "sharp": "^0.34.5",
+    "subset-font": "^2.7.0"
+  }
+}

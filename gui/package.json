@@ -1,0 +1,22 @@
+{
+  "name": "path-editor",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "npm --prefix web run dev",
+    "check": "npm --prefix web run check",
+    "test": "npm --prefix web test --",
+    "icons": "node scripts/generateIcons.mjs",
+    "build": "node scripts/build.mjs",
+    "serve": "node scripts/serve.mjs",
+    "desktop": "node scripts/desktop.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "MIT OR Apache-2.0",
+  "description": "",
+  "type": "module",
+  "devDependencies": {
+    "@tauri-apps/api": "^2.11.0",
+    "@tauri-apps/cli": "^2.11.2"
+  }
+}

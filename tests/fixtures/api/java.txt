@@ -1,0 +1,1103 @@
+com.tempo.Alliance :: public boolean isOppositeOf(Alliance other)
+com.tempo.Alliance :: public byte code()
+com.tempo.Alliance :: public enum Alliance
+com.tempo.Alliance :: public static Alliance fromDriverStation()
+com.tempo.Angles :: public final class Angles
+com.tempo.Angles :: public static Rotation2d deg(double degrees)
+com.tempo.Angles :: public static Rotation2d rad(double radians)
+com.tempo.Angles :: public static Rotation2d turnFraction(double fraction)
+com.tempo.Arrival :: public final class Arrival
+com.tempo.Arrival :: public static Arrival pause(edu.wpi.first.units.measure.Time duration)
+com.tempo.Arrival :: public static Arrival through(double fraction)
+com.tempo.Arrival :: public static final Arrival STOP
+com.tempo.Arrival :: public static final Arrival THROUGH
+com.tempo.Auto :: public interface Auto
+com.tempo.AvoidZone :: public sealed interface AvoidZone
+com.tempo.Bias :: public String toString()
+com.tempo.Bias :: public boolean equals(Object other)
+com.tempo.Bias :: public double directionRad()
+com.tempo.Bias :: public double reachM()
+com.tempo.Bias :: public final class Bias
+com.tempo.Bias :: public int hashCode()
+com.tempo.Bias :: public static Bias toward(Angle direction, Distance reach)
+com.tempo.Bias :: public static Bias toward(Angle direction, double reachM)
+com.tempo.Bias :: public static Bias toward(Rotation2d direction, Distance reach)
+com.tempo.Bias :: public static Bias toward(Rotation2d direction, double reachM)
+com.tempo.Bias :: public static Bias toward(double directionRad, Distance reach)
+com.tempo.Bias :: public static Bias toward(double directionRad, double reachM)
+com.tempo.CommandEffect :: public final class CommandEffect
+com.tempo.CommandEffect :: public static CommandEffect clear()
+com.tempo.CommandEffect :: public static CommandEffect none()
+com.tempo.CommandEffect :: public static CommandEffect set(RobotExtension extension)
+com.tempo.CommandEffect :: public static CommandEffect set(String extensionName)
+com.tempo.CommandEffect :: public static CommandEffect whileRunning(RobotExtension extension)
+com.tempo.CommandEffect :: public static CommandEffect whileRunning(String extensionName)
+com.tempo.CommandEffect.Kind :: public enum Kind
+com.tempo.CommandRegistry :: public CommandRegistry bind(String id, Object command, CommandEffect effect)
+com.tempo.CommandRegistry :: public CommandRegistry bind(String id, Runnable action, CommandEffect effect)
+com.tempo.CommandRegistry :: public CommandRegistry bind(String id, java.util.function.BooleanSupplier check
+com.tempo.CommandRegistry :: public final class CommandRegistry extends com.tempo.wpi.CommandResults.Registry
+com.tempo.CommandRegistry.ResolvedEffect :: public record ResolvedEffect(CommandEffect.Kind kind, RobotExtension ext)
+com.tempo.Composer :: public Composer aimTarget(
+com.tempo.Composer :: public Composer aimTarget(Condition condition
+com.tempo.Composer :: public Composer aimTarget(Condition condition, HeadingSupplier heading)
+com.tempo.Composer :: public Composer aimTarget(Condition condition, HeadingSupplier heading, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer aimTarget(Condition condition, HeadingSupplier heading, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer aimTarget(Condition condition, Pose2d point)
+com.tempo.Composer :: public Composer aimTarget(Condition condition, edu.wpi.first.math.geometry.Translation2d point)
+com.tempo.Composer :: public Composer aimTarget(HeadingSupplier heading)
+com.tempo.Composer :: public Composer aimTarget(HeadingSupplier heading, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer aimTarget(HeadingSupplier heading, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer aimTarget(Pose2d point)
+com.tempo.Composer :: public Composer aimTarget(Pose2d point, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer aimTarget(Pose2d point, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer aimTarget(Supplier<edu.wpi.first.math.geometry.Translation2d> point)
+com.tempo.Composer :: public Composer aimTarget(double fraction
+com.tempo.Composer :: public Composer aimTarget(double fraction, HeadingSupplier heading)
+com.tempo.Composer :: public Composer aimTarget(double fraction, HeadingSupplier heading, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer aimTarget(double fraction, HeadingSupplier heading, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer aimTarget(double fraction, Pose2d point)
+com.tempo.Composer :: public Composer aimTarget(double fraction, Supplier<edu.wpi.first.math.geometry.Translation2d> point)
+com.tempo.Composer :: public Composer aimTarget(double fraction, edu.wpi.first.math.geometry.Translation2d point)
+com.tempo.Composer :: public Composer aimTarget(double from, double to
+com.tempo.Composer :: public Composer aimTarget(double from, double to, HeadingSupplier heading)
+com.tempo.Composer :: public Composer aimTarget(double from, double to, HeadingSupplier heading, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer aimTarget(double from, double to, HeadingSupplier heading, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer aimTarget(double from, double to, Pose2d point)
+com.tempo.Composer :: public Composer aimTarget(double from, double to, edu.wpi.first.math.geometry.Translation2d point)
+com.tempo.Composer :: public Composer aimTarget(edu.wpi.first.math.geometry.Translation2d point)
+com.tempo.Composer :: public Composer aimTarget(edu.wpi.first.math.geometry.Translation2d point, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer aimTarget(edu.wpi.first.math.geometry.Translation2d point, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer allow(Zone zone)
+com.tempo.Composer :: public Composer arrival(Arrival arrival)
+com.tempo.Composer :: public Composer arriveWith(Object commandValue)
+com.tempo.Composer :: public Composer arriveWith(Supplier<?> factory
+com.tempo.Composer :: public Composer arriveWith(Supplier<?> factory)
+com.tempo.Composer :: public Composer arriveWith(double fraction, Object commandValue)
+com.tempo.Composer :: public Composer arriveWith(double fraction, Supplier<?> factory
+com.tempo.Composer :: public Composer arriveWith(double fraction, Supplier<?> factory)
+com.tempo.Composer :: public Composer arriveWithin(
+com.tempo.Composer :: public Composer avoid(Region region)
+com.tempo.Composer :: public Composer control(Control control)
+com.tempo.Composer :: public Composer cross(Terrain terrain)
+com.tempo.Composer :: public Composer curve(CurveStyle curve)
+com.tempo.Composer :: public Composer endWhen(BooleanSupplier trigger)
+com.tempo.Composer :: public Composer extension(RobotExtension extension)
+com.tempo.Composer :: public Composer facingTravel()
+com.tempo.Composer :: public Composer finallyDo(Runnable action)
+com.tempo.Composer :: public Composer gains(FollowerGains gains)
+com.tempo.Composer :: public Composer gains(PIDConstants translation, PIDConstants rotation)
+com.tempo.Composer :: public Composer giveUpAfter(edu.wpi.first.units.measure.Time duration)
+com.tempo.Composer :: public Composer ignore(Zone zone)
+com.tempo.Composer :: public Composer limits(TrajectoryConstraints constraints)
+com.tempo.Composer :: public Composer limits(double maxVelocityMps, double maxAccelerationMps2
+com.tempo.Composer :: public Composer noReplanning()
+com.tempo.Composer :: public Composer originAlliance(Alliance origin)
+com.tempo.Composer :: public Composer preplanAhead(int n)
+com.tempo.Composer :: public Composer replanning(ReplanSettings settings)
+com.tempo.Composer :: public Composer replanning(com.tempo.config.ReplanningConfigs config)
+com.tempo.Composer :: public Composer resetOdometry(boolean reset)
+com.tempo.Composer :: public Composer rotationKey(double position)
+com.tempo.Composer :: public Composer rotationLock(double position)
+com.tempo.Composer :: public Composer rotationTarget(
+com.tempo.Composer :: public Composer rotationTarget(double fraction, Rotation2d heading)
+com.tempo.Composer :: public Composer rotationTarget(double fraction, Rotation2d heading, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer rotationTarget(double fraction, Rotation2d heading, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer rotationTarget(double fraction, double headingRad)
+com.tempo.Composer :: public Composer rotationTarget(double fraction, double headingRad, AngularVelocity turnRate)
+com.tempo.Composer :: public Composer rotationTarget(double fraction, double headingRad, double turnRateRadPerSec)
+com.tempo.Composer :: public Composer rotationTarget(double fraction, edu.wpi.first.units.measure.Angle heading)
+com.tempo.Composer :: public Composer run(Condition when, Object commandValue)
+com.tempo.Composer :: public Composer run(Condition when, Runnable action)
+com.tempo.Composer :: public Composer run(Condition when, Setlist setlist)
+com.tempo.Composer :: public Composer run(Condition when, Supplier<?> factory
+com.tempo.Composer :: public Composer run(Condition when, Supplier<?> factory)
+com.tempo.Composer :: public Composer run(double fraction, Object commandValue)
+com.tempo.Composer :: public Composer run(double fraction, Runnable action)
+com.tempo.Composer :: public Composer run(double fraction, Setlist setlist)
+com.tempo.Composer :: public Composer run(double fraction, Supplier<?> factory
+com.tempo.Composer :: public Composer run(double fraction, Supplier<?> factory)
+com.tempo.Composer :: public Composer run(double from, double to, Object commandValue)
+com.tempo.Composer :: public Composer run(double from, double to, Runnable action)
+com.tempo.Composer :: public Composer run(double from, double to, Runnable onStart, Runnable onEnd)
+com.tempo.Composer :: public Composer run(double from, double to, Setlist setlist)
+com.tempo.Composer :: public Composer run(double from, double to, Supplier<?> factory
+com.tempo.Composer :: public Composer run(double from, double to, Supplier<?> factory)
+com.tempo.Composer :: public Composer runAfter(BooleanSupplier check)
+com.tempo.Composer :: public Composer runAfter(Object commandValue)
+com.tempo.Composer :: public Composer runAfter(Runnable action)
+com.tempo.Composer :: public Composer runAfter(Setlist setlist)
+com.tempo.Composer :: public Composer runAfter(Supplier<?> factory
+com.tempo.Composer :: public Composer runAfter(Supplier<?> factory)
+com.tempo.Composer :: public Composer runBefore(BooleanSupplier check)
+com.tempo.Composer :: public Composer runBefore(Object commandValue)
+com.tempo.Composer :: public Composer runBefore(Runnable action)
+com.tempo.Composer :: public Composer runBefore(Setlist setlist)
+com.tempo.Composer :: public Composer runBefore(Supplier<?> factory
+com.tempo.Composer :: public Composer runBefore(Supplier<?> factory)
+com.tempo.Composer :: public Composer runOnFailure(Object fallbackValue)
+com.tempo.Composer :: public Composer runOnFailure(Runnable action)
+com.tempo.Composer :: public Composer runOnFailure(Supplier<?> factory
+com.tempo.Composer :: public Composer runOnFailure(Supplier<?> factory)
+com.tempo.Composer :: public Composer runWhile(Condition condition, Object commandValue)
+com.tempo.Composer :: public Composer runWhile(Condition condition, Runnable onStart)
+com.tempo.Composer :: public Composer runWhile(Condition condition, Runnable onStart, Runnable onEnd)
+com.tempo.Composer :: public Composer runWhile(Condition condition, Setlist setlist)
+com.tempo.Composer :: public Composer speed(Speed level)
+com.tempo.Composer :: public Composer stayWithin(Region region)
+com.tempo.Composer :: public Composer stayWithin(Zone zone)
+com.tempo.Composer :: public Composer to(Pose2d pose)
+com.tempo.Composer :: public Composer to(Pose2d pose, Bias bias)
+com.tempo.Composer :: public Composer to(PoseSupplier target)
+com.tempo.Composer :: public Composer to(Supplier<edu.wpi.first.math.geometry.Translation2d> target)
+com.tempo.Composer :: public Composer to(double x, double y)
+com.tempo.Composer :: public Composer to(double x, double y, Bias bias)
+com.tempo.Composer :: public Composer to(double x, double y, Rotation2d heading)
+com.tempo.Composer :: public Composer to(double x, double y, Rotation2d heading, Bias bias)
+com.tempo.Composer :: public Composer to(edu.wpi.first.math.geometry.Translation2d target)
+com.tempo.Composer :: public Composer to(edu.wpi.first.math.geometry.Translation2d target, Bias bias)
+com.tempo.Composer :: public Composer waitUntil(BooleanSupplier check)
+com.tempo.Composer :: public Composer waitUntil(BooleanSupplier check, Time timeout)
+com.tempo.Composer :: public Lifecycle lifecycle()
+com.tempo.Composer :: public Optional<Pose2d> getEndPose()
+com.tempo.Composer :: public Optional<Pose2d> getStartPose()
+com.tempo.Composer :: public RouteHandle handle()
+com.tempo.Composer :: public SegmentSpec withExtension(RobotExtension newExtension)
+com.tempo.Composer :: public SegmentSpec withReplanSettings(ReplanSettings newReplanSettings)
+com.tempo.Composer :: public SegmentSpec(
+com.tempo.Composer :: public boolean isFinished()
+com.tempo.Composer :: public boolean isFrozen()
+com.tempo.Composer :: public final class Composer implements com.tempo.wpi.Step, Auto, com.tempo.wpi.CommandResults.Value
+com.tempo.Composer :: public static Composer startAt(Pose2d pose)
+com.tempo.Composer :: public static Composer startAt(Pose2d pose, Bias bias)
+com.tempo.Composer :: public static Composer startAt(double x, double y, Rotation2d heading, Bias bias)
+com.tempo.Composer :: public static Composer startAt(double x, double y, double headingRad, Bias bias)
+com.tempo.Composer :: public static NamedBuilder named(String name)
+com.tempo.Composer :: public void cancel()
+com.tempo.Composer :: public void schedule()
+com.tempo.Composer :: public void start()
+com.tempo.Composer :: public void warmup()
+com.tempo.Composer.Crossing :: public Crossing
+com.tempo.Composer.Crossing :: public Crossing(String id, double allowanceM)
+com.tempo.Composer.NamedBuilder :: public Composer startAt(Pose2d pose)
+com.tempo.Composer.NamedBuilder :: public Composer startAt(Pose2d pose, Bias bias)
+com.tempo.Composer.NamedBuilder :: public Composer startAt(double x, double y, Rotation2d heading, Bias bias)
+com.tempo.Composer.NamedBuilder :: public Composer startAt(double x, double y, double headingRad, Bias bias)
+com.tempo.Composer.NamedBuilder :: public Composer to(Pose2d target)
+com.tempo.Composer.NamedBuilder :: public Composer to(Pose2d target, Bias bias)
+com.tempo.Composer.NamedBuilder :: public Composer to(PoseSupplier target)
+com.tempo.Composer.NamedBuilder :: public Composer to(Supplier<edu.wpi.first.math.geometry.Translation2d> target)
+com.tempo.Composer.NamedBuilder :: public Composer to(double x, double y)
+com.tempo.Composer.NamedBuilder :: public Composer to(double x, double y, Bias bias)
+com.tempo.Composer.NamedBuilder :: public Composer to(double x, double y, Rotation2d heading)
+com.tempo.Composer.NamedBuilder :: public Composer to(double x, double y, Rotation2d heading, Bias bias)
+com.tempo.Composer.NamedBuilder :: public Composer to(edu.wpi.first.math.geometry.Translation2d target)
+com.tempo.Composer.NamedBuilder :: public Composer to(edu.wpi.first.math.geometry.Translation2d target, Bias bias)
+com.tempo.Composer.NamedBuilder :: public static final class NamedBuilder
+com.tempo.Condition :: public Condition and(Condition other)
+com.tempo.Condition :: public Condition and(java.util.function.BooleanSupplier check)
+com.tempo.Condition :: public Condition not()
+com.tempo.Condition :: public Condition or(Condition other)
+com.tempo.Condition :: public Condition or(java.util.function.BooleanSupplier check)
+com.tempo.Condition :: public final class Condition
+com.tempo.Condition :: public static Condition always()
+com.tempo.Condition :: public static Condition entered(String zoneName)
+com.tempo.Condition :: public static Condition exited(String zoneName)
+com.tempo.Condition :: public static Condition inside(String zoneName)
+com.tempo.Condition :: public static Condition matchTime(edu.wpi.first.units.measure.Time elapsed)
+com.tempo.Condition :: public static Condition near(edu.wpi.first.math.geometry.Pose2d point
+com.tempo.Condition :: public static Condition near(edu.wpi.first.math.geometry.Translation2d point
+com.tempo.Condition :: public static Condition passed(String markerName)
+com.tempo.Condition :: public static Condition progress(double fraction)
+com.tempo.Condition :: public static Condition remaining(edu.wpi.first.units.measure.Distance distance)
+com.tempo.Condition :: public static Condition when(java.util.function.BooleanSupplier predicate)
+com.tempo.Control :: public Control thenFilter(UnaryOperator<ChassisSpeeds> filter)
+com.tempo.Control :: public PathFollower hook()
+com.tempo.Control :: public final class Control
+com.tempo.Control :: public static Control custom(PathFollower follower)
+com.tempo.Control :: public static Control custom(Supplier<? extends PathFollower> factory)
+com.tempo.Control :: public static Control standard()
+com.tempo.Control.Base :: public enum Base
+com.tempo.ControlContext :: public ControlContext(Pose2d robotPose, Pose2d setpointPose, double setpointVxMps
+com.tempo.ControlContext :: public edu.wpi.first.units.measure.Time elapsed()
+com.tempo.ControlContext :: public record ControlContext(
+com.tempo.CoroutineBody :: public interface CoroutineBody<C>
+com.tempo.CurveStyle :: public byte code()
+com.tempo.CurveStyle :: public enum CurveStyle
+com.tempo.Distances :: public final class Distances
+com.tempo.Distances :: public static Distance feet(double ft)
+com.tempo.Distances :: public static Distance inches(double in)
+com.tempo.Distances :: public static Distance meters(double m)
+com.tempo.ExtensionRegistry :: public ExtensionRegistry define(String name, RobotExtension extension)
+com.tempo.ExtensionRegistry :: public RobotExtension get(String name)
+com.tempo.ExtensionRegistry :: public final class ExtensionRegistry
+com.tempo.Field :: public final class Field
+com.tempo.Field :: public static Pose2d mirror(Pose2d pose)
+com.tempo.Field :: public static boolean contains(String zoneId, edu.wpi.first.math.geometry.Translation2d point)
+com.tempo.Field :: public static double length()
+com.tempo.Field :: public static double width()
+com.tempo.Field :: public static edu.wpi.first.math.geometry.Translation2d center()
+com.tempo.Field :: public static edu.wpi.first.math.geometry.Translation2d mirror(
+com.tempo.FollowerGains :: public FollowerGains
+com.tempo.FollowerGains :: public FollowerGains(
+com.tempo.FollowerGains :: public double kdTheta()
+com.tempo.FollowerGains :: public double kdXy()
+com.tempo.FollowerGains :: public double kiTheta()
+com.tempo.FollowerGains :: public double kiXy()
+com.tempo.FollowerGains :: public double kpTheta()
+com.tempo.FollowerGains :: public double kpXy()
+com.tempo.FollowerGains :: public record FollowerGains(PIDConstants translation, PIDConstants rotation)
+com.tempo.FollowerGains :: public static FollowerGains defaults()
+com.tempo.GamePack :: public ElementKind elementKind(String id)
+com.tempo.GamePack :: public Path sourcePath()
+com.tempo.GamePack :: public String avoidZoneId(int index)
+com.tempo.GamePack :: public boolean hasElement(String id)
+com.tempo.GamePack :: public boolean isRotationallySymmetric()
+com.tempo.GamePack :: public boolean pointInObstacle(
+com.tempo.GamePack :: public boolean pointInZone(edu.wpi.first.math.geometry.Translation2d point, String zoneId)
+com.tempo.GamePack :: public double fieldLengthM()
+com.tempo.GamePack :: public double fieldWidthM()
+com.tempo.GamePack :: public double[] elementBounds(String id)
+com.tempo.GamePack :: public final class GamePack implements AutoCloseable
+com.tempo.GamePack :: public int avoidZoneCount()
+com.tempo.GamePack :: public int avoidZoneIndex(String id)
+com.tempo.GamePack :: public int terrainIndex(String id)
+com.tempo.GamePack :: public static GamePack bundled(GamePacks pack)
+com.tempo.GamePack :: public static GamePack bundled(String id)
+com.tempo.GamePack :: public static GamePack fromToml(String toml)
+com.tempo.GamePack :: public static GamePack load(Path tomlPath) throws IOException
+com.tempo.GamePack :: public void close()
+com.tempo.GamePack.ElementKind :: public enum ElementKind
+com.tempo.GamePacks :: public String gameName()
+com.tempo.GamePacks :: public String id()
+com.tempo.GamePacks :: public enum GamePacks
+com.tempo.GamePacks :: public int year()
+com.tempo.GamePacks :: public static GamePack CRESCENDO_2024()
+com.tempo.GamePacks :: public static GamePack REBUILT_2026()
+com.tempo.GamePacks :: public static GamePack REEFSCAPE_2025()
+com.tempo.GamePacks :: public static GamePacks fromId(String id)
+com.tempo.HeadingSupplier :: public interface HeadingSupplier extends Supplier<Rotation2d>
+com.tempo.Junction :: public sealed interface Junction permits Junction.Smooth, Junction.Stop, Junction.Wait
+com.tempo.Junction.Smooth :: public Smooth
+com.tempo.Junction.Wait :: public Wait
+com.tempo.KeepIn :: public sealed interface KeepIn permits KeepIn.Rectangle, KeepIn.Circle
+com.tempo.Mirroring :: public static double flipHeading(double rad)
+com.tempo.NativeAutoRuntime :: public void close()
+com.tempo.PIDConstants :: public PIDConstants(double kP)
+com.tempo.PIDConstants :: public PIDConstants(double kP, double kD)
+com.tempo.PIDConstants :: public record PIDConstants(double kP, double kI, double kD)
+com.tempo.PathFollower :: public default void end(boolean interrupted)
+com.tempo.PathFollower :: public default void initialize(ControlContext ctx)
+com.tempo.PathFollower :: public default void reset(ControlContext ctx)
+com.tempo.PathFollower :: public interface PathFollower
+com.tempo.PoseSupplier :: public interface PoseSupplier extends Supplier<Pose2d>
+com.tempo.Rates :: public final class Rates
+com.tempo.Rates :: public static AngularVelocity degPerSec(double degreesPerSecond)
+com.tempo.Rates :: public static AngularVelocity radPerSec(double radiansPerSecond)
+com.tempo.Rates :: public static AngularVelocity rotPerSec(double rotationsPerSecond)
+com.tempo.Region :: public sealed interface Region permits Region.Rectangle, Region.Circle, Region.Square
+com.tempo.ReplanMode :: public byte code()
+com.tempo.ReplanMode :: public enum ReplanMode
+com.tempo.ReplanSettings :: public ReplanSettings
+com.tempo.ReplanSettings :: public ReplanSettings asyncReplan(boolean on)
+com.tempo.ReplanSettings :: public ReplanSettings disabled()
+com.tempo.ReplanSettings :: public ReplanSettings mode(ReplanMode mode)
+com.tempo.ReplanSettings :: public record ReplanSettings(
+com.tempo.ReplanSettings :: public static ReplanSettings defaults()
+com.tempo.Replanner :: public ChassisSpeeds tick(Pose2d currentPose, double nowS)
+com.tempo.Replanner :: public Control followMode()
+com.tempo.Replanner :: public Pose2d targetPose(double nowS)
+com.tempo.Replanner :: public Pose2d[] plannedPoses(int count)
+com.tempo.Replanner :: public boolean crossingsTraversed()
+com.tempo.Replanner :: public boolean isComplete(double nowS)
+com.tempo.Replanner :: public boolean isStalled()
+com.tempo.Replanner :: public double trackingErrorM(Pose2d currentPose, double nowS)
+com.tempo.Replanner :: public final class Replanner implements AutoCloseable
+com.tempo.Replanner :: public int viaPointsPassed(double nowS)
+com.tempo.Replanner :: public static Replanner build(
+com.tempo.Replanner :: public void close()
+com.tempo.Replanner :: public void rebase(double nowS)
+com.tempo.RobotExtension :: public RobotExtension
+com.tempo.RobotExtension :: public RobotExtension union(RobotExtension other)
+com.tempo.RobotExtension :: public boolean isNone()
+com.tempo.RobotExtension :: public record RobotExtension(double frontM, double backM, double leftM, double rightM)
+com.tempo.RobotExtension :: public static RobotExtension back(double meters)
+com.tempo.RobotExtension :: public static RobotExtension front(double meters)
+com.tempo.RobotExtension :: public static RobotExtension left(double meters)
+com.tempo.RobotExtension :: public static RobotExtension none()
+com.tempo.RobotExtension :: public static RobotExtension rect(double frontM, double backM, double leftM, double rightM)
+com.tempo.RobotExtension :: public static RobotExtension right(double meters)
+com.tempo.RouteHandle :: public Pose2d expectedPose(double nowS)
+com.tempo.RouteHandle :: public String toString()
+com.tempo.RouteHandle :: public TempoAuto.Phase phase()
+com.tempo.RouteHandle :: public TempoAuto.Progress progress(double nowS)
+com.tempo.RouteHandle :: public boolean arrivedEveryLeg()
+com.tempo.RouteHandle :: public boolean droveEveryLeg()
+com.tempo.RouteHandle :: public boolean replanFailed()
+com.tempo.RouteHandle :: public boolean started()
+com.tempo.RouteHandle :: public boolean wedged()
+com.tempo.RouteHandle :: public final class RouteHandle
+com.tempo.RouteHandle :: public int missedSegments()
+com.tempo.RouteHandle :: public int replans()
+com.tempo.RouteHandle :: public int skippedSegments()
+com.tempo.RouteHandle :: public int[] missedSegmentIndices()
+com.tempo.RouteHandle :: public int[] skippedSegmentIndices()
+com.tempo.Speed :: public TrajectoryConstraints constraints()
+com.tempo.Speed :: public TrajectoryConstraints of(TempoConfig config)
+com.tempo.Speed :: public TrajectoryConstraints of(TrajectoryConstraints ceiling)
+com.tempo.Speed :: public double accelerationFraction()
+com.tempo.Speed :: public double velocityFraction()
+com.tempo.Speed :: public enum Speed
+com.tempo.Tempo :: public boolean isFinished()
+com.tempo.Tempo :: public boolean runsWhenDisabled()
+com.tempo.Tempo :: public final class Tempo extends com.tempo.wpi.CommandResults.Warmup
+com.tempo.Tempo :: public static <C> Object coroutine(CoroutineBody<C> body, Object... requirements)
+com.tempo.Tempo :: public static CommandRegistry commands()
+com.tempo.Tempo :: public static Composer composer(Pose2d startPose)
+com.tempo.Tempo :: public static Composer to(Pose2d target)
+com.tempo.Tempo :: public static Composer to(Pose2d target, Bias bias)
+com.tempo.Tempo :: public static Composer to(PoseSupplier target)
+com.tempo.Tempo :: public static Composer to(double x, double y)
+com.tempo.Tempo :: public static Composer to(double x, double y, Bias bias)
+com.tempo.Tempo :: public static Composer to(double x, double y, edu.wpi.first.math.geometry.Rotation2d heading
+com.tempo.Tempo :: public static Composer to(double x, double y, edu.wpi.first.math.geometry.Rotation2d heading)
+com.tempo.Tempo :: public static Composer to(edu.wpi.first.math.geometry.Translation2d target)
+com.tempo.Tempo :: public static Composer to(edu.wpi.first.math.geometry.Translation2d target, Bias bias)
+com.tempo.Tempo :: public static Composer to(java.util.function.Supplier<edu.wpi.first.math.geometry.Translation2d> target)
+com.tempo.Tempo :: public static ExtensionRegistry extensions()
+com.tempo.Tempo :: public static GamePack bundledGamePack()
+com.tempo.Tempo :: public static GamePack pack()
+com.tempo.Tempo :: public static TempoConfig config()
+com.tempo.Tempo :: public static boolean isReady()
+com.tempo.Tempo :: public static com.tempo.internal.commands.Lifecycle warmupBody()
+com.tempo.Tempo :: public static synchronized void configure(
+com.tempo.Tempo :: public static synchronized void configure(TempoConfig config
+com.tempo.Tempo :: public static synchronized void configure(TempoConfig config)
+com.tempo.Tempo :: public static synchronized void configureForTesting(TempoConfig config, Path packPath)
+com.tempo.Tempo :: public static synchronized void resetForTesting()
+com.tempo.Tempo :: public static synchronized void useGamePackForTesting(GamePack pack)
+com.tempo.Tempo :: public static void stop()
+com.tempo.Tempo :: public static void update()
+com.tempo.Tempo :: public static void warmup()
+com.tempo.Tempo :: public void initialize()
+com.tempo.TempoAuto :: public Alliance alliance()
+com.tempo.TempoAuto :: public Alliance runtimeAlliance()
+com.tempo.TempoAuto :: public ChassisSpeeds tick(Pose2d currentPose, double nowS)
+com.tempo.TempoAuto :: public Phase phase()
+com.tempo.TempoAuto :: public Pose2d expectedPose(double nowS)
+com.tempo.TempoAuto :: public Pose2d startPose()
+com.tempo.TempoAuto :: public Pose2d[] plannedPath()
+com.tempo.TempoAuto :: public Progress progress(double nowS)
+com.tempo.TempoAuto :: public String tickFault()
+com.tempo.TempoAuto :: public TempoAuto withExtension(RobotExtension extension)
+com.tempo.TempoAuto :: public boolean isComplete(double nowS)
+com.tempo.TempoAuto :: public boolean isFlipped()
+com.tempo.TempoAuto :: public boolean replanFailed()
+com.tempo.TempoAuto :: public boolean warmConsistent()
+com.tempo.TempoAuto :: public boolean wedged()
+com.tempo.TempoAuto :: public com.tempo.internal.AutoCoordination coordination()
+com.tempo.TempoAuto :: public final class TempoAuto implements AutoCloseable
+com.tempo.TempoAuto :: public int missedSegments()
+com.tempo.TempoAuto :: public int replans()
+com.tempo.TempoAuto :: public int skippedSegments()
+com.tempo.TempoAuto :: public int[] missedSegmentIndices()
+com.tempo.TempoAuto :: public int[] skippedSegmentIndices()
+com.tempo.TempoAuto :: public java.util.OptionalDouble lastReplanAt()
+com.tempo.TempoAuto :: public void applyGains(FollowerGains gains)
+com.tempo.TempoAuto :: public void cancel()
+com.tempo.TempoAuto :: public void close()
+com.tempo.TempoAuto :: public void warm()
+com.tempo.TempoAuto.Phase :: public enum Phase
+com.tempo.TempoAuto.Progress :: public record Progress(int leg, int of, double elapsedS)
+com.tempo.TempoAuto.TargetFailure :: public TargetFailure(int leg, String line, Object recovery)
+com.tempo.TempoAuto.TargetFailure :: public record TargetFailure(int leg, String line, com.tempo.internal.commands.Lifecycle lifecycle) implements com.tempo.wpi.CommandResults.Recovery
+com.tempo.TempoAutos :: public final class TempoAutos extends com.tempo.wpi.CommandResults.AutoOptions
+com.tempo.TempoAutos :: public static Auto get(String name)
+com.tempo.TempoAutos :: public static Auto selected()
+com.tempo.TempoAutos :: public static List<Auto> all()
+com.tempo.TempoAutos :: public static List<String> names()
+com.tempo.TempoAutos :: public static SendableChooser<Auto> chooser()
+com.tempo.TempoAutos :: public static SendableChooser<Auto> chooser(Auto defaultAuto)
+com.tempo.TempoAutos :: public static SendableChooser<Auto> chooser(UnaryOperator<Filter> only)
+com.tempo.TempoAutos :: public static void autoRegister(boolean enabled)
+com.tempo.TempoAutos :: public static void prePlan(Supplier<Auto> pick)
+com.tempo.TempoAutos :: public static void register(Auto auto)
+com.tempo.TempoAutos :: public static void register(String name, Auto auto)
+com.tempo.TempoAutos :: public static void resetForTesting()
+com.tempo.TempoAutos.Filter :: public Filter composers()
+com.tempo.TempoAutos.Filter :: public Filter named(String regex)
+com.tempo.TempoAutos.Filter :: public Filter setlists()
+com.tempo.TempoAutos.Filter :: public static final class Filter
+com.tempo.TempoCalibration :: public final class TempoCalibration
+com.tempo.TempoCalibration :: public static Routine all()
+com.tempo.TempoCalibration :: public static Routine lag()
+com.tempo.TempoCalibration :: public static Routine rotation()
+com.tempo.TempoCalibration :: public static Routine topSpeed()
+com.tempo.TempoCalibration :: public static Routine translation()
+com.tempo.TempoCalibration :: public static Routine turning()
+com.tempo.TempoCalibration :: public static Routine wheelRadius()
+com.tempo.TempoCalibration :: public static final double DEFAULT_SPACE_M
+com.tempo.TempoCalibration.Routine :: public <T> T command()
+com.tempo.TempoCalibration.Routine :: public Routine modulePositions(Supplier<SwerveModulePosition[]> positions)
+com.tempo.TempoCalibration.Routine :: public Routine respectLimits()
+com.tempo.TempoCalibration.Routine :: public Routine respectLimits(boolean enabled)
+com.tempo.TempoCalibration.Routine :: public Routine saveToRobot()
+com.tempo.TempoCalibration.Routine :: public Routine saveToRobot(boolean enabled)
+com.tempo.TempoCalibration.Routine :: public Routine space(Distance space)
+com.tempo.TempoCalibration.Routine :: public Routine space(double meters)
+com.tempo.TempoCalibration.Routine :: public Routine turningFractions(double... fractions)
+com.tempo.TempoCalibration.Routine :: public Routine wheelDistances(Supplier<double[]> meters)
+com.tempo.TempoCalibration.Routine :: public Routine wheelPositions(Supplier<double[]> radians)
+com.tempo.TempoCalibration.Routine :: public String name()
+com.tempo.TempoCalibration.Routine :: public TempoCalibrationResult result()
+com.tempo.TempoCalibration.Routine :: public static final class Routine implements Auto
+com.tempo.TempoCalibrationResult :: public MeasuredConfigs limits()
+com.tempo.TempoCalibrationResult :: public record TempoCalibrationResult(
+com.tempo.TempoCommand :: public @interface TempoCommand
+com.tempo.TempoException :: public TempoException(String message)
+com.tempo.TempoException :: public TempoException(String message, Throwable cause)
+com.tempo.TempoException :: public class TempoException extends RuntimeException
+com.tempo.TempoSensor :: public @interface TempoSensor
+com.tempo.Terrain :: public String id()
+com.tempo.Terrain :: public String toString()
+com.tempo.Terrain :: public Terrain crossingDepth(Distance depth)
+com.tempo.Terrain :: public Terrain crossingDepth(double depthM)
+com.tempo.Terrain :: public Terrain target(Pose2d pose)
+com.tempo.Terrain :: public Terrain target(Pose2d pose, Angle headingOverride)
+com.tempo.Terrain :: public Terrain target(Pose2d pose, Rotation2d headingOverride)
+com.tempo.Terrain :: public Terrain target(Pose2d pose, double headingOverride)
+com.tempo.Terrain :: public Terrain target(Translation2d point)
+com.tempo.Terrain :: public Terrain target(Translation2d point, Angle heading)
+com.tempo.Terrain :: public Terrain target(Translation2d point, Rotation2d heading)
+com.tempo.Terrain :: public Terrain target(Translation2d point, double headingRad)
+com.tempo.Terrain :: public Terrain target(double xM, double yM)
+com.tempo.Terrain :: public Terrain target(double xM, double yM, Angle heading)
+com.tempo.Terrain :: public Terrain target(double xM, double yM, Rotation2d heading)
+com.tempo.Terrain :: public Terrain target(double xM, double yM, double headingRad)
+com.tempo.Terrain :: public final class Terrain
+com.tempo.Terrain :: public static Terrain named(String id)
+com.tempo.TimedTrigger :: public TimedTrigger
+com.tempo.TimedTrigger :: public TimedTrigger(
+com.tempo.TimedTrigger :: public TimedTrigger(Object command, double value, TimingMode mode)
+com.tempo.TimedTrigger :: public TimedTrigger(Object command, double value, TimingMode mode, int declarationId
+com.tempo.TimedTrigger :: public boolean isExplicit()
+com.tempo.TimedTrigger :: public enum TimingMode
+com.tempo.TimedTrigger :: public record TimedTrigger(
+com.tempo.TrajectoryConstraints :: public TrajectoryConstraints
+com.tempo.TrajectoryConstraints :: public TrajectoryConstraints(
+com.tempo.TrajectoryConstraints :: public TrajectoryConstraints(double maxVelocityMps, double maxAccelerationMps2
+com.tempo.TrajectoryConstraints :: public record TrajectoryConstraints(
+com.tempo.TrajectoryConstraints :: public static TrajectoryConstraints defaults()
+com.tempo.Zone :: public String id()
+com.tempo.Zone :: public final class Zone
+com.tempo.Zone :: public static Zone named(String id)
+com.tempo.config.BumperConfigs :: public BumperConfigs backThickness(Distance thickness)
+com.tempo.config.BumperConfigs :: public BumperConfigs backThickness(double meters)
+com.tempo.config.BumperConfigs :: public BumperConfigs chamferCorner(Corner corner, Distance size)
+com.tempo.config.BumperConfigs :: public BumperConfigs chamferCorner(Corner corner, double size)
+com.tempo.config.BumperConfigs :: public BumperConfigs chamferCorners(Distance size)
+com.tempo.config.BumperConfigs :: public BumperConfigs chamferCorners(double size)
+com.tempo.config.BumperConfigs :: public BumperConfigs frontThickness(Distance thickness)
+com.tempo.config.BumperConfigs :: public BumperConfigs frontThickness(double meters)
+com.tempo.config.BumperConfigs :: public BumperConfigs leftThickness(Distance thickness)
+com.tempo.config.BumperConfigs :: public BumperConfigs leftThickness(double meters)
+com.tempo.config.BumperConfigs :: public BumperConfigs rightThickness(Distance thickness)
+com.tempo.config.BumperConfigs :: public BumperConfigs rightThickness(double meters)
+com.tempo.config.BumperConfigs :: public BumperConfigs roundCorner(Corner corner, Distance radius)
+com.tempo.config.BumperConfigs :: public BumperConfigs roundCorner(Corner corner, double radius)
+com.tempo.config.BumperConfigs :: public BumperConfigs roundCorners(Distance radius)
+com.tempo.config.BumperConfigs :: public BumperConfigs roundCorners(double radius)
+com.tempo.config.BumperConfigs :: public BumperConfigs squareCorner(Corner corner)
+com.tempo.config.BumperConfigs :: public BumperConfigs thickness(Distance thickness)
+com.tempo.config.BumperConfigs :: public BumperConfigs thickness(double meters)
+com.tempo.config.BumperConfigs :: public BumperConfigs()
+com.tempo.config.BumperConfigs :: public double backM()
+com.tempo.config.BumperConfigs :: public double frontM()
+com.tempo.config.BumperConfigs :: public double leftM()
+com.tempo.config.BumperConfigs :: public double rightM()
+com.tempo.config.BumperConfigs :: public final class BumperConfigs
+com.tempo.config.Corner :: public enum Corner
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAcceleration(DoubleSupplier mps2)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAcceleration(LinearAcceleration acceleration)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAcceleration(double mps2)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAngularAcceleration(AngularAcceleration acceleration)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAngularAcceleration(DoubleSupplier radps2)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAngularAcceleration(double radps2)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAngularVelocity(AngularVelocity rate)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAngularVelocity(DoubleSupplier radps)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxAngularVelocity(double radps)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxCentripetal(DoubleSupplier mps2)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxCentripetal(LinearAcceleration acceleration)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxCentripetal(double mps2)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxVelocity(DoubleSupplier mps)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxVelocity(LinearVelocity velocity)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs maxVelocity(double mps)
+com.tempo.config.LimitsConfigs :: public LimitsConfigs()
+com.tempo.config.LimitsConfigs :: public final class LimitsConfigs
+com.tempo.config.LimitsConfigs :: public static LimitsConfigs of(TrajectoryConstraints constraints)
+com.tempo.config.MeasuredConfigs :: public JsonObject toJson()
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs accelerationAt(LinearVelocity speed, LinearAcceleration acceleration)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs accelerationAt(double speedMps, double accelerationMps2)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs lag(Time lag)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs lag(double seconds)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxAcceleration(LinearAcceleration acceleration)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxAcceleration(double mps2)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxAngularAcceleration(AngularAcceleration acceleration)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxAngularAcceleration(double radPerSec2)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxAngularVelocity(AngularVelocity rate)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxAngularVelocity(double radPerSec)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxDeceleration(LinearAcceleration deceleration)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxDeceleration(double mps2)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxVelocity(LinearVelocity velocity)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs maxVelocity(double mps)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs steeringLag(Time lag)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs steeringLag(double seconds)
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs turningAt(LinearVelocity speed, AngularVelocity rate
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs turningAt(double speedMps, double rateRadPerSec
+com.tempo.config.MeasuredConfigs :: public MeasuredConfigs()
+com.tempo.config.MeasuredConfigs :: public boolean isEmpty()
+com.tempo.config.MeasuredConfigs :: public double lagS()
+com.tempo.config.MeasuredConfigs :: public double maxAccelerationMps2()
+com.tempo.config.MeasuredConfigs :: public double maxAngularAccelerationRadS2()
+com.tempo.config.MeasuredConfigs :: public double maxAngularVelocityRadS()
+com.tempo.config.MeasuredConfigs :: public double maxDecelerationMps2()
+com.tempo.config.MeasuredConfigs :: public double maxVelocityMps()
+com.tempo.config.MeasuredConfigs :: public double planningAccelerationMps2()
+com.tempo.config.MeasuredConfigs :: public double steeringLagS()
+com.tempo.config.MeasuredConfigs :: public double wheelRadiusM()
+com.tempo.config.MeasuredConfigs :: public double[][] acceleration()
+com.tempo.config.MeasuredConfigs :: public double[][] turning()
+com.tempo.config.MeasuredConfigs :: public final class MeasuredConfigs
+com.tempo.config.MeasuredConfigs :: public static MeasuredConfigs fromFile(Path file)
+com.tempo.config.MeasuredConfigs :: public static MeasuredConfigs fromJson(String json)
+com.tempo.config.MeasuredConfigs :: public static MeasuredConfigs saved()
+com.tempo.config.MeasuredConfigs :: public static Path savedFile()
+com.tempo.config.MeasuredConfigs :: public static final String SAVED_FILE
+com.tempo.config.MeasuredConfigs :: public static void savedFileForTesting(Path file)
+com.tempo.config.MecanumConfigs :: public MecanumConfigs margin(double value)
+com.tempo.config.MecanumConfigs :: public MecanumConfigs strafeEfficiency(double value)
+com.tempo.config.MecanumConfigs :: public MecanumConfigs wheelOffsets(
+com.tempo.config.MecanumConfigs :: public MecanumConfigs()
+com.tempo.config.MecanumConfigs :: public final class MecanumConfigs
+com.tempo.config.MecanumConfigs :: public static final double DEFAULT_STRAFE_EFFICIENCY
+com.tempo.config.ModuleConfigs :: public DCMotor driveMotor()
+com.tempo.config.ModuleConfigs :: public ModuleConfigs cof(DoubleSupplier value)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs cof(double value)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs motor(DCMotor motor)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs motorCount(int count)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs ratio(double ratio)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs statorCurrentLimit(Current limit)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs statorCurrentLimit(DoubleSupplier amps)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs statorCurrentLimit(double amps)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs supplyCurrentLimit(Current limit)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs supplyCurrentLimit(DoubleSupplier amps)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs supplyCurrentLimit(double amps)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs topSpeed(DoubleSupplier mps)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs topSpeed(LinearVelocity speed)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs topSpeed(double mps)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs tread(WheelTread tread)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs wheelRadius(Distance radius)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs wheelRadius(double meters)
+com.tempo.config.ModuleConfigs :: public ModuleConfigs()
+com.tempo.config.ModuleConfigs :: public OptionalDouble supplyCurrentLimitA()
+com.tempo.config.ModuleConfigs :: public TrajectoryConstraints deriveConstraints(double robotMassKg, int numModules)
+com.tempo.config.ModuleConfigs :: public double deriveFeedforwardLatency(double robotMassKg, int numModules)
+com.tempo.config.ModuleConfigs :: public double driveCurrentLimitA()
+com.tempo.config.ModuleConfigs :: public double driveWheelTorqueNm()
+com.tempo.config.ModuleConfigs :: public double maxDriveSpeedMps()
+com.tempo.config.ModuleConfigs :: public double wheelCof()
+com.tempo.config.ModuleConfigs :: public double wheelRadiusM()
+com.tempo.config.ModuleConfigs :: public final class ModuleConfigs
+com.tempo.config.ModuleConfigs :: public int driveMotorCount()
+com.tempo.config.PlanningConfigs :: public PlanningConfigs inBackground(boolean enabled)
+com.tempo.config.PlanningConfigs :: public PlanningConfigs preplanAhead(int units)
+com.tempo.config.PlanningConfigs :: public PlanningConfigs warmWhileDisabled(boolean enabled)
+com.tempo.config.PlanningConfigs :: public PlanningConfigs()
+com.tempo.config.PlanningConfigs :: public final class PlanningConfigs
+com.tempo.config.ReplanningConfigs :: public ReplanMode mode()
+com.tempo.config.ReplanningConfigs :: public ReplanSettings resolveAgainst(TempoConfig global)
+com.tempo.config.ReplanningConfigs :: public ReplanSettings settings()
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs blend(DoubleSupplier seconds)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs blend(Time duration)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs blend(double seconds)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs drift(Distance drift)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs drift(DoubleSupplier meters)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs drift(Sensitivity sensitivity)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs drift(double meters)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs mode(ReplanMode mode)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs openingFirst(boolean enabled)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs rate(DoubleSupplier hz)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs rate(Frequency rate)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs rate(double hz)
+com.tempo.config.ReplanningConfigs :: public ReplanningConfigs()
+com.tempo.config.ReplanningConfigs :: public boolean openingFirst()
+com.tempo.config.ReplanningConfigs :: public final class ReplanningConfigs
+com.tempo.config.ReplanningConfigs :: public static ReplanningConfigs off()
+com.tempo.config.RobotFootprint :: public List<edu.wpi.first.math.geometry.Translation2d> vertices()
+com.tempo.config.RobotFootprint :: public double circumradiusM()
+com.tempo.config.RobotFootprint :: public final class RobotFootprint
+com.tempo.config.RobotFootprint :: public static RobotFootprint circle(Distance radius)
+com.tempo.config.RobotFootprint :: public static RobotFootprint circle(double radiusM)
+com.tempo.config.RobotFootprint :: public static RobotFootprint hexagon(Distance inradius)
+com.tempo.config.RobotFootprint :: public static RobotFootprint hexagon(double inradiusM)
+com.tempo.config.RobotFootprint :: public static RobotFootprint polygon(edu.wpi.first.math.geometry.Translation2d... vertices)
+com.tempo.config.RobotFootprint :: public static RobotFootprint rectangle(Distance width, Distance length)
+com.tempo.config.RobotFootprint :: public static RobotFootprint rectangle(double widthM, double lengthM)
+com.tempo.config.RobotFootprint :: public static RobotFootprint square(Distance side)
+com.tempo.config.RobotFootprint :: public static RobotFootprint square(double sideM)
+com.tempo.config.Sensitivity :: public enum Sensitivity
+com.tempo.config.SwerveModules :: public final class SwerveModules
+com.tempo.config.SwerveModules.REV :: public static ModuleConfigs MaxSwerve(
+com.tempo.config.SwerveModules.REV :: public static final class REV
+com.tempo.config.SwerveModules.RevMaxSwerveGear :: public double driveRatio()
+com.tempo.config.SwerveModules.RevMaxSwerveGear :: public enum RevMaxSwerveGear
+com.tempo.config.SwerveModules.SDS :: public static ModuleConfigs MK4(
+com.tempo.config.SwerveModules.SDS :: public static ModuleConfigs MK4c(
+com.tempo.config.SwerveModules.SDS :: public static ModuleConfigs MK4i(
+com.tempo.config.SwerveModules.SDS :: public static ModuleConfigs MK4n(
+com.tempo.config.SwerveModules.SDS :: public static ModuleConfigs MK5i(
+com.tempo.config.SwerveModules.SDS :: public static ModuleConfigs MK5n(
+com.tempo.config.SwerveModules.SDS :: public static final class SDS
+com.tempo.config.SwerveModules.SdsMk4Gear :: public double driveRatio()
+com.tempo.config.SwerveModules.SdsMk4Gear :: public enum SdsMk4Gear
+com.tempo.config.SwerveModules.SdsMk4cGear :: public double driveRatio()
+com.tempo.config.SwerveModules.SdsMk4cGear :: public enum SdsMk4cGear
+com.tempo.config.SwerveModules.SdsMk4iGear :: public double driveRatio()
+com.tempo.config.SwerveModules.SdsMk4iGear :: public enum SdsMk4iGear
+com.tempo.config.SwerveModules.SdsMk4nGear :: public double driveRatio()
+com.tempo.config.SwerveModules.SdsMk4nGear :: public enum SdsMk4nGear
+com.tempo.config.SwerveModules.SdsMk5Gear :: public double driveRatio()
+com.tempo.config.SwerveModules.SdsMk5Gear :: public enum SdsMk5Gear
+com.tempo.config.SwerveModules.TTB :: public static ModuleConfigs ThriftySwerve(
+com.tempo.config.SwerveModules.TTB :: public static final class TTB
+com.tempo.config.SwerveModules.ThriftySwerveGear :: public double driveRatio()
+com.tempo.config.SwerveModules.ThriftySwerveGear :: public enum ThriftySwerveGear
+com.tempo.config.SwerveModules.WCP :: public static ModuleConfigs SwerveX(
+com.tempo.config.SwerveModules.WCP :: public static ModuleConfigs SwerveX2(
+com.tempo.config.SwerveModules.WCP :: public static ModuleConfigs SwerveX2s(
+com.tempo.config.SwerveModules.WCP :: public static ModuleConfigs SwerveXFlipped(
+com.tempo.config.SwerveModules.WCP :: public static ModuleConfigs SwerveXFlippedBelt(
+com.tempo.config.SwerveModules.WCP :: public static ModuleConfigs SwerveXs(
+com.tempo.config.SwerveModules.WCP :: public static final class WCP
+com.tempo.config.SwerveModules.WcpSwerveX2Gear :: public double driveRatio()
+com.tempo.config.SwerveModules.WcpSwerveX2Gear :: public enum WcpSwerveX2Gear
+com.tempo.config.SwerveModules.WcpSwerveX2sGear :: public double driveRatio()
+com.tempo.config.SwerveModules.WcpSwerveX2sGear :: public enum WcpSwerveX2sGear
+com.tempo.config.SwerveModules.WcpSwerveXFlippedBeltGear :: public double driveRatio()
+com.tempo.config.SwerveModules.WcpSwerveXFlippedBeltGear :: public enum WcpSwerveXFlippedBeltGear
+com.tempo.config.SwerveModules.WcpSwerveXFlippedGear :: public double driveRatio()
+com.tempo.config.SwerveModules.WcpSwerveXFlippedGear :: public enum WcpSwerveXFlippedGear
+com.tempo.config.SwerveModules.WcpSwerveXGear :: public double driveRatio()
+com.tempo.config.SwerveModules.WcpSwerveXGear :: public enum WcpSwerveXGear
+com.tempo.config.SwerveModules.WcpSwerveXsGear :: public double driveRatio()
+com.tempo.config.SwerveModules.WcpSwerveXsGear :: public enum WcpSwerveXsGear
+com.tempo.config.TankConfigs :: public TankConfigs cof(double value)
+com.tempo.config.TankConfigs :: public TankConfigs left(TankSideConfigs side)
+com.tempo.config.TankConfigs :: public TankConfigs right(TankSideConfigs side)
+com.tempo.config.TankConfigs :: public TankConfigs topSpeed(LinearVelocity speed)
+com.tempo.config.TankConfigs :: public TankConfigs topSpeed(double mps)
+com.tempo.config.TankConfigs :: public TankConfigs trackWidth(Distance width)
+com.tempo.config.TankConfigs :: public TankConfigs trackWidth(double meters)
+com.tempo.config.TankConfigs :: public TankConfigs()
+com.tempo.config.TankConfigs :: public TankSideConfigs left()
+com.tempo.config.TankConfigs :: public TankSideConfigs right()
+com.tempo.config.TankConfigs :: public TrajectoryConstraints deriveConstraints(double robotMassKg)
+com.tempo.config.TankConfigs :: public double deriveFeedforwardLatency(double robotMassKg)
+com.tempo.config.TankConfigs :: public double maxDriveSpeedMps()
+com.tempo.config.TankConfigs :: public double trackWidthM()
+com.tempo.config.TankConfigs :: public double wheelCof()
+com.tempo.config.TankConfigs :: public final class TankConfigs
+com.tempo.config.TankSideConfigs :: public DCMotor driveMotor()
+com.tempo.config.TankSideConfigs :: public TankSideConfigs motor(DCMotor motor)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs motorCount(int count)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs ratio(double ratio)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs statorCurrentLimit(Current limit)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs statorCurrentLimit(double amps)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs wheelRadius(Distance radius)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs wheelRadius(double meters)
+com.tempo.config.TankSideConfigs :: public TankSideConfigs()
+com.tempo.config.TankSideConfigs :: public double driveCurrentLimitA()
+com.tempo.config.TankSideConfigs :: public double tractiveForceN()
+com.tempo.config.TankSideConfigs :: public double wheelRadiusM()
+com.tempo.config.TankSideConfigs :: public final class TankSideConfigs
+com.tempo.config.TankSideConfigs :: public int motorCount()
+com.tempo.config.TempoConfig :: public DrivetrainType drivetrainType()
+com.tempo.config.TempoConfig :: public FollowerGains gains()
+com.tempo.config.TempoConfig :: public GamePack gamePack()
+com.tempo.config.TempoConfig :: public MeasuredConfigs measuredLimits()
+com.tempo.config.TempoConfig :: public Mecanum mecanum()
+com.tempo.config.TempoConfig :: public ModuleConfigs moduleConfig()
+com.tempo.config.TempoConfig :: public Optional<Boolean> backgroundPlanning()
+com.tempo.config.TempoConfig :: public ReplanSettings replanSettings()
+com.tempo.config.TempoConfig :: public RobotFootprint footprint()
+com.tempo.config.TempoConfig :: public TankConfigs differentialConfig()
+com.tempo.config.TempoConfig :: public TempoConfig withBumpers(BumperConfigs bumpers)
+com.tempo.config.TempoConfig :: public TempoConfig withFootprint(RobotFootprint outline)
+com.tempo.config.TempoConfig :: public TempoConfig withFrame(Distance width, Distance length)
+com.tempo.config.TempoConfig :: public TempoConfig withFrame(double width, double length)
+com.tempo.config.TempoConfig :: public TempoConfig withGamePack(GamePack pack)
+com.tempo.config.TempoConfig :: public TempoConfig withGamePack(GamePacks pack)
+com.tempo.config.TempoConfig :: public TempoConfig withLag(DoubleSupplier seconds)
+com.tempo.config.TempoConfig :: public TempoConfig withLag(Time lag)
+com.tempo.config.TempoConfig :: public TempoConfig withLag(double seconds)
+com.tempo.config.TempoConfig :: public TempoConfig withLimits(LimitsConfigs limits)
+com.tempo.config.TempoConfig :: public TempoConfig withMass(Mass mass)
+com.tempo.config.TempoConfig :: public TempoConfig withMass(double kilograms)
+com.tempo.config.TempoConfig :: public TempoConfig withMeasured(MeasuredConfigs measured)
+com.tempo.config.TempoConfig :: public TempoConfig withMecanum(MecanumConfigs mecanum)
+com.tempo.config.TempoConfig :: public TempoConfig withModule(ModuleConfigs module)
+com.tempo.config.TempoConfig :: public TempoConfig withModuleOffsets(Translation2d frontLeft, Translation2d frontRight
+com.tempo.config.TempoConfig :: public TempoConfig withModuleOffsets(Translation2d[] offsets)
+com.tempo.config.TempoConfig :: public TempoConfig withObstacleMargin(Distance margin)
+com.tempo.config.TempoConfig :: public TempoConfig withObstacleMargin(DoubleSupplier meters)
+com.tempo.config.TempoConfig :: public TempoConfig withObstacleMargin(double meters)
+com.tempo.config.TempoConfig :: public TempoConfig withPID(DoubleSupplier translationKp, DoubleSupplier rotationKp)
+com.tempo.config.TempoConfig :: public TempoConfig withPID(PIDConstants translation, PIDConstants rotation)
+com.tempo.config.TempoConfig :: public TempoConfig withPID(double translationKp, double rotationKp)
+com.tempo.config.TempoConfig :: public TempoConfig withPlanning(PlanningConfigs planning)
+com.tempo.config.TempoConfig :: public TempoConfig withReplanning(ReplanningConfigs replanning)
+com.tempo.config.TempoConfig :: public TempoConfig withTank(TankConfigs tank)
+com.tempo.config.TempoConfig :: public TempoConfig withTerrain(TerrainConfigs terrain)
+com.tempo.config.TempoConfig :: public TempoConfig withTolerance(Distance translation, Angle rotation)
+com.tempo.config.TempoConfig :: public TempoConfig withTolerance(DoubleSupplier translation, DoubleSupplier rotation)
+com.tempo.config.TempoConfig :: public TempoConfig withTolerance(double translation, Angle rotation)
+com.tempo.config.TempoConfig :: public TempoConfig withTolerance(double translation, double rotation)
+com.tempo.config.TempoConfig :: public TempoConfig withTunablePID(
+com.tempo.config.TempoConfig :: public TempoConfig()
+com.tempo.config.TempoConfig :: public TerrainConfigs terrain()
+com.tempo.config.TempoConfig :: public TrajectoryConstraints constraints()
+com.tempo.config.TempoConfig :: public Translation2d[] moduleOffsets()
+com.tempo.config.TempoConfig :: public boolean followerLatencyCalibrated()
+com.tempo.config.TempoConfig :: public boolean followerLatencyEstimated()
+com.tempo.config.TempoConfig :: public boolean hasModulePhysics()
+com.tempo.config.TempoConfig :: public boolean isDifferential()
+com.tempo.config.TempoConfig :: public boolean warmWhileDisabled()
+com.tempo.config.TempoConfig :: public double defaultRotationToleranceRad()
+com.tempo.config.TempoConfig :: public double defaultTranslationToleranceM()
+com.tempo.config.TempoConfig :: public double followerLatencyS()
+com.tempo.config.TempoConfig :: public double maxAngularAccelerationRadps2()
+com.tempo.config.TempoConfig :: public double maxAngularVelocityRadps()
+com.tempo.config.TempoConfig :: public double obstacleMarginM()
+com.tempo.config.TempoConfig :: public double robotMassKg()
+com.tempo.config.TempoConfig :: public double robotRadiusM()
+com.tempo.config.TempoConfig :: public double trackWidthM()
+com.tempo.config.TempoConfig :: public final class TempoConfig
+com.tempo.config.TempoConfig :: public int preplanAhead()
+com.tempo.config.TempoConfig.DrivetrainType :: public boolean isHolonomic()
+com.tempo.config.TempoConfig.DrivetrainType :: public enum DrivetrainType
+com.tempo.config.TempoConfig.Mecanum :: public Double turnRadiusM()
+com.tempo.config.TempoConfig.Mecanum :: public Mecanum
+com.tempo.config.TempoConfig.Mecanum :: public Mecanum(double strafeEfficiency, java.util.List<Translation2d> wheelOffsets)
+com.tempo.config.TempoConfig.Mecanum :: public record Mecanum(double strafeEfficiency, java.util.List<Translation2d> wheelOffsets, double mecanumMargin)
+com.tempo.config.TerrainConfigs :: public Map<String, Double> perIdCapMps()
+com.tempo.config.TerrainConfigs :: public TerrainConfigs cap(String id, DoubleSupplier mps)
+com.tempo.config.TerrainConfigs :: public TerrainConfigs cap(String id, LinearVelocity speed)
+com.tempo.config.TerrainConfigs :: public TerrainConfigs cap(String id, double mps)
+com.tempo.config.TerrainConfigs :: public TerrainConfigs defaultCap(DoubleSupplier mps)
+com.tempo.config.TerrainConfigs :: public TerrainConfigs defaultCap(LinearVelocity speed)
+com.tempo.config.TerrainConfigs :: public TerrainConfigs defaultCap(double mps)
+com.tempo.config.TerrainConfigs :: public TerrainConfigs()
+com.tempo.config.TerrainConfigs :: public double capFor(String id)
+com.tempo.config.TerrainConfigs :: public double defaultCapMps()
+com.tempo.config.TerrainConfigs :: public final class TerrainConfigs
+com.tempo.config.WheelTread :: public double cof()
+com.tempo.config.WheelTread :: public enum WheelTread
+com.tempo.logging.TempoArrival :: public record TempoArrival(
+com.tempo.logging.TempoCommandEvent :: public record TempoCommandEvent(String name, int leg)
+com.tempo.logging.TempoConnect :: public record TempoConnect(int step, Pose2d from, Pose2d to)
+com.tempo.logging.TempoGiveUp :: public record TempoGiveUp(int leg, Cause cause, Pose2d pose)
+com.tempo.logging.TempoGiveUp.Cause :: public String toString()
+com.tempo.logging.TempoGiveUp.Cause :: public enum Cause
+com.tempo.logging.TempoLogSink :: public interface TempoLogSink
+com.tempo.logging.TempoLogging :: public final class TempoLogging
+com.tempo.logging.TempoLogging :: public static Builder arrivals(Consumer<TempoArrival> consumer)
+com.tempo.logging.TempoLogging :: public static Builder calibration(Consumer<com.tempo.TempoCalibrationResult> consumer)
+com.tempo.logging.TempoLogging :: public static Builder commands(Consumer<TempoCommandEvent> consumer)
+com.tempo.logging.TempoLogging :: public static Builder connects(Consumer<TempoConnect> consumer)
+com.tempo.logging.TempoLogging :: public static Builder error(Consumer<Transform2d> consumer)
+com.tempo.logging.TempoLogging :: public static Builder everything(String prefix, TempoLogSink sink)
+com.tempo.logging.TempoLogging :: public static Builder giveUps(Consumer<TempoGiveUp> consumer)
+com.tempo.logging.TempoLogging :: public static Builder path(Consumer<Pose2d[]> consumer)
+com.tempo.logging.TempoLogging :: public static Builder plannedPose(Consumer<Pose2d> consumer)
+com.tempo.logging.TempoLogging :: public static Builder plannedSpeeds(Consumer<ChassisSpeeds> consumer)
+com.tempo.logging.TempoLogging :: public static Builder pose(Consumer<Pose2d> consumer)
+com.tempo.logging.TempoLogging :: public static Builder prePlan(Consumer<TempoPrePlan> consumer)
+com.tempo.logging.TempoLogging :: public static Builder replans(Consumer<TempoReplan> consumer)
+com.tempo.logging.TempoLogging :: public static Builder rotationEvents(Consumer<TempoRotationEvent> consumer)
+com.tempo.logging.TempoLogging :: public static Builder speeds(Consumer<ChassisSpeeds> consumer)
+com.tempo.logging.TempoLogging :: public static Builder state(Consumer<TempoState> consumer)
+com.tempo.logging.TempoLogging :: public static Builder target(Consumer<Pose2d> consumer)
+com.tempo.logging.TempoLogging :: public static Builder timing(Consumer<TempoTiming> consumer)
+com.tempo.logging.TempoLogging :: public static Builder warnings(Consumer<TempoWarning> consumer)
+com.tempo.logging.TempoLogging :: public static Builder zones(Consumer<TempoZone[]> consumer)
+com.tempo.logging.TempoLogging :: public static final Item ARRIVALS
+com.tempo.logging.TempoLogging :: public static final Item CALIBRATION
+com.tempo.logging.TempoLogging :: public static final Item COMMANDS
+com.tempo.logging.TempoLogging :: public static final Item CONNECTS
+com.tempo.logging.TempoLogging :: public static final Item ERROR
+com.tempo.logging.TempoLogging :: public static final Item GIVE_UPS
+com.tempo.logging.TempoLogging :: public static final Item PATH
+com.tempo.logging.TempoLogging :: public static final Item PLANNED_POSE
+com.tempo.logging.TempoLogging :: public static final Item PLANNED_SPEEDS
+com.tempo.logging.TempoLogging :: public static final Item POSE
+com.tempo.logging.TempoLogging :: public static final Item PRE_PLAN
+com.tempo.logging.TempoLogging :: public static final Item REPLANS
+com.tempo.logging.TempoLogging :: public static final Item ROTATION_EVENTS
+com.tempo.logging.TempoLogging :: public static final Item SPEEDS
+com.tempo.logging.TempoLogging :: public static final Item STATE
+com.tempo.logging.TempoLogging :: public static final Item TARGET
+com.tempo.logging.TempoLogging :: public static final Item TIMING
+com.tempo.logging.TempoLogging :: public static final Item WARNINGS
+com.tempo.logging.TempoLogging :: public static final Item ZONES
+com.tempo.logging.TempoLogging :: public static void off()
+com.tempo.logging.TempoLogging :: public static void silence(TempoWarning.Code code, boolean silence)
+com.tempo.logging.TempoLogging :: public static void silenceConsole(boolean silence)
+com.tempo.logging.TempoLogging.Builder :: public Builder arrivals(Consumer<TempoArrival> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder calibration(Consumer<com.tempo.TempoCalibrationResult> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder commands(Consumer<TempoCommandEvent> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder connects(Consumer<TempoConnect> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder error(Consumer<Transform2d> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder except(Item... items)
+com.tempo.logging.TempoLogging.Builder :: public Builder giveUps(Consumer<TempoGiveUp> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder path(Consumer<Pose2d[]> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder plannedPose(Consumer<Pose2d> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder plannedSpeeds(Consumer<ChassisSpeeds> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder pose(Consumer<Pose2d> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder prePlan(Consumer<TempoPrePlan> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder replans(Consumer<TempoReplan> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder rotationEvents(Consumer<TempoRotationEvent> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder speeds(Consumer<ChassisSpeeds> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder state(Consumer<TempoState> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder target(Consumer<Pose2d> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder timing(Consumer<TempoTiming> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder warnings(Consumer<TempoWarning> consumer)
+com.tempo.logging.TempoLogging.Builder :: public Builder zones(Consumer<TempoZone[]> consumer)
+com.tempo.logging.TempoLogging.Builder :: public static final class Builder
+com.tempo.logging.TempoLogging.Builder :: public void apply()
+com.tempo.logging.TempoLogging.Item :: public enum Item
+com.tempo.logging.TempoPrePlan :: public record TempoPrePlan(String auto, boolean ready, int plansReady, int plansTotal)
+com.tempo.logging.TempoReplan :: public record TempoReplan(int leg, Reason reason, boolean installed, double trackingErrorMeters)
+com.tempo.logging.TempoReplan.Reason :: public String toString()
+com.tempo.logging.TempoReplan.Reason :: public enum Reason
+com.tempo.logging.TempoRotationEvent :: public record TempoRotationEvent(int leg, Kind kind, int index, Rotation2d heading)
+com.tempo.logging.TempoRotationEvent.Kind :: public String toString()
+com.tempo.logging.TempoRotationEvent.Kind :: public enum Kind
+com.tempo.logging.TempoState :: public record TempoState(String auto, int step, int waypoint, TempoAuto.Phase phase)
+com.tempo.logging.TempoTiming :: public record TempoTiming(
+com.tempo.logging.TempoWarning :: public record TempoWarning(Code code, String message)
+com.tempo.logging.TempoWarning.Code :: public String toString()
+com.tempo.logging.TempoWarning.Code :: public enum Code
+com.tempo.logging.TempoZone :: public record TempoZone(Kind kind, String name, Translation2d[] outline)
+com.tempo.logging.TempoZone.Kind :: public String toString()
+com.tempo.logging.TempoZone.Kind :: public enum Kind
+com.tempo.sim.Realism :: public Realism accelLimit(double mps2)
+com.tempo.sim.Realism :: public Realism loopJitter(double sigmaS)
+com.tempo.sim.Realism :: public Realism motorLagTau(double tauS)
+com.tempo.sim.Realism :: public Realism odometryNoise(double sigmaXyM, double sigmaThetaRad)
+com.tempo.sim.Realism :: public Realism seed(long seed)
+com.tempo.sim.Realism :: public double accelLimitMps2()
+com.tempo.sim.Realism :: public double loopJitterSigmaS()
+com.tempo.sim.Realism :: public double motorLagTauS()
+com.tempo.sim.Realism :: public double odomSigmaThetaRad()
+com.tempo.sim.Realism :: public double odomSigmaXyM()
+com.tempo.sim.Realism :: public final class Realism
+com.tempo.sim.Realism :: public long seed()
+com.tempo.sim.Realism :: public static Realism none()
+com.tempo.sim.Realism :: public static Realism typical()
+com.tempo.sim.SimAssert :: public SimAssert endsWithin(Distance bound)
+com.tempo.sim.SimAssert :: public SimAssert finishesWithin(Time bound)
+com.tempo.sim.SimAssert :: public SimAssert fires(String commandName)
+com.tempo.sim.SimAssert :: public SimAssert firesInOrder(String... commandNames)
+com.tempo.sim.SimAssert :: public SimAssert neverFires(String commandName)
+com.tempo.sim.SimAssert :: public SimAssert staysWithin(Distance bound)
+com.tempo.sim.SimAssert :: public SimAssert withRealism(Realism realism)
+com.tempo.sim.SimAssert :: public SimRun check()
+com.tempo.sim.SimAssert :: public final class SimAssert
+com.tempo.sim.SimAssert :: public static SimAssert that(Composer route)
+com.tempo.sim.SimRun :: public List<Fired> fired()
+com.tempo.sim.SimRun :: public List<Frame> frames()
+com.tempo.sim.SimRun :: public Pose2d finalPose()
+com.tempo.sim.SimRun :: public SimRun go()
+com.tempo.sim.SimRun :: public SimRun startingAt(Pose2d pose)
+com.tempo.sim.SimRun :: public SimRun withRealism(Realism realism)
+com.tempo.sim.SimRun :: public boolean firedAny(String name)
+com.tempo.sim.SimRun :: public double duration()
+com.tempo.sim.SimRun :: public double firstFiredAt(String name)
+com.tempo.sim.SimRun :: public double maxError()
+com.tempo.sim.SimRun :: public final class SimRun
+com.tempo.sim.SimRun :: public static SimRun of(Composer route)
+com.tempo.sim.SimRun :: public void writeCsv(Path path) throws IOException
+com.tempo.sim.SimRun :: public void writeCsv(String fileName) throws IOException
+com.tempo.sim.SimRun.Fired :: public record Fired(
+com.tempo.sim.SimRun.Frame :: public record Frame(double timeS, Pose2d pose, ChassisSpeeds command, double errorM)
+com.tempo.wpi.CommandResults :: public final class CommandResults
+com.tempo.wpi.CommandResults.AutoOptions :: public abstract static class AutoOptions
+com.tempo.wpi.CommandResults.AutoOptions :: public static void populate(BiConsumer<String, Command> addOption
+com.tempo.wpi.CommandResults.AutoOptions :: public static void populate(SendableChooser<Command> chooser)
+com.tempo.wpi.CommandResults.DriveRequirement :: public interface DriveRequirement
+com.tempo.wpi.CommandResults.PoseCapture :: public abstract static class PoseCapture extends PoseResults
+com.tempo.wpi.CommandResults.PoseCapture :: public static Command captureCommand(Supplier<Pose2d> pose, Supplier<String> name)
+com.tempo.wpi.CommandResults.Recovery :: public interface Recovery
+com.tempo.wpi.CommandResults.Registry :: public Command get(String id)
+com.tempo.wpi.CommandResults.Registry :: public abstract static class Registry
+com.tempo.wpi.CommandResults.Value :: public interface Value
+com.tempo.wpi.CommandResults.Warmup :: public abstract static class Warmup
+com.tempo.wpi.CommandResults.Warmup :: public static Command warmupCommand()
+com.tempo.wpi.DriveStep :: public DriveStep at(int n)
+com.tempo.wpi.DriveStep :: public DriveStep endWhen(BooleanSupplier check)
+com.tempo.wpi.DriveStep :: public DriveStep giveUpAfter(Time duration)
+com.tempo.wpi.DriveStep :: public DriveStep run(Condition when, Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep run(Condition when, Runnable action)
+com.tempo.wpi.DriveStep :: public DriveStep run(Condition when, Setlist setlist)
+com.tempo.wpi.DriveStep :: public DriveStep run(Condition when, Supplier<?> factory
+com.tempo.wpi.DriveStep :: public DriveStep run(Condition when, Supplier<?> factory)
+com.tempo.wpi.DriveStep :: public DriveStep run(double fraction, Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep run(double fraction, Runnable action)
+com.tempo.wpi.DriveStep :: public DriveStep run(double fraction, Setlist setlist)
+com.tempo.wpi.DriveStep :: public DriveStep run(double fraction, Supplier<?> factory
+com.tempo.wpi.DriveStep :: public DriveStep run(double fraction, Supplier<?> factory)
+com.tempo.wpi.DriveStep :: public DriveStep run(double from, double to, Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep run(double from, double to, Runnable action)
+com.tempo.wpi.DriveStep :: public DriveStep run(double from, double to, Runnable onStart, Runnable onEnd)
+com.tempo.wpi.DriveStep :: public DriveStep run(double from, double to, Setlist setlist)
+com.tempo.wpi.DriveStep :: public DriveStep run(double from, double to, Supplier<?> factory
+com.tempo.wpi.DriveStep :: public DriveStep run(double from, double to, Supplier<?> factory)
+com.tempo.wpi.DriveStep :: public DriveStep runAfter(BooleanSupplier check)
+com.tempo.wpi.DriveStep :: public DriveStep runAfter(Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep runAfter(Runnable action)
+com.tempo.wpi.DriveStep :: public DriveStep runAfter(Setlist setlist)
+com.tempo.wpi.DriveStep :: public DriveStep runAfter(Supplier<?> factory
+com.tempo.wpi.DriveStep :: public DriveStep runAfter(Supplier<?> factory)
+com.tempo.wpi.DriveStep :: public DriveStep runBefore(BooleanSupplier check)
+com.tempo.wpi.DriveStep :: public DriveStep runBefore(Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep runBefore(Runnable action)
+com.tempo.wpi.DriveStep :: public DriveStep runBefore(Setlist setlist)
+com.tempo.wpi.DriveStep :: public DriveStep runBefore(Supplier<?> factory
+com.tempo.wpi.DriveStep :: public DriveStep runBefore(Supplier<?> factory)
+com.tempo.wpi.DriveStep :: public DriveStep runOnFailure(Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep runOnFailure(Runnable action)
+com.tempo.wpi.DriveStep :: public DriveStep runOnFailure(Supplier<?> factory
+com.tempo.wpi.DriveStep :: public DriveStep runOnFailure(Supplier<?> factory)
+com.tempo.wpi.DriveStep :: public DriveStep runWhile(Condition condition, Object commandValue)
+com.tempo.wpi.DriveStep :: public DriveStep runWhile(Condition condition, Runnable onStart)
+com.tempo.wpi.DriveStep :: public DriveStep runWhile(Condition condition, Runnable onStart, Runnable onEnd)
+com.tempo.wpi.DriveStep :: public DriveStep runWhile(Condition condition, Setlist setlist)
+com.tempo.wpi.DriveStep :: public final class DriveStep implements Step
+com.tempo.wpi.Pose :: public final class Pose extends CommandResults.PoseCapture
+com.tempo.wpi.Pose :: public static Lifecycle captureBody(Supplier<Pose2d> poseSupplier, Supplier<String> nameSupplier)
+com.tempo.wpi.Pose :: public static Pose at(double xMeters, double yMeters)
+com.tempo.wpi.Pose :: public static void capture(String name, Pose2d pose)
+com.tempo.wpi.PoseResults :: public Pose facing(Pose2d other)
+com.tempo.wpi.PoseResults :: public Pose heading(double radians)
+com.tempo.wpi.PoseResults :: public Pose headingDeg(double degrees)
+com.tempo.wpi.PoseResults :: public Pose2d toPose2d()
+com.tempo.wpi.PoseResults :: public abstract class PoseResults extends Pose2d
+com.tempo.wpi.PoseResults :: public static Pose named(String name)
+com.tempo.wpi.RouteCommand :: public RouteCommand(
+com.tempo.wpi.RouteCommand :: public TempoAuto auto()
+com.tempo.wpi.RouteCommand :: public WarmProgress warmProgress()
+com.tempo.wpi.RouteCommand :: public boolean isFinished()
+com.tempo.wpi.RouteCommand :: public class RouteCommand extends Lifecycle implements Warmable
+com.tempo.wpi.RouteCommand :: public java.util.Optional<String> planSource()
+com.tempo.wpi.RouteCommand :: public java.util.OptionalDouble firstTickMicros()
+com.tempo.wpi.RouteCommand :: public java.util.OptionalDouble initMicros()
+com.tempo.wpi.RouteCommand :: public java.util.OptionalDouble poseResetMicros()
+com.tempo.wpi.RouteCommand :: public void end(boolean interrupted)
+com.tempo.wpi.RouteCommand :: public void execute()
+com.tempo.wpi.RouteCommand :: public void initialize()
+com.tempo.wpi.RouteCommand :: public void warmup()
+com.tempo.wpi.RouteCommand.ResetPolicy :: public enum ResetPolicy
+com.tempo.wpi.Setlist :: public Bindings
+com.tempo.wpi.Setlist :: public Bindings(Object drive, Supplier<Pose2d> poseGetter
+com.tempo.wpi.Setlist :: public Lifecycle lifecycle()
+com.tempo.wpi.Setlist :: public Optional<Pose2d> getEndPose()
+com.tempo.wpi.Setlist :: public Optional<Pose2d> getStartPose()
+com.tempo.wpi.Setlist :: public Setlist at(int n)
+com.tempo.wpi.Setlist :: public Setlist deadline(Object leader, Object companion, Object... more)
+com.tempo.wpi.Setlist :: public Setlist drive(Composer path)
+com.tempo.wpi.Setlist :: public Setlist endWhen(BooleanSupplier check)
+com.tempo.wpi.Setlist :: public Setlist finallyDo(Runnable action)
+com.tempo.wpi.Setlist :: public Setlist giveUpAfter(Time duration)
+com.tempo.wpi.Setlist :: public Setlist otherwise(Object step)
+com.tempo.wpi.Setlist :: public Setlist parallel(Object first, Object second, Object... more)
+com.tempo.wpi.Setlist :: public Setlist race(Object first, Object second, Object... more)
+com.tempo.wpi.Setlist :: public Setlist run(Condition when, Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist run(Condition when, Runnable action)
+com.tempo.wpi.Setlist :: public Setlist run(Condition when, Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist run(Condition when, Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist run(Condition when, Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist run(double fraction, Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist run(double fraction, Runnable action)
+com.tempo.wpi.Setlist :: public Setlist run(double fraction, Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist run(double fraction, Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist run(double fraction, Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist run(double from, double to, Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist run(double from, double to, Runnable action)
+com.tempo.wpi.Setlist :: public Setlist run(double from, double to, Runnable onStart, Runnable onEnd)
+com.tempo.wpi.Setlist :: public Setlist run(double from, double to, Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist run(double from, double to, Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist run(double from, double to, Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist runAfter(BooleanSupplier check)
+com.tempo.wpi.Setlist :: public Setlist runAfter(Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist runAfter(Runnable action)
+com.tempo.wpi.Setlist :: public Setlist runAfter(Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist runAfter(Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist runAfter(Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist runBefore(BooleanSupplier check)
+com.tempo.wpi.Setlist :: public Setlist runBefore(Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist runBefore(Runnable action)
+com.tempo.wpi.Setlist :: public Setlist runBefore(Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist runBefore(Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist runBefore(Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist runOnFailure(Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist runOnFailure(Runnable action)
+com.tempo.wpi.Setlist :: public Setlist runOnFailure(Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist runOnFailure(Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist runWhile(Condition condition, Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist runWhile(Condition condition, Runnable onStart)
+com.tempo.wpi.Setlist :: public Setlist runWhile(Condition condition, Runnable onStart, Runnable onEnd)
+com.tempo.wpi.Setlist :: public Setlist runWhile(Condition condition, Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist sequence(Object first, Object second, Object... more)
+com.tempo.wpi.Setlist :: public Setlist then(BooleanSupplier check)
+com.tempo.wpi.Setlist :: public Setlist then(Object commandValue)
+com.tempo.wpi.Setlist :: public Setlist then(Runnable action)
+com.tempo.wpi.Setlist :: public Setlist then(Setlist setlist)
+com.tempo.wpi.Setlist :: public Setlist then(Supplier<?> factory
+com.tempo.wpi.Setlist :: public Setlist then(Supplier<?> factory)
+com.tempo.wpi.Setlist :: public Setlist to(Pose2d target)
+com.tempo.wpi.Setlist :: public Setlist to(Pose2d target, Bias bias)
+com.tempo.wpi.Setlist :: public Setlist to(PoseSupplier target)
+com.tempo.wpi.Setlist :: public Setlist to(Supplier<Translation2d> target)
+com.tempo.wpi.Setlist :: public Setlist to(Translation2d target)
+com.tempo.wpi.Setlist :: public Setlist to(Translation2d target, Bias bias)
+com.tempo.wpi.Setlist :: public Setlist to(double x, double y)
+com.tempo.wpi.Setlist :: public Setlist to(double x, double y, Bias bias)
+com.tempo.wpi.Setlist :: public Setlist to(double x, double y, Rotation2d heading)
+com.tempo.wpi.Setlist :: public Setlist to(double x, double y, Rotation2d heading, Bias bias)
+com.tempo.wpi.Setlist :: public Setlist wait(Time duration)
+com.tempo.wpi.Setlist :: public Setlist wait(double seconds)
+com.tempo.wpi.Setlist :: public Setlist wait(int seconds)
+com.tempo.wpi.Setlist :: public Setlist waitUntil(BooleanSupplier check)
+com.tempo.wpi.Setlist :: public Setlist waitUntil(BooleanSupplier check, Time timeout)
+com.tempo.wpi.Setlist :: public Setlist when(BooleanSupplier check, Object step)
+com.tempo.wpi.Setlist :: public Setlist when(Condition check, Object step)
+com.tempo.wpi.Setlist :: public Setlist()
+com.tempo.wpi.Setlist :: public final class Setlist implements Step, com.tempo.Auto, CommandResults.Value
+com.tempo.wpi.Setlist :: public static Setlist named(String name)
+com.tempo.wpi.Setlist :: public static synchronized Bindings sharedBindings()
+com.tempo.wpi.Setlist :: public static synchronized boolean isConfigured()
+com.tempo.wpi.Setlist :: public static synchronized void configure(
+com.tempo.wpi.Setlist :: public static synchronized void resetForTesting()
+com.tempo.wpi.Setlist :: public static synchronized void setSchedulerForTesting(Consumer<Lifecycle> testScheduler)
+com.tempo.wpi.Setlist.Bindings :: public record Bindings(Object driveRequirement, Supplier<Pose2d> poseGetter
+com.tempo.wpi.Step :: public interface Step
+com.tempo.wpi.TempoCommand :: public TempoAuto auto()
+com.tempo.wpi.TempoCommand :: public TempoCommand(Object drive, Supplier<Pose2d> pose, Consumer<Pose2d> reset
+com.tempo.wpi.TempoCommand :: public class TempoCommand extends com.tempo.internal.cmd2.CommandFacade
+com.tempo.wpi.TempoCommand :: public java.util.Optional<String> planSource()
+com.tempo.wpi.TempoCommand :: public java.util.OptionalDouble firstTickMicros()
+com.tempo.wpi.TempoCommand :: public java.util.OptionalDouble initMicros()
+com.tempo.wpi.TempoCommand :: public java.util.OptionalDouble poseResetMicros()
+com.tempo.wpi.TempoCommand.ResetPolicy :: public enum ResetPolicy
+com.tempo.wpi.WarmProgress :: public record WarmProgress(int plansLanded, int plansAsked, boolean ready)
+com.tempo.wpi.Warmable :: public interface Warmable

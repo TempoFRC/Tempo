@@ -1,0 +1,646 @@
+{
+  "description": "The auto registry behind TempoAutos, read by the Java, Python and C++ tests. 'messages' are the refusals every binding gives, with the error kind named in setlistMessages.json errorKinds; {name} stands for the auto's name, or the step's 'errorName' when it has one. 'routes' are the one-leg Composers the scenarios drive: each starts at (0, 0) facing 0 and drives to the point given, in meters. 'scenarios' replay registry operations in order: setlist calls Setlist.named with that name (C++ Setlist::named), driving route 'route' (default 'a'), or left with no step, which cannot freeze, when 'empty' is true; composer creates a Composer of route 'route' (default 'a'), named when 'name' is present; register registers the auto 'id' by hand, under 'as' when present; autoRegister turns auto-registration on or off; names checks the registry's names in order; error on any operation means that operation is refused with that message; get checks which auto 'id' a name returns (null when none); chooser builds a chooser with an optional default 'default' and filter {setlists, composers, named}; options checks a chooser's option names in order; robot sets whether the robot is enabled (disabled until then); nothing runs a robot loop between steps. An auto made under a name another auto holds waits until the registry is next read (names, get, all, a chooser, prePlan, a pre-planning loop) or both autos have frozen: same content is dropped. Different content is refused with duplicateName only by a call made before the robot is first enabled. The registry sees the robot enabled on a robot loop, as an auto is made under a taken name, at a freeze and at a read, and counts it enabled as a route or auto command of robot code's starts. A pre-planning loop, a freeze and every call once the registry has seen the robot enabled refuse nothing: duplicateNameKept is printed once for the name and the first auto keeps it, and a waiting auto that cannot freeze counts as different.",
+  "messages": {
+    "duplicateName": {
+      "message": "[Tempo] two different autos are named \"{name}\"; build it once or rename one",
+      "error": "state"
+    },
+    "duplicateNameKept": {
+      "message": "[Tempo] two different autos are named \"{name}\"; the first one keeps the name. Build the auto once or rename one",
+      "error": "console"
+    },
+    "unnamed": {
+      "message": "[Tempo] this auto has no name; start the Composer with Composer.named(...) or register it with a name",
+      "error": "argument"
+    },
+    "blankName": {
+      "message": "[Tempo] an auto name must not be blank",
+      "error": "argument"
+    },
+    "defaultNotRegistered": {
+      "message": "[Tempo] a chooser's default must be a registered auto",
+      "error": "argument"
+    },
+    "autoRegisterAfterChooser": {
+      "message": "[Tempo] auto registration was turned off after a chooser was built; turn it off before building one",
+      "error": "state"
+    },
+    "prePlanFailed": {
+      "message": "[Tempo] could not pre-plan the auto \"{name}\": {reason}",
+      "error": "console"
+    },
+    "renamedAfterChooser": {
+      "message": "[Tempo] the auto \"{name}\" is already on a chooser; give it its final name before building one",
+      "error": "state"
+    }
+  },
+  "scenarios": [
+    {
+      "name": "named autos register themselves in the order they are made",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Two Piece"
+        },
+        {
+          "op": "composer",
+          "id": "b",
+          "name": "Taxi"
+        },
+        {
+          "op": "composer",
+          "id": "c"
+        },
+        {
+          "op": "setlist",
+          "id": "d",
+          "name": "Center"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Two Piece",
+            "Taxi",
+            "Center"
+          ]
+        },
+        {
+          "op": "get",
+          "name": "Taxi",
+          "expect": "b"
+        },
+        {
+          "op": "get",
+          "name": "Nothing",
+          "expect": null
+        }
+      ]
+    },
+    {
+      "name": "the same auto again is ignored and a different one under the same name is refused when the registry is read",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "register",
+          "id": "a"
+        },
+        {
+          "op": "register",
+          "id": "a",
+          "as": "Left"
+        },
+        {
+          "op": "setlist",
+          "id": "b",
+          "name": "Left",
+          "route": "b"
+        },
+        {
+          "op": "names",
+          "error": "duplicateName",
+          "errorName": "Left"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left"
+          ]
+        },
+        {
+          "op": "composer",
+          "id": "c",
+          "name": "Left"
+        },
+        {
+          "op": "get",
+          "name": "Left",
+          "error": "duplicateName",
+          "errorName": "Left"
+        },
+        {
+          "op": "get",
+          "name": "Left",
+          "expect": "a"
+        }
+      ]
+    },
+    {
+      "name": "an auto made again with the same content is ignored",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "setlist",
+          "id": "b",
+          "name": "Left"
+        },
+        {
+          "op": "composer",
+          "id": "c",
+          "name": "Taxi"
+        },
+        {
+          "op": "composer",
+          "id": "d",
+          "name": "Taxi"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left",
+            "Taxi"
+          ]
+        },
+        {
+          "op": "get",
+          "name": "Left",
+          "expect": "a"
+        },
+        {
+          "op": "get",
+          "name": "Taxi",
+          "expect": "c"
+        }
+      ]
+    },
+    {
+      "name": "a name given to register wins over the auto's own",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Two Piece"
+        },
+        {
+          "op": "composer",
+          "id": "b",
+          "name": "Taxi"
+        },
+        {
+          "op": "register",
+          "id": "a",
+          "as": "Two Piece (fast)"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Taxi",
+            "Two Piece (fast)"
+          ]
+        },
+        {
+          "op": "get",
+          "name": "Two Piece",
+          "expect": null
+        },
+        {
+          "op": "get",
+          "name": "Two Piece (fast)",
+          "expect": "a"
+        }
+      ]
+    },
+    {
+      "name": "an unnamed Composer registers only under a name given to register",
+      "steps": [
+        {
+          "op": "composer",
+          "id": "a"
+        },
+        {
+          "op": "register",
+          "id": "a",
+          "error": "unnamed"
+        },
+        {
+          "op": "register",
+          "id": "a",
+          "as": "  ",
+          "error": "blankName"
+        },
+        {
+          "op": "register",
+          "id": "a",
+          "as": "Drive Out"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Drive Out"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "turning auto-registration off removes what registered itself, before or after",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Early"
+        },
+        {
+          "op": "composer",
+          "id": "b",
+          "name": "Kept"
+        },
+        {
+          "op": "register",
+          "id": "b"
+        },
+        {
+          "op": "autoRegister",
+          "enabled": false
+        },
+        {
+          "op": "setlist",
+          "id": "c",
+          "name": "Late"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Kept"
+          ]
+        },
+        {
+          "op": "register",
+          "id": "c"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Kept",
+            "Late"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a chooser lists registered autos, follows later ones and filters",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Comp Left"
+        },
+        {
+          "op": "composer",
+          "id": "b",
+          "name": "Comp Taxi"
+        },
+        {
+          "op": "setlist",
+          "id": "c",
+          "name": "Practice"
+        },
+        {
+          "op": "chooser",
+          "id": "all"
+        },
+        {
+          "op": "chooser",
+          "id": "setlists",
+          "filter": {
+            "setlists": true
+          }
+        },
+        {
+          "op": "chooser",
+          "id": "composers",
+          "filter": {
+            "composers": true
+          }
+        },
+        {
+          "op": "chooser",
+          "id": "comp",
+          "filter": {
+            "named": "Comp.*"
+          }
+        },
+        {
+          "op": "chooser",
+          "id": "compSetlists",
+          "filter": {
+            "setlists": true,
+            "named": "Comp.*"
+          }
+        },
+        {
+          "op": "setlist",
+          "id": "d",
+          "name": "Comp Right"
+        },
+        {
+          "op": "options",
+          "id": "all",
+          "expect": [
+            "Comp Left",
+            "Comp Taxi",
+            "Practice",
+            "Comp Right"
+          ]
+        },
+        {
+          "op": "options",
+          "id": "setlists",
+          "expect": [
+            "Comp Left",
+            "Practice",
+            "Comp Right"
+          ]
+        },
+        {
+          "op": "options",
+          "id": "composers",
+          "expect": [
+            "Comp Taxi"
+          ]
+        },
+        {
+          "op": "options",
+          "id": "comp",
+          "expect": [
+            "Comp Left",
+            "Comp Taxi",
+            "Comp Right"
+          ]
+        },
+        {
+          "op": "options",
+          "id": "compSetlists",
+          "expect": [
+            "Comp Left",
+            "Comp Right"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a chooser's default is a registered auto",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "composer",
+          "id": "b"
+        },
+        {
+          "op": "chooser",
+          "id": "bad",
+          "default": "b",
+          "error": "defaultNotRegistered"
+        },
+        {
+          "op": "chooser",
+          "id": "good",
+          "default": "a"
+        },
+        {
+          "op": "options",
+          "id": "good",
+          "expect": [
+            "Left"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "auto-registration cannot be turned off once a chooser holds what registered itself",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "chooser",
+          "id": "all"
+        },
+        {
+          "op": "autoRegister",
+          "enabled": false,
+          "error": "autoRegisterAfterChooser"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a chooser refuses a name two different autos hold",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "setlist",
+          "id": "b",
+          "name": "Left",
+          "route": "b"
+        },
+        {
+          "op": "chooser",
+          "id": "all",
+          "error": "duplicateName",
+          "errorName": "Left"
+        }
+      ]
+    },
+    {
+      "name": "an enabled robot refuses no name and the first auto keeps it",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "robot",
+          "enabled": true
+        },
+        {
+          "op": "setlist",
+          "id": "b",
+          "name": "Left",
+          "route": "b"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left"
+          ]
+        },
+        {
+          "op": "get",
+          "name": "Left",
+          "expect": "a"
+        },
+        {
+          "op": "robot",
+          "enabled": false
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "once the robot has been enabled a disabled read refuses no name",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "robot",
+          "enabled": true
+        },
+        {
+          "op": "setlist",
+          "id": "b",
+          "name": "Left",
+          "route": "b"
+        },
+        {
+          "op": "robot",
+          "enabled": false
+        },
+        {
+          "op": "get",
+          "name": "Left",
+          "expect": "a"
+        },
+        {
+          "op": "setlist",
+          "id": "c",
+          "name": "Left",
+          "route": "b"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left"
+          ]
+        },
+        {
+          "op": "composer",
+          "id": "d",
+          "name": "Left",
+          "route": "b"
+        },
+        {
+          "op": "chooser",
+          "id": "all"
+        },
+        {
+          "op": "options",
+          "id": "all",
+          "expect": [
+            "Left"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "once the robot has been enabled a read drops a waiting auto that cannot freeze",
+      "steps": [
+        {
+          "op": "setlist",
+          "id": "a",
+          "name": "Left"
+        },
+        {
+          "op": "robot",
+          "enabled": true
+        },
+        {
+          "op": "setlist",
+          "id": "b",
+          "name": "Left",
+          "empty": true
+        },
+        {
+          "op": "robot",
+          "enabled": false
+        },
+        {
+          "op": "get",
+          "name": "Left",
+          "expect": "a"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Left"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an auto on a chooser keeps its name",
+      "steps": [
+        {
+          "op": "composer",
+          "id": "a",
+          "name": "Taxi"
+        },
+        {
+          "op": "chooser",
+          "id": "all"
+        },
+        {
+          "op": "register",
+          "id": "a",
+          "as": "Leave",
+          "error": "renamedAfterChooser",
+          "errorName": "Taxi"
+        },
+        {
+          "op": "names",
+          "expect": [
+            "Taxi"
+          ]
+        },
+        {
+          "op": "options",
+          "id": "all",
+          "expect": [
+            "Taxi"
+          ]
+        }
+      ]
+    }
+  ],
+  "routes": {
+    "a": [
+      1.0,
+      0.0
+    ],
+    "b": [
+      2.0,
+      0.0
+    ]
+  }
+}

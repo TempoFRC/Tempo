@@ -1,0 +1,10 @@
+---
+// Content for some languages only: `langs` is a space-separated list of java,
+// python and cpp. One CSS rule hides it while another language is selected;
+// headings inside drop out of "On this page" with it. `inline` keeps the
+// wrapper inside a sentence or a list item.
+interface Props { langs: string; inline?: boolean }
+const { langs, inline = false } = Astro.props;
+const Tag = inline ? 'span' : 'div';
+---
+<Tag class="lang-only" data-lang-only={langs}><slot /></Tag>

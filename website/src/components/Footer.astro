@@ -1,0 +1,42 @@
+---
+// Previous and next follow the book order. A frontmatter `prev` or `next`
+// link replaces the neighbor, and `false` removes it. A book's home page
+// leads to its first page; the Contributing book has its own order.
+import { bookFor, bookPageFor, normalizePath } from '../nav';
+type Link = { label: string; href: string; num?: string };
+const path = normalizePath(Astro.url.pathname);
+const data = Astro.props.entry.data as { prev?: unknown; next?: unknown };
+const { pages: bookPages, home } = bookFor(path);
+const index = bookPages.findIndex((page) => normalizePath(page.href) === path);
+const fromBook = (offset: number): Link | undefined => {
+  if (path === normalizePath(home)) return offset > 0 ? bookPages[0] : undefined;
+  return index >= 0 ? bookPages[index + offset] : undefined;
+};
+function resolve(value: unknown, offset: number): Link | undefined {
+  if (value === false) return undefined;
+  if (value && typeof value === 'object' && 'link' in value) {
+    const href = String((value as { link: string }).link);
+    const page = bookPageFor(href);
+    return { href, label: page?.label ?? String((value as { label?: string }).label ?? href), num: page?.num };
+  }
+  return fromBook(offset);
+}
+const prev = resolve(data.prev, -1);
+const next = resolve(data.next, 1);
+---
+{(prev || next) && (
+  <nav class="pn" aria-label="Previous and next pages">
+    {prev && (
+      <a class="pn-link pn-prev" href={prev.href} rel="prev">
+        <span class="pn-key" title="Press ← for the previous page" aria-hidden="true">←</span>
+        <span class="pn-text"><span class="pn-dir">Previous</span><span class="pn-title">{prev.num && `${prev.num}  `}{prev.label}</span></span>
+      </a>
+    )}
+    {next && (
+      <a class="pn-link pn-next" href={next.href} rel="next">
+        <span class="pn-text"><span class="pn-dir">Next</span><span class="pn-title">{next.num && `${next.num}  `}{next.label}</span></span>
+        <span class="pn-key" title="Press → for the next page" aria-hidden="true">→</span>
+      </a>
+    )}
+  </nav>
+)}

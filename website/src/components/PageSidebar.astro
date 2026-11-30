@@ -1,0 +1,49 @@
+---
+// The right rail: "On this page" with a step-number column, then, on the
+// pages of an ordered group, the group's path with this page marked.
+import { render } from 'astro:content';
+import { sections, isGroup, linkFor, normalizePath, tutorialPosition } from '../nav';
+const { headings = [], entry } = Astro.props;
+const path = normalizePath(Astro.url.pathname);
+// Headings inside language-only content, recorded by plugins/rehypeDocs.mjs.
+let langHeadings: Record<string, string> = {};
+try {
+  langHeadings = ((await render(entry)).remarkPluginFrontmatter?.langHeadings ?? {}) as Record<string, string>;
+} catch {}
+const items = headings.filter(({ depth }) => depth === 2 || depth === 3).map(({ depth, slug, text }) => {
+  const m = text.match(/^(\d+[a-z]?)\.\s+(.*)$/);
+  return { depth, slug, n: m ? `${m[1]}.` : '', label: m ? m[2] : text, langs: langHeadings[slug] };
+});
+const step = tutorialPosition(path);
+const group = step && sections.flatMap((section) => section.items).find((entry) => isGroup(entry) && entry.label === step.group);
+const steps = group && isGroup(group) ? group.items : [];
+---
+{items.length > 1 && (
+  <nav class="toc" data-toc aria-labelledby="toc-title">
+    <div class="rail-title" id="toc-title">On this page</div>
+    <ul class="rail-list">
+      {items.map((item) => (
+        <li data-lang-only={item.langs}>
+          <a class:list={['rail-item', { 'rail-l3': item.depth === 3 }]} href={`#${item.slug}`}>
+            <span class="rail-n">{item.n}</span><span>{item.label}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </nav>
+)}
+{step && (
+  <nav class="path" aria-labelledby="path-title">
+    <div class="rail-head"><span class="rail-title" id="path-title">{step.group}</span><span class="path-pos">{step.index + 1} of {step.count}</span></div>
+    <ol class="rail-list">
+      {steps.map((link, index) => (
+        <li>
+          <a class:list={['rail-item', { 'path-done': index < step.index, 'path-current': index === step.index }]}
+            href={linkFor(link)} aria-current={index === step.index ? 'step' : undefined}>
+            <span class="rail-n">{index + 1}.</span><span>{link.label}</span>
+          </a>
+        </li>
+      ))}
+    </ol>
+  </nav>
+)}

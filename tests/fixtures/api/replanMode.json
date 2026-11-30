@@ -1,0 +1,22 @@
+{
+  "description": "ReplanSettings.mode: where a mid-leg replan heads after the robot is pushed off its leg's path (off the path, behind schedule, or relocalized). REJOIN_PATH plans back onto the planned path at the nearest point ahead and follows it, falling back to a new path with the rejoin warning when no clear way back exists; NEW_PATH plans a fresh path from the robot to the leg's end and never warns rejoin. default is the mode ReplanSettings.defaults(), new ReplanningConfigs() and ReplanningConfigs.off() carry. Each entry of modes gives the enum value's name in each binding, its code in CReplanSettings.mode for the standalone Replanner, and the value of the mode key in a route's replan object (null: the key is left out, so routes authored without a mode serialize byte for byte as before). invalidJson is the start of the error the core gives for any other mode spelling in a route's replan object; invalidCode is the start of the error tempo_replanner_new gives for any other CReplanSettings.mode byte.",
+  "default": "REJOIN_PATH",
+  "modes": [
+    {
+      "java": "REJOIN_PATH",
+      "python": "REJOIN_PATH",
+      "cpp": "RejoinPath",
+      "code": 0,
+      "json": null
+    },
+    {
+      "java": "NEW_PATH",
+      "python": "NEW_PATH",
+      "cpp": "NewPath",
+      "code": 1,
+      "json": "NEW_PATH"
+    }
+  ],
+  "invalidJson": "replan.mode must be REJOIN_PATH or NEW_PATH",
+  "invalidCode": "settings.mode must be 0 (rejoin the planned path) or 1 (a new path)"
+}

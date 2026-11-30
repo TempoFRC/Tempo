@@ -1,0 +1,22 @@
+---
+// The fixed shell: a 46px header, the numbered book on the left, and the
+// article column. The page itself scrolls; header and book stay in place.
+// The Contributing book takes the red accent throughout.
+import SearchPalette from './SearchPalette.astro';
+import { inContributing } from '../nav';
+const { hasSidebar } = Astro.props;
+const contributing = inContributing(Astro.url.pathname);
+---
+<div class:list={['shell', { 'shell-contrib': contributing }]}>
+  <header class="shell-header"><slot name="header" /></header>
+  {hasSidebar && (
+    <nav class="shell-sidebar" id="docs-sidebar" aria-label="Documentation">
+      <slot name="sidebar" />
+    </nav>
+  )}
+  <div class="shell-main"><slot /></div>
+</div>
+<SearchPalette contributing={contributing} />
+<script>
+  import '../scripts/docs';
+</script>

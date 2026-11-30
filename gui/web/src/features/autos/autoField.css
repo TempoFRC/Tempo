@@ -1,0 +1,8 @@
+/* the auto's tool bar floats centered at the top of the field; the path
+   editing status floats at its top left. */
+.auto-toolbar { top: 12px; left: 50%; transform: translateX(-50%); }
+.auto-editing { top: 12px; left: 12px; gap: 8px; padding: 4px 4px 4px 12px; max-width: calc(50% - 90px);
+  color: var(--text-heading); font: var(--fs-small)/1.3 var(--font-ui); }
+.auto-editing__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auto-editing__text strong { font-weight: var(--fw-semibold); }
+.auto-editing__muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }

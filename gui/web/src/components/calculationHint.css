@@ -1,0 +1,57 @@
+.calculation-hint {
+  display: inline-block;
+  min-width: 0;
+  max-width: 100%;
+  cursor: help;
+}
+
+.calculation-hint[role="button"] {
+  border-radius: var(--radius-sm);
+  text-decoration: underline dotted var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.calculation-hint[role="button"]:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+
+.calculation-hint__popup {
+  position: fixed;
+  z-index: 10000;
+  visibility: hidden;
+  box-sizing: border-box;
+  width: 520px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--surface-chrome);
+  color: var(--text-body);
+  box-shadow: var(--shadow-menu);
+  font: var(--fs-small)/1.5 var(--font-ui);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.calculation-hint__title {
+  margin-bottom: 7px;
+  color: var(--text-heading);
+  font-weight: var(--fw-semibold);
+}
+
+.calculation-hint__lines {
+  display: grid;
+  gap: 5px;
+  white-space: pre-wrap;
+}
+
+.calculation-hint__steps {
+  display: grid;
+  gap: 12px;
+}
+
+.calculation-hint__note {
+  margin-top: 9px;
+  color: var(--text-muted);
+}

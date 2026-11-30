@@ -1,0 +1,16 @@
+{
+  "schema": "tempo.drive-model/v1",
+  "description": "Geared motor constants use SI units. The 12 V calibration keeps the configured current budget when a speed preset reduces effort. The loss inferred at the supplied 12 V speed is charged at standstill only in its static share (0.15); netTorque is the torque left from rest, lossCurrent the loss at the supplied speed and staticLossCurrent the loss at rest. A loss that takes the whole effort (the current budget times the preset fraction) leaves no torque. Warning codes: 0 none, 1 above free speed, 2 loss at least 70% of the current budget. torqueFade is the torque the current-limited line loses per m/s and voltageTorqueSlope the torque per m/s of headroom under the supplied speed where back EMF bounds the current.",
+  "motor": {"nominalVoltage": 12, "stallTorque": 10, "stallCurrent": 100, "freeCurrent": 0, "freeSpeed": 100},
+  "cases": [
+    {"name": "below warning threshold", "current": 100, "count": 1, "radius": 0.1, "speed": 3.0001, "fraction": 1, "netTorque": 8.950015, "lossCurrent": 69.999, "staticLossCurrent": 10.49985, "torqueFade": 1.983238892037, "voltageTorqueSlope": 2.983238892037, "warningCode": 0},
+    {"name": "at warning threshold", "current": 100, "count": 1, "radius": 0.1, "speed": 3, "fraction": 1, "netTorque": 8.95, "lossCurrent": 70, "staticLossCurrent": 10.5, "torqueFade": 1.983333333333, "voltageTorqueSlope": 2.983333333333, "warningCode": 2},
+    {"name": "above warning threshold", "current": 100, "count": 1, "radius": 0.1, "speed": 2.9999, "fraction": 1, "netTorque": 8.949985, "lossCurrent": 70.001, "staticLossCurrent": 10.50015, "torqueFade": 1.983427780926, "voltageTorqueSlope": 2.983427780926, "warningCode": 2},
+    {"name": "preset preserves loss", "current": 100, "count": 4, "radius": 0.1, "speed": 8, "fraction": 0.5, "netTorque": 18.8, "lossCurrent": 20, "staticLossCurrent": 3, "torqueFade": 0.85, "voltageTorqueSlope": 4.85, "warningCode": 0},
+    {"name": "loss consumes preset effort", "current": 100, "count": 2, "radius": 0.1, "speed": 3, "fraction": 0.5, "netTorque": 0, "lossCurrent": 70, "staticLossCurrent": 10.5, "torqueFade": 0, "voltageTorqueSlope": 0, "warningCode": 2},
+    {"name": "stall current caps effort", "current": 200, "count": 2, "radius": 0.1, "speed": 10, "fraction": 1, "netTorque": 20, "lossCurrent": 0, "staticLossCurrent": 0, "torqueFade": 0, "voltageTorqueSlope": 2, "warningCode": 0},
+    {"name": "rounded free speed", "current": 100, "count": 1, "radius": 0.1, "speed": 10.000000001, "fraction": 1, "netTorque": 10, "lossCurrent": 0, "staticLossCurrent": 0, "torqueFade": 0, "voltageTorqueSlope": 0.9999999999, "warningCode": 0},
+    {"name": "above free speed", "current": 100, "count": 1, "radius": 0.1, "speed": 10.00002, "fraction": 1, "netTorque": 10, "lossCurrent": 0, "staticLossCurrent": 0, "torqueFade": 0, "voltageTorqueSlope": 0.999998000004, "warningCode": 1},
+    {"name": "loss takes the whole budget", "current": 50, "count": 1, "radius": 0.1, "speed": 4, "fraction": 1, "netTorque": 0, "lossCurrent": 50, "staticLossCurrent": 7.5, "torqueFade": 0, "voltageTorqueSlope": 0, "warningCode": 2}
+  ]
+}

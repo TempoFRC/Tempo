@@ -1,0 +1,10 @@
+/* the plan's status pill over the field: a dot, the label, its "?" and an action. */
+.plan-status {
+  display: flex; align-items: center; gap: 8px; min-height: 30px; max-width: 100%; box-sizing: border-box;
+  padding: 3px 6px 3px 10px; border: 1px solid var(--tempo-line); border-radius: var(--radius-md);
+  background: var(--tempo-panel); color: var(--text-heading); font: var(--fw-medium) var(--fs-small)/1.3 var(--font-ui);
+}
+.plan-status__dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--tempo-accent); }
+.plan-status[data-state="blocked"] .plan-status__dot { background: var(--state-danger); }
+.plan-status__label { min-width: 0; overflow-wrap: anywhere; }
+.plan-status [role="note"] { margin-left: -4px; }

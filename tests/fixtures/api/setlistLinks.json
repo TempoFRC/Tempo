@@ -1,0 +1,28 @@
+{
+  "schema": "tempo.setlist-links/v1",
+  "description": "Which route steps of a Setlist start the route step after them on the loop they end, and so may end moving into it. A step starts on and ends on a route step or on nothing: a drive starts and ends on itself; a nested Setlist and a sequence group start on what their first member starts on and end on what their last member ends on, except that a nested Setlist with finallyDo actions ends on nothing; any other step (a command, an action, a wait, a parallel, race or deadline group, a when branch) starts and ends on nothing. In every sequence (the Setlist itself, a nested Setlist, a sequence group), a member that ends on a route step links it to the route step the member after it starts on. A shape is the Setlist's steps in order: \"path\" a drive, \"cmd\" a command, \"wait\" a 0.1 s wait, {\"nested\": steps, \"finally\": bool} a nested Setlist, {\"sequence\": members}, {\"parallel\": members}, {\"race\": members}, {\"deadline\": members} groups and {\"when\": [yes, no]} a branch whose check holds. links lists the linked pairs as [from, to], numbering the drives from 0 in the order they are written.",
+  "cases": [
+    {"name": "two drives", "shape": ["path", "path"], "links": [[0, 1]]},
+    {"name": "a command between", "shape": ["path", "cmd", "path"], "links": []},
+    {"name": "a wait between", "shape": ["path", "wait", "path"], "links": []},
+    {"name": "into a nested Setlist", "shape": ["path", {"nested": ["path", "path"], "finally": false}], "links": [[0, 1], [1, 2]]},
+    {"name": "out of a nested Setlist", "shape": [{"nested": ["path", "path"], "finally": false}, "path"], "links": [[0, 1], [1, 2]]},
+    {"name": "into a nested Setlist of one drive", "shape": ["path", {"nested": ["path"], "finally": false}], "links": [[0, 1]]},
+    {"name": "out of a nested Setlist of one drive", "shape": [{"nested": ["path"], "finally": false}, "path"], "links": [[0, 1]]},
+    {"name": "into a nested Setlist with finallyDo", "shape": ["path", {"nested": ["path"], "finally": true}], "links": [[0, 1]]},
+    {"name": "out of a nested Setlist with finallyDo", "shape": [{"nested": ["path"], "finally": true}, "path"], "links": []},
+    {"name": "between two nested Setlists", "shape": [{"nested": ["path"], "finally": false}, {"nested": ["path"], "finally": false}], "links": [[0, 1]]},
+    {"name": "through two levels of nesting", "shape": ["path", {"nested": [{"nested": ["path", "cmd"], "finally": false}], "finally": false}], "links": [[0, 1]]},
+    {"name": "a nested Setlist that starts with a command", "shape": ["path", {"nested": ["cmd", "path"], "finally": false}], "links": []},
+    {"name": "into a sequence", "shape": ["path", {"sequence": ["path", "cmd"]}], "links": [[0, 1]]},
+    {"name": "inside a sequence", "shape": [{"sequence": ["path", "path"]}], "links": [[0, 1]]},
+    {"name": "out of a sequence", "shape": [{"sequence": ["cmd", "path"]}, "path"], "links": [[0, 1]]},
+    {"name": "a sequence that starts with a command", "shape": ["path", {"sequence": ["cmd", "path"]}], "links": []},
+    {"name": "into a parallel group", "shape": ["path", {"parallel": ["path", "cmd"]}], "links": []},
+    {"name": "into a race group", "shape": ["path", {"race": ["path", "cmd"]}], "links": []},
+    {"name": "into a deadline group", "shape": ["path", {"deadline": ["path", "cmd"]}], "links": []},
+    {"name": "out of a parallel group", "shape": [{"parallel": ["path", "cmd"]}, "path"], "links": []},
+    {"name": "into a branch", "shape": ["path", {"when": ["path", "path"]}], "links": []},
+    {"name": "out of a branch", "shape": [{"when": ["path", "path"]}, "path"], "links": []}
+  ]
+}

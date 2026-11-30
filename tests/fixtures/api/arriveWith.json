@@ -1,0 +1,21 @@
+{
+  "description": "arriveWith authoring: the call-time refusals every binding raises with the same text, and the route JSON each leg serializes. {value} is the refused fraction in the binding's shortest round-trip spelling (1.5, -0.25). outsideTheRoute prints once as such a route command starts the command; {command} is its name and {subsystems} the names of what it requires besides the drivetrain, sorted and joined with ', '. error names the kind in setlistMessages.json's errorKinds. The serialized arriveWith object is omitted on a leg without the call, empty for a handover at the arrival gate, and carries atFraction otherwise.",
+  "messages": {
+    "fractionRange": "[Tempo] arriveWith's fraction must be between 0 and 1; got {value}",
+    "twice": "[Tempo] a waypoint takes one arriveWith command; this one already has one",
+    "commandMissing": "[Tempo] arriveWith needs a command; got none",
+    "outsideTheRoute": "[Tempo] arriveWith command '{command}' requires {subsystems} besides the drivetrain, which a route command built through the public TempoCommand constructor does not hold; Tempo drives the arrival"
+  },
+  "refusals": [
+    {"name": "fraction above one", "fraction": 1.5, "message": "fractionRange", "error": "argument"},
+    {"name": "fraction below zero", "fraction": -0.25, "message": "fractionRange", "error": "argument"},
+    {"name": "a second arriveWith on one waypoint", "twice": true, "message": "twice", "error": "state"}
+  ],
+  "serialized": [
+    {"name": "no arriveWith", "fraction": null, "call": false, "arriveWith": null},
+    {"name": "at the arrival gate", "fraction": null, "call": true, "arriveWith": {}},
+    {"name": "from 85% of the way", "fraction": 0.85, "call": true, "arriveWith": {"atFraction": 0.85}},
+    {"name": "from the start of the leg", "fraction": 0.0, "call": true, "arriveWith": {"atFraction": 0.0}},
+    {"name": "at the end of the leg", "fraction": 1.0, "call": true, "arriveWith": {"atFraction": 1.0}}
+  ]
+}

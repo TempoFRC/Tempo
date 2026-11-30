@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- the leader of a group: a flag -->
+  <path d="M4 14V2.5"/>
+  <path d="M4 3h7.5L10 5.5 11.5 8H4" fill="currentColor"/>
+</svg>

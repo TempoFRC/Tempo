@@ -1,0 +1,5 @@
+/* CSS-pixel sizing leaves display density and accessibility zoom to the browser.
+   window size changes layout, not the size of text and controls. */
+:root {
+  --ui-scale: 1;
+}

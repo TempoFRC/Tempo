@@ -1,0 +1,20 @@
+/* a Check's empty sides: the kinds a side takes, or a step of an unknown kind. */
+.step-side { display: flex; min-width: 0; }
+.step-side__kept { flex: 1 1 auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--text-muted); font-size: var(--fs-small); }
+
+/* an open command's editor is a fieldset, read-only while the code does not parse. */
+fieldset.run-cmds__editor { border: 0; border-left: 2px solid var(--tempo-accent); }
+fieldset.run-cmds__editor:disabled { opacity: 0.55; }
+
+/* a step's own Waypoint commands: its entries under their groups, with no step heading over them. */
+.run-cmds--step { gap: 8px; }
+
+/* the path editor's waypoint sections in the step inspector's spacing, a rule
+   between each, and the step's commands at the waypoint after them. */
+.auto-waypoint-inspector .path-inspector__settings { min-width: 0; margin: 0; padding: 0; border: 0; }
+.auto-waypoint-inspector .isec + .isec,
+.auto-waypoint-inspector > .isec { border-top: 1px solid var(--border-subtle); }
+
+/* the path select's option that makes a new path: an action, so it takes the
+   info color, set apart from the accent of the picked path. */
+.step-path__create { color: var(--state-info); }

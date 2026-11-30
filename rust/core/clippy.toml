@@ -1,0 +1,14 @@
+# These f64 methods call the platform libm, which rounds differently on the
+# roboRIO (glibc 2.24), x86-64 and aarch64 hosts (glibc 2.36 and later) and
+# wasm32 (Rust's libm port). Library code calls `portable_math`, whose
+# correctly rounded results are the same on every target. Unit tests opt
+# out through lib.rs; the integration tests opt out with
+# #![allow(clippy::disallowed_methods)].
+disallowed-methods = [
+    { path = "f64::sin", reason = "platform libm; use PortableMath::sin_p" },
+    { path = "f64::cos", reason = "platform libm; use PortableMath::cos_p" },
+    { path = "f64::sin_cos", reason = "platform libm; use PortableMath::sin_cos_p" },
+    { path = "f64::atan2", reason = "platform libm; use PortableMath::atan2_p" },
+    { path = "f64::hypot", reason = "platform libm; use PortableMath::hypot_p" },
+    { path = "f64::acos", reason = "platform libm; use PortableMath::acos_p" },
+]

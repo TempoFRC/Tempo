@@ -1,0 +1,787 @@
+{
+  "pack": "[meta]\nname = \"Selection\"\nyear = 2026\nversion = 1\n[field]\nlengthM = 10.0\nwidthM = 6.0\norigin = \"alwaysBlue\"\nsymmetry = \"rotational\"\nfieldCenterM = [5.0, 3.0]\n",
+  "customPack": "[meta]\nname = \"Selection\"\nyear = 2026\nversion = 1\n[field]\nlengthM = 10.0\nwidthM = 7.0\norigin = \"alwaysBlue\"\nsymmetry = \"rotational\"\nfieldCenterM = [5.0, 3.0]\n",
+  "gradleAdvice": {
+    "description": "The sentences below tell a team how to clear files a GradleRIO deploy left on the robot. Java and C++ print each warning and error as written in cases. Python prints them with these sentences removed: a RobotPy project has no build.gradle, and robotpy deploy replaces the deployed folder.",
+    "sentences": [
+      "; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again",
+      " If they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again.",
+      " If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    ]
+  },
+  "cases": [
+    {
+      "name": "(False, False, False, False)-none",
+      "files": {},
+      "explicit": "none",
+      "expected": "bundled",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, False)-enum",
+      "files": {},
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, False)-custom",
+      "files": {},
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, False)-installed",
+      "files": {},
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, True)-none",
+      "files": {},
+      "explicit": "none",
+      "expected": "bundled",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, True)-enum",
+      "files": {},
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, True)-custom",
+      "files": {},
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, False, True)-installed",
+      "files": {},
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, False)-none",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "bundled",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, False)-enum",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, False)-custom",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, False)-installed",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, True)-none",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "bundled",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, True)-enum",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, True)-custom",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, False, True, True)-installed",
+      "files": {
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, False, False)-none",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] loaded the game pack deploy/tempo/extra.toml; name it game.toml. If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(False, True, False, False)-enum",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, False, False)-custom",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, False, False)-installed",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, False, True)-none",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] loaded the game pack deploy/tempo/extra.toml; name it game.toml. If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(False, True, False, True)-enum",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, False, True)-custom",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, False, True)-installed",
+      "files": {
+        "extra.toml": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, True, False)-none",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] loaded the game pack deploy/tempo/extra.toml; name it game.toml. If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(False, True, True, False)-enum",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, True, False)-custom",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, True, False)-installed",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, True, True)-none",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] loaded the game pack deploy/tempo/extra.toml; name it game.toml. If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(False, True, True, True)-enum",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, True, True)-custom",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(False, True, True, True)-installed",
+      "files": {
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, False)-none",
+      "files": {
+        "game.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, False)-enum",
+      "files": {
+        "game.toml": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, False)-custom",
+      "files": {
+        "game.toml": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, False)-installed",
+      "files": {
+        "game.toml": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, True)-none",
+      "files": {
+        "game.toml": "invalid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": "parse",
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, True)-enum",
+      "files": {
+        "game.toml": "invalid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, True)-custom",
+      "files": {
+        "game.toml": "invalid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, False, True)-installed",
+      "files": {
+        "game.toml": "invalid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, False)-none",
+      "files": {
+        "game.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, False)-enum",
+      "files": {
+        "game.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, False)-custom",
+      "files": {
+        "game.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, False)-installed",
+      "files": {
+        "game.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, True)-none",
+      "files": {
+        "game.toml": "invalid",
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": "parse",
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, True)-enum",
+      "files": {
+        "game.toml": "invalid",
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, True)-custom",
+      "files": {
+        "game.toml": "invalid",
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, False, True, True)-installed",
+      "files": {
+        "game.toml": "invalid",
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, False, False)-none",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: extra.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(True, True, False, False)-enum",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, False, False)-custom",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, False, False)-installed",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, False, True)-none",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": "parse",
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: extra.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(True, True, False, True)-enum",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, False, True)-custom",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, False, True)-installed",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, True, False)-none",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: extra.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(True, True, True, False)-enum",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, True, False)-custom",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, True, False)-installed",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, True, True)-none",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": "parse",
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: extra.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "(True, True, True, True)-enum",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "enum",
+      "expected": "named",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, True, True)-custom",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "custom",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "(True, True, True, True)-installed",
+      "files": {
+        "game.toml": "invalid",
+        "extra.toml": "valid",
+        "notes.txt": "valid"
+      },
+      "explicit": "installed",
+      "expected": "custom",
+      "error": null,
+      "warning": null
+    },
+    {
+      "name": "{'GAME.TOML': 'valid'}",
+      "files": {
+        "GAME.TOML": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] loaded the game pack deploy/tempo/GAME.TOML; name it game.toml. If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "{'game.toml': 'directory'}",
+      "files": {
+        "game.toml": "directory"
+      },
+      "explicit": "none",
+      "expected": null,
+      "error": "[Tempo] deploy/tempo/game.toml must be a regular file",
+      "warning": null
+    },
+    {
+      "name": "{'game.toml': 'valid', 'extra.toml': 'directory'}",
+      "files": {
+        "game.toml": "valid",
+        "extra.toml": "directory"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: extra.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "hidden TOML candidate",
+      "files": {
+        ".toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] loaded the game pack deploy/tempo/.toml; name it game.toml. If the project has no such file, it is an old one left on the robot: set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "two packs, neither named game.toml",
+      "files": {
+        "b.toml": "valid",
+        "a.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": null,
+      "error": "[Tempo] deploy/tempo holds several game packs and none is named game.toml (a.toml, b.toml); name the one to load game.toml and delete the others. If they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again.",
+      "warning": null
+    },
+    {
+      "name": "game.toml beside two other packs",
+      "files": {
+        "game.toml": "valid",
+        "old.toml": "valid",
+        "backup.toml": "invalid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: backup.toml, old.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    },
+    {
+      "name": "game.toml is a directory beside another pack",
+      "files": {
+        "game.toml": "directory",
+        "extra.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": null,
+      "error": "[Tempo] deploy/tempo/game.toml must be a regular file",
+      "warning": null
+    },
+    {
+      "name": "a lone pack with another name is a directory",
+      "files": {
+        "field.toml": "directory"
+      },
+      "explicit": "none",
+      "expected": null,
+      "error": "[Tempo] deploy/tempo/field.toml must be a regular file",
+      "warning": null
+    },
+    {
+      "name": "packs listed by the UTF-8 bytes of their names",
+      "files": {
+        "\ud83d\ude00.toml": "valid",
+        "\uff21.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": null,
+      "error": "[Tempo] deploy/tempo holds several game packs and none is named game.toml (\uff21.toml, \ud83d\ude00.toml); name the one to load game.toml and delete the others. If they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again.",
+      "warning": null
+    },
+    {
+      "name": "game.toml beside packs with names outside ASCII",
+      "files": {
+        "game.toml": "valid",
+        "\ud83d\ude00.toml": "valid",
+        "\uff21.toml": "valid",
+        "\u00e9.toml": "valid"
+      },
+      "explicit": "none",
+      "expected": "deploy",
+      "error": null,
+      "warning": "[Tempo] ignoring extra game packs in deploy/tempo: \u00e9.toml, \uff21.toml, \ud83d\ude00.toml. Only game.toml is loaded. Delete them from the project; if they are only on the robot, set deleteOldFiles = true in build.gradle and deploy again."
+    }
+  ]
+}

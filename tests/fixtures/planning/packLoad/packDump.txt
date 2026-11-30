@@ -1,0 +1,3522 @@
+== file assets/fields/crescendo-2024.toml, python/tempo/packs/crescendo-2024.toml (818 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "CRESCENDO 2024",
+        year: 2024,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.541,
+    width_m: 8.211,
+    obstacles: [
+        Obstacle {
+            id: "speaker",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 0.0,
+                        y_m: 4.491,
+                    },
+                    Point2d {
+                        x_m: 0.919,
+                        y_m: 5.021,
+                    },
+                    Point2d {
+                        x_m: 0.919,
+                        y_m: 6.074,
+                    },
+                    Point2d {
+                        x_m: 0.0,
+                        y_m: 6.604,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "stagePodiumLeg",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 3.2258,
+                    y_m: 3.9534000000000002,
+                },
+                max: Point2d {
+                    x_m: 3.5306,
+                    y_m: 4.2582,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "stageAmpLeg",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 5.404017728463251,
+                        y_m: 5.3398177284632515,
+                    },
+                    Point2d {
+                        x_m: 5.667982271536748,
+                        y_m: 5.187417728463251,
+                    },
+                    Point2d {
+                        x_m: 5.820382271536748,
+                        y_m: 5.451382271536748,
+                    },
+                    Point2d {
+                        x_m: 5.556417728463251,
+                        y_m: 5.6037822715367485,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "stageSourceLeg",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 5.556417728463251,
+                        y_m: 2.6077177284632516,
+                    },
+                    Point2d {
+                        x_m: 5.820382271536748,
+                        y_m: 2.7601177284632517,
+                    },
+                    Point2d {
+                        x_m: 5.667982271536748,
+                        y_m: 3.0240822715367486,
+                    },
+                    Point2d {
+                        x_m: 5.404017728463251,
+                        y_m: 2.8716822715367485,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "speaker",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 16.541,
+                        y_m: 6.604,
+                    },
+                    Point2d {
+                        x_m: 15.622,
+                        y_m: 6.074,
+                    },
+                    Point2d {
+                        x_m: 15.622,
+                        y_m: 5.021,
+                    },
+                    Point2d {
+                        x_m: 16.541,
+                        y_m: 4.491,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "stagePodiumLeg",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 13.0104,
+                    y_m: 3.9534000000000002,
+                },
+                max: Point2d {
+                    x_m: 13.3152,
+                    y_m: 4.2582,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "stageAmpLeg",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 10.984582271536748,
+                        y_m: 5.6037822715367485,
+                    },
+                    Point2d {
+                        x_m: 10.720617728463253,
+                        y_m: 5.451382271536748,
+                    },
+                    Point2d {
+                        x_m: 10.873017728463253,
+                        y_m: 5.187417728463251,
+                    },
+                    Point2d {
+                        x_m: 11.136982271536748,
+                        y_m: 5.3398177284632515,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "stageSourceLeg",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 11.136982271536748,
+                        y_m: 2.8716822715367485,
+                    },
+                    Point2d {
+                        x_m: 10.873017728463253,
+                        y_m: 3.0240822715367486,
+                    },
+                    Point2d {
+                        x_m: 10.720617728463253,
+                        y_m: 2.7601177284632517,
+                    },
+                    Point2d {
+                        x_m: 10.984582271536748,
+                        y_m: 2.6077177284632516,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "stage",
+                shape: Polygon {
+                    vertices: [
+                        Point2d {
+                            x_m: 3.2258,
+                            y_m: 3.9534,
+                        },
+                        Point2d {
+                            x_m: 5.5564,
+                            y_m: 2.6077,
+                        },
+                        Point2d {
+                            x_m: 5.8204,
+                            y_m: 2.7601,
+                        },
+                        Point2d {
+                            x_m: 5.8204,
+                            y_m: 5.4514,
+                        },
+                        Point2d {
+                            x_m: 5.5564,
+                            y_m: 5.6038,
+                        },
+                        Point2d {
+                            x_m: 3.2258,
+                            y_m: 4.2582,
+                        },
+                    ],
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "stage",
+                shape: Polygon {
+                    vertices: [
+                        Point2d {
+                            x_m: 13.3152,
+                            y_m: 4.2582,
+                        },
+                        Point2d {
+                            x_m: 10.9846,
+                            y_m: 5.6038,
+                        },
+                        Point2d {
+                            x_m: 10.720600000000001,
+                            y_m: 5.4514,
+                        },
+                        Point2d {
+                            x_m: 10.720600000000001,
+                            y_m: 2.7601,
+                        },
+                        Point2d {
+                            x_m: 10.9846,
+                            y_m: 2.6077,
+                        },
+                        Point2d {
+                            x_m: 13.3152,
+                            y_m: 3.9534,
+                        },
+                    ],
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.2705,
+            y_m: 4.1055,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Mirror,
+    source: PackSource(
+        8129687623362192016,
+    ),
+}
+field_center=Point2d { x_m: 8.2705, y_m: 4.1055 } symmetry=Mirror default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.211 })
+mirror_point=Point2d { x_m: 15.291, y_m: 2.5 }
+  speaker: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 0.0, y_m: 4.491 }, Point2d { x_m: 0.919, y_m: 6.604 })) terrain_idx=[] avoid_idx=None
+  stage: kind=Some(Terrain) bounds=Some((Point2d { x_m: 3.2258, y_m: 2.6077 }, Point2d { x_m: 5.8204, y_m: 5.6038 })) terrain_idx=[0, 1] avoid_idx=None
+  stageAmpLeg: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 5.404017728463251, y_m: 5.187417728463251 }, Point2d { x_m: 5.820382271536748, y_m: 5.6037822715367485 })) terrain_idx=[] avoid_idx=None
+  stagePodiumLeg: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.2258, y_m: 3.9534000000000002 }, Point2d { x_m: 3.5306, y_m: 4.2582 })) terrain_idx=[] avoid_idx=None
+  stageSourceLeg: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 5.404017728463251, y_m: 2.6077177284632516 }, Point2d { x_m: 5.820382271536748, y_m: 3.0240822715367486 })) terrain_idx=[] avoid_idx=None
+== file assets/fields/rebuilt-2026.toml, python/tempo/packs/rebuilt-2026.toml (843 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "REBUILT 2026",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.541,
+    width_m: 8.0693,
+    obstacles: [
+        Obstacle {
+            id: "hub",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.03,
+                    y_m: 3.436,
+                },
+                max: Point2d {
+                    x_m: 5.225,
+                    y_m: 4.633,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 1.0,
+                    y_m: 3.1,
+                },
+                max: Point2d {
+                    x_m: 1.125,
+                    y_m: 4.4,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchLeft",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.03,
+                    y_m: 6.485,
+                },
+                max: Point2d {
+                    x_m: 5.225,
+                    y_m: 6.79,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchRight",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.03,
+                    y_m: 1.2793,
+                },
+                max: Point2d {
+                    x_m: 5.225,
+                    y_m: 1.5842999999999998,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "hub",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.316,
+                    y_m: 3.4363,
+                },
+                max: Point2d {
+                    x_m: 12.511,
+                    y_m: 4.6333,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.416,
+                    y_m: 3.6693,
+                },
+                max: Point2d {
+                    x_m: 15.541,
+                    y_m: 4.9693000000000005,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchLeft",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.316,
+                    y_m: 1.2793,
+                },
+                max: Point2d {
+                    x_m: 12.511,
+                    y_m: 1.5842999999999998,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchRight",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.316,
+                    y_m: 6.485,
+                },
+                max: Point2d {
+                    x_m: 12.511,
+                    y_m: 6.79,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "depot",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 0.0,
+                        y_m: 5.43,
+                    },
+                    max: Point2d {
+                        x_m: 0.682,
+                        y_m: 6.5,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpLeft",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 4.061,
+                        y_m: 4.633,
+                    },
+                    max: Point2d {
+                        x_m: 5.19,
+                        y_m: 6.485,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpRight",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 4.061,
+                        y_m: 1.5842999999999998,
+                    },
+                    max: Point2d {
+                        x_m: 5.19,
+                        y_m: 3.4363,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "depot",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 15.859,
+                        y_m: 1.5693000000000001,
+                    },
+                    max: Point2d {
+                        x_m: 16.541,
+                        y_m: 2.6393000000000004,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpLeft",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.350999999999999,
+                        y_m: 1.5842999999999998,
+                    },
+                    max: Point2d {
+                        x_m: 12.48,
+                        y_m: 3.4363,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpRight",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.350999999999999,
+                        y_m: 4.633,
+                    },
+                    max: Point2d {
+                        x_m: 12.48,
+                        y_m: 6.485,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "neutralZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 5.2291,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 11.3119,
+                    y_m: 8.0693,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 4.0218,
+                    y_m: 8.0693,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.519200000000001,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 8.0693,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.2705,
+            y_m: 4.03465,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        12976199599262655298,
+    ),
+}
+field_center=Point2d { x_m: 8.2705, y_m: 4.03465 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.0693 })
+mirror_point=Point2d { x_m: 15.291, y_m: 5.5693 }
+  allianceZone: kind=Some(Region) bounds=Some((Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 4.0218, y_m: 8.0693 })) terrain_idx=[] avoid_idx=None
+  bumpLeft: kind=Some(Terrain) bounds=Some((Point2d { x_m: 4.061, y_m: 4.633 }, Point2d { x_m: 5.19, y_m: 6.485 })) terrain_idx=[1, 4] avoid_idx=None
+  bumpRight: kind=Some(Terrain) bounds=Some((Point2d { x_m: 4.061, y_m: 1.5842999999999998 }, Point2d { x_m: 5.19, y_m: 3.4363 })) terrain_idx=[2, 5] avoid_idx=None
+  depot: kind=Some(Terrain) bounds=Some((Point2d { x_m: 0.0, y_m: 5.43 }, Point2d { x_m: 0.682, y_m: 6.5 })) terrain_idx=[0, 3] avoid_idx=None
+  hub: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.03, y_m: 3.436 }, Point2d { x_m: 5.225, y_m: 4.633 })) terrain_idx=[] avoid_idx=None
+  neutralZone: kind=Some(Region) bounds=Some((Point2d { x_m: 5.2291, y_m: 0.0 }, Point2d { x_m: 11.3119, y_m: 8.0693 })) terrain_idx=[] avoid_idx=None
+  tower: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 1.0, y_m: 3.1 }, Point2d { x_m: 1.125, y_m: 4.4 })) terrain_idx=[] avoid_idx=None
+  trenchLeft: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.03, y_m: 6.485 }, Point2d { x_m: 5.225, y_m: 6.79 })) terrain_idx=[] avoid_idx=None
+  trenchRight: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.03, y_m: 1.2793 }, Point2d { x_m: 5.225, y_m: 1.5842999999999998 })) terrain_idx=[] avoid_idx=None
+== file tests/fixtures/planning/fields/rebuilt2026Derived.toml (1767 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "REBUILT 2026",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.541,
+    width_m: 8.069,
+    obstacles: [
+        Obstacle {
+            id: "hub",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 5.2292,
+                        y_m: 4.3831,
+                    },
+                    Point2d {
+                        x_m: 4.6256,
+                        y_m: 4.7316,
+                    },
+                    Point2d {
+                        x_m: 4.022,
+                        y_m: 4.3831,
+                    },
+                    Point2d {
+                        x_m: 4.022,
+                        y_m: 3.6861,
+                    },
+                    Point2d {
+                        x_m: 4.6256,
+                        y_m: 3.3376,
+                    },
+                    Point2d {
+                        x_m: 5.2292,
+                        y_m: 3.6861,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 3.3361,
+                },
+                max: Point2d {
+                    x_m: 1.1052,
+                    y_m: 4.5871,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "outpost",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.45,
+                },
+                max: Point2d {
+                    x_m: 0.8,
+                    y_m: 1.3,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "hub",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 11.311800000000002,
+                        y_m: 3.685900000000001,
+                    },
+                    Point2d {
+                        x_m: 11.9154,
+                        y_m: 3.3374000000000006,
+                    },
+                    Point2d {
+                        x_m: 12.519,
+                        y_m: 3.685900000000001,
+                    },
+                    Point2d {
+                        x_m: 12.519,
+                        y_m: 4.382900000000001,
+                    },
+                    Point2d {
+                        x_m: 11.9154,
+                        y_m: 4.731400000000001,
+                    },
+                    Point2d {
+                        x_m: 11.311800000000002,
+                        y_m: 4.382900000000001,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.4358,
+                    y_m: 3.4819000000000004,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 4.732900000000001,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "outpost",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.741,
+                    y_m: 6.769000000000001,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 7.619000000000001,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpLeft",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 3.6985,
+                        y_m: 4.6381,
+                    },
+                    max: Point2d {
+                        x_m: 5.5527,
+                        y_m: 6.477,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpRight",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 3.6985,
+                        y_m: 1.592,
+                    },
+                    max: Point2d {
+                        x_m: 5.5527,
+                        y_m: 3.4311,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpLeft",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 10.9883,
+                        y_m: 1.5920000000000005,
+                    },
+                    max: Point2d {
+                        x_m: 12.842500000000001,
+                        y_m: 3.430900000000001,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpRight",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 10.9883,
+                        y_m: 4.637900000000001,
+                    },
+                    max: Point2d {
+                        x_m: 12.842500000000001,
+                        y_m: 6.477,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "neutralZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 5.2,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 11.3,
+                    y_m: 8.069,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 4.0219,
+                    y_m: 8.069,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.519100000000002,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 8.069,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.2705,
+            y_m: 4.0345,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        1321356432415017796,
+    ),
+}
+field_center=Point2d { x_m: 8.2705, y_m: 4.0345 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.069 })
+mirror_point=Point2d { x_m: 15.291, y_m: 5.569000000000001 }
+  allianceZone: kind=Some(Region) bounds=Some((Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 4.0219, y_m: 8.069 })) terrain_idx=[] avoid_idx=None
+  bumpLeft: kind=Some(Terrain) bounds=Some((Point2d { x_m: 3.6985, y_m: 4.6381 }, Point2d { x_m: 5.5527, y_m: 6.477 })) terrain_idx=[0, 2] avoid_idx=None
+  bumpRight: kind=Some(Terrain) bounds=Some((Point2d { x_m: 3.6985, y_m: 1.592 }, Point2d { x_m: 5.5527, y_m: 3.4311 })) terrain_idx=[1, 3] avoid_idx=None
+  hub: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.022, y_m: 3.3376 }, Point2d { x_m: 5.2292, y_m: 4.7316 })) terrain_idx=[] avoid_idx=None
+  neutralZone: kind=Some(Region) bounds=Some((Point2d { x_m: 5.2, y_m: 0.0 }, Point2d { x_m: 11.3, y_m: 8.069 })) terrain_idx=[] avoid_idx=None
+  outpost: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 0.0, y_m: 0.45 }, Point2d { x_m: 0.8, y_m: 1.3 })) terrain_idx=[] avoid_idx=None
+  tower: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 0.0, y_m: 3.3361 }, Point2d { x_m: 1.1052, y_m: 4.5871 })) terrain_idx=[] avoid_idx=None
+== file tests/fixtures/planning/fields/rebuilt2026Field.toml (7440 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "REBUILT 2026 (field)",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.541,
+    width_m: 8.0693,
+    obstacles: [
+        Obstacle {
+            id: "hub",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 4.9739,
+                        y_m: 4.638,
+                    },
+                    Point2d {
+                        x_m: 4.2771,
+                        y_m: 4.638,
+                    },
+                    Point2d {
+                        x_m: 3.9286,
+                        y_m: 4.0347,
+                    },
+                    Point2d {
+                        x_m: 4.2771,
+                        y_m: 3.4313,
+                    },
+                    Point2d {
+                        x_m: 4.9739,
+                        y_m: 3.4313,
+                    },
+                    Point2d {
+                        x_m: 5.3224,
+                        y_m: 4.0347,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 3.3647,
+                },
+                max: Point2d {
+                    x_m: 1.016,
+                    y_m: 4.5585,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchRight",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.0288,
+                    y_m: 0.492,
+                },
+                max: Point2d {
+                    x_m: 5.2226,
+                    y_m: 0.7968,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchLeft",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.0288,
+                    y_m: 7.2723,
+                },
+                max: Point2d {
+                    x_m: 5.2226,
+                    y_m: 7.5771,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchRightRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.3186,
+                    y_m: 0.492,
+                },
+                max: Point2d {
+                    x_m: 12.5124,
+                    y_m: 0.7968,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchLeftRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.3186,
+                    y_m: 7.2723,
+                },
+                max: Point2d {
+                    x_m: 12.5124,
+                    y_m: 7.5771,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "hub",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 11.5671,
+                        y_m: 3.4313000000000002,
+                    },
+                    Point2d {
+                        x_m: 12.2639,
+                        y_m: 3.4313000000000002,
+                    },
+                    Point2d {
+                        x_m: 12.612400000000001,
+                        y_m: 4.0346,
+                    },
+                    Point2d {
+                        x_m: 12.2639,
+                        y_m: 4.638,
+                    },
+                    Point2d {
+                        x_m: 11.5671,
+                        y_m: 4.638,
+                    },
+                    Point2d {
+                        x_m: 11.2186,
+                        y_m: 4.0346,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.525,
+                    y_m: 3.5107999999999997,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 4.7046,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpLeft",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 4.0041,
+                        y_m: 5.8725,
+                    },
+                    max: Point2d {
+                        x_m: 5.2469,
+                        y_m: 6.0379,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpRight",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 4.0041,
+                        y_m: 2.0314,
+                    },
+                    max: Point2d {
+                        x_m: 5.2469,
+                        y_m: 2.1968,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "depot",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 0.0,
+                        y_m: 0.45,
+                    },
+                    max: Point2d {
+                        x_m: 0.8,
+                        y_m: 1.3,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpLeft",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.2941,
+                        y_m: 2.0314000000000005,
+                    },
+                    max: Point2d {
+                        x_m: 12.5369,
+                        y_m: 2.1968000000000005,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpRight",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.2941,
+                        y_m: 5.8725000000000005,
+                    },
+                    max: Point2d {
+                        x_m: 12.5369,
+                        y_m: 6.0379000000000005,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "depot",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 15.741,
+                        y_m: 6.7693,
+                    },
+                    max: Point2d {
+                        x_m: 16.541,
+                        y_m: 7.6193,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "neutralZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 5.2291,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 11.3119,
+                    y_m: 8.0693,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 4.0218,
+                    y_m: 8.0693,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.519200000000001,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 8.0693,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.2705,
+            y_m: 4.03465,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        7548061458188652476,
+    ),
+}
+field_center=Point2d { x_m: 8.2705, y_m: 4.03465 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.0693 })
+mirror_point=Point2d { x_m: 15.291, y_m: 5.5693 }
+  allianceZone: kind=Some(Region) bounds=Some((Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 4.0218, y_m: 8.0693 })) terrain_idx=[] avoid_idx=None
+  bumpLeft: kind=Some(Terrain) bounds=Some((Point2d { x_m: 4.0041, y_m: 5.8725 }, Point2d { x_m: 5.2469, y_m: 6.0379 })) terrain_idx=[0, 3] avoid_idx=None
+  bumpRight: kind=Some(Terrain) bounds=Some((Point2d { x_m: 4.0041, y_m: 2.0314 }, Point2d { x_m: 5.2469, y_m: 2.1968 })) terrain_idx=[1, 4] avoid_idx=None
+  depot: kind=Some(Terrain) bounds=Some((Point2d { x_m: 0.0, y_m: 0.45 }, Point2d { x_m: 0.8, y_m: 1.3 })) terrain_idx=[2, 5] avoid_idx=None
+  hub: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.9286, y_m: 3.4313 }, Point2d { x_m: 5.3224, y_m: 4.638 })) terrain_idx=[] avoid_idx=None
+  neutralZone: kind=Some(Region) bounds=Some((Point2d { x_m: 5.2291, y_m: 0.0 }, Point2d { x_m: 11.3119, y_m: 8.0693 })) terrain_idx=[] avoid_idx=None
+  tower: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 0.0, y_m: 3.3647 }, Point2d { x_m: 1.016, y_m: 4.5585 })) terrain_idx=[] avoid_idx=None
+  trenchLeft: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.0288, y_m: 7.2723 }, Point2d { x_m: 5.2226, y_m: 7.5771 })) terrain_idx=[] avoid_idx=None
+  trenchLeftRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.3186, y_m: 7.2723 }, Point2d { x_m: 12.5124, y_m: 7.5771 })) terrain_idx=[] avoid_idx=None
+  trenchRight: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.0288, y_m: 0.492 }, Point2d { x_m: 5.2226, y_m: 0.7968 })) terrain_idx=[] avoid_idx=None
+  trenchRightRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.3186, y_m: 0.492 }, Point2d { x_m: 12.5124, y_m: 0.7968 })) terrain_idx=[] avoid_idx=None
+== file tests/fixtures/planning/fields/rebuilt2026Legacy.toml (3371 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "REBUILT 2026",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "^1.0",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.541,
+    width_m: 8.069,
+    obstacles: [
+        Obstacle {
+            id: "hubBlue",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 5.2292,
+                        y_m: 4.3831,
+                    },
+                    Point2d {
+                        x_m: 4.6256,
+                        y_m: 4.7316,
+                    },
+                    Point2d {
+                        x_m: 4.022,
+                        y_m: 4.3831,
+                    },
+                    Point2d {
+                        x_m: 4.022,
+                        y_m: 3.6861,
+                    },
+                    Point2d {
+                        x_m: 4.6256,
+                        y_m: 3.3376,
+                    },
+                    Point2d {
+                        x_m: 5.2292,
+                        y_m: 3.6861,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "hubRed",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 12.8746,
+                        y_m: 4.3831,
+                    },
+                    Point2d {
+                        x_m: 12.271,
+                        y_m: 4.7316,
+                    },
+                    Point2d {
+                        x_m: 11.6674,
+                        y_m: 4.3831,
+                    },
+                    Point2d {
+                        x_m: 11.6674,
+                        y_m: 3.6861,
+                    },
+                    Point2d {
+                        x_m: 12.271,
+                        y_m: 3.3376,
+                    },
+                    Point2d {
+                        x_m: 12.8746,
+                        y_m: 3.6861,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "towerBlue",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 3.3361,
+                },
+                max: Point2d {
+                    x_m: 1.1052,
+                    y_m: 4.5871,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "towerRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.4358,
+                    y_m: 3.3361,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 4.5871,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "bumpBlueLeft",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 3.6985,
+                    y_m: 4.6381,
+                },
+                max: Point2d {
+                    x_m: 5.5527,
+                    y_m: 6.477,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "bumpBlueRight",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 3.6985,
+                    y_m: 1.592,
+                },
+                max: Point2d {
+                    x_m: 5.5527,
+                    y_m: 3.4311,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "bumpRedLeft",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.3439,
+                    y_m: 4.6381,
+                },
+                max: Point2d {
+                    x_m: 13.1981,
+                    y_m: 6.477,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "bumpRedRight",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.3439,
+                    y_m: 1.592,
+                },
+                max: Point2d {
+                    x_m: 13.1981,
+                    y_m: 3.4311,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "outpostBlue",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.45,
+                },
+                max: Point2d {
+                    x_m: 0.8,
+                    y_m: 1.3,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "outpostRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.741,
+                    y_m: 6.769,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 7.619,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [
+        Zone {
+            id: "neutralZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 5.2,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 11.3,
+                    y_m: 8.069,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "allianceZoneBlue",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 4.0219,
+                    y_m: 8.069,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "allianceZoneRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.5192,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 8.069,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.2705,
+            y_m: 4.0345,
+        },
+        alliance_swaps: [
+            NameSwap {
+                from: "hubBlue",
+                to: "hubRed",
+            },
+            NameSwap {
+                from: "towerBlue",
+                to: "towerRed",
+            },
+            NameSwap {
+                from: "bumpBlueLeft",
+                to: "bumpRedLeft",
+            },
+            NameSwap {
+                from: "bumpBlueRight",
+                to: "bumpRedRight",
+            },
+            NameSwap {
+                from: "outpostBlue",
+                to: "outpostRed",
+            },
+            NameSwap {
+                from: "allianceZoneBlue",
+                to: "allianceZoneRed",
+            },
+        ],
+        symmetry_swaps: [
+            NameSwap {
+                from: "bumpBlueLeft",
+                to: "bumpBlueRight",
+            },
+            NameSwap {
+                from: "bumpRedLeft",
+                to: "bumpRedRight",
+            },
+        ],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        14132805305886639456,
+    ),
+}
+field_center=Point2d { x_m: 8.2705, y_m: 4.0345 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.069 })
+mirror_point=Point2d { x_m: 15.291, y_m: 5.569000000000001 }
+  allianceZoneBlue: kind=Some(Region) bounds=Some((Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 4.0219, y_m: 8.069 })) terrain_idx=[] avoid_idx=None
+  allianceZoneRed: kind=Some(Region) bounds=Some((Point2d { x_m: 12.5192, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.069 })) terrain_idx=[] avoid_idx=None
+  bumpBlueLeft: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.6985, y_m: 4.6381 }, Point2d { x_m: 5.5527, y_m: 6.477 })) terrain_idx=[] avoid_idx=None
+  bumpBlueRight: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.6985, y_m: 1.592 }, Point2d { x_m: 5.5527, y_m: 3.4311 })) terrain_idx=[] avoid_idx=None
+  bumpRedLeft: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.3439, y_m: 4.6381 }, Point2d { x_m: 13.1981, y_m: 6.477 })) terrain_idx=[] avoid_idx=None
+  bumpRedRight: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.3439, y_m: 1.592 }, Point2d { x_m: 13.1981, y_m: 3.4311 })) terrain_idx=[] avoid_idx=None
+  hubBlue: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.022, y_m: 3.3376 }, Point2d { x_m: 5.2292, y_m: 4.7316 })) terrain_idx=[] avoid_idx=None
+  hubRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.6674, y_m: 3.3376 }, Point2d { x_m: 12.8746, y_m: 4.7316 })) terrain_idx=[] avoid_idx=None
+  neutralZone: kind=Some(Region) bounds=Some((Point2d { x_m: 5.2, y_m: 0.0 }, Point2d { x_m: 11.3, y_m: 8.069 })) terrain_idx=[] avoid_idx=None
+  outpostBlue: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 0.0, y_m: 0.45 }, Point2d { x_m: 0.8, y_m: 1.3 })) terrain_idx=[] avoid_idx=None
+  outpostRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 15.741, y_m: 6.769 }, Point2d { x_m: 16.541, y_m: 7.619 })) terrain_idx=[] avoid_idx=None
+  towerBlue: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 0.0, y_m: 3.3361 }, Point2d { x_m: 1.1052, y_m: 4.5871 })) terrain_idx=[] avoid_idx=None
+  towerRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 15.4358, y_m: 3.3361 }, Point2d { x_m: 16.541, y_m: 4.5871 })) terrain_idx=[] avoid_idx=None
+== file tests/fixtures/planning/fields/rebuilt2026Sim.toml (3592 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "REBUILT 2026",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.541,
+    width_m: 8.052,
+    obstacles: [
+        Obstacle {
+            id: "hub",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.0005,
+                    y_m: 3.4376,
+                },
+                max: Point2d {
+                    x_m: 5.1943,
+                    y_m: 4.6314,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "hubRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.3411,
+                    y_m: 3.4376,
+                },
+                max: Point2d {
+                    x_m: 12.5349,
+                    y_m: 4.6314,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "tower",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 1.0414,
+                    y_m: 3.4417,
+                },
+                max: Point2d {
+                    x_m: 1.0922,
+                    y_m: 4.6355,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "towerRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 15.4432,
+                    y_m: 3.7211,
+                },
+                max: Point2d {
+                    x_m: 15.494,
+                    y_m: 4.9149,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchRight",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 3.952,
+                    y_m: 1.2791,
+                },
+                max: Point2d {
+                    x_m: 5.2982,
+                    y_m: 1.5839,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchLeft",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 3.952,
+                    y_m: 6.4861,
+                },
+                max: Point2d {
+                    x_m: 5.2982,
+                    y_m: 6.7909,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "trenchRightRed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.2418,
+                    y_m: 1.2791,
+                },
+                max: Point2d {
+                    x_m: 12.588,
+                    y_m: 1.5839,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpNear",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 3.96,
+                        y_m: 1.57,
+                    },
+                    max: Point2d {
+                        x_m: 5.18,
+                        y_m: 3.426,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpFar",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 3.96,
+                        y_m: 4.626,
+                    },
+                    max: Point2d {
+                        x_m: 5.18,
+                        y_m: 6.482,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpNear",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.361,
+                        y_m: 4.6259999999999994,
+                    },
+                    max: Point2d {
+                        x_m: 12.581,
+                        y_m: 6.481999999999999,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpFar",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.361,
+                        y_m: 1.5699999999999994,
+                    },
+                    max: Point2d {
+                        x_m: 12.581,
+                        y_m: 3.4259999999999993,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "neutralZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 5.1943,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 11.3411,
+                    y_m: 8.052,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 4.0005,
+                    y_m: 8.052,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "allianceZone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.540500000000002,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 16.541,
+                    y_m: 8.052,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.2705,
+            y_m: 4.026,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        5617045018671845957,
+    ),
+}
+field_center=Point2d { x_m: 8.2705, y_m: 4.026 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.541, y_m: 8.052 })
+mirror_point=Point2d { x_m: 15.291, y_m: 5.552 }
+  allianceZone: kind=Some(Region) bounds=Some((Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 4.0005, y_m: 8.052 })) terrain_idx=[] avoid_idx=None
+  bumpFar: kind=Some(Terrain) bounds=Some((Point2d { x_m: 3.96, y_m: 4.626 }, Point2d { x_m: 5.18, y_m: 6.482 })) terrain_idx=[1, 3] avoid_idx=None
+  bumpNear: kind=Some(Terrain) bounds=Some((Point2d { x_m: 3.96, y_m: 1.57 }, Point2d { x_m: 5.18, y_m: 3.426 })) terrain_idx=[0, 2] avoid_idx=None
+  hub: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.0005, y_m: 3.4376 }, Point2d { x_m: 5.1943, y_m: 4.6314 })) terrain_idx=[] avoid_idx=None
+  hubRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.3411, y_m: 3.4376 }, Point2d { x_m: 12.5349, y_m: 4.6314 })) terrain_idx=[] avoid_idx=None
+  neutralZone: kind=Some(Region) bounds=Some((Point2d { x_m: 5.1943, y_m: 0.0 }, Point2d { x_m: 11.3411, y_m: 8.052 })) terrain_idx=[] avoid_idx=None
+  tower: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 1.0414, y_m: 3.4417 }, Point2d { x_m: 1.0922, y_m: 4.6355 })) terrain_idx=[] avoid_idx=None
+  towerRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 15.4432, y_m: 3.7211 }, Point2d { x_m: 15.494, y_m: 4.9149 })) terrain_idx=[] avoid_idx=None
+  trenchLeft: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.952, y_m: 6.4861 }, Point2d { x_m: 5.2982, y_m: 6.7909 })) terrain_idx=[] avoid_idx=None
+  trenchRight: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.952, y_m: 1.2791 }, Point2d { x_m: 5.2982, y_m: 1.5839 })) terrain_idx=[] avoid_idx=None
+  trenchRightRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 11.2418, y_m: 1.2791 }, Point2d { x_m: 12.588, y_m: 1.5839 })) terrain_idx=[] avoid_idx=None
+== file assets/fields/reefscape-2025.toml, python/tempo/packs/reefscape-2025.toml, website/public/examples/reefscape-2025.toml (378 bytes)
+GamePack {
+    meta: GamePackMeta {
+        name: "REEFSCAPE 2025",
+        year: 2025,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 17.548,
+    width_m: 8.052,
+    obstacles: [
+        Obstacle {
+            id: "bargePost",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 8.469,
+                    y_m: 3.7209999999999996,
+                },
+                max: Point2d {
+                    x_m: 9.078999999999999,
+                    y_m: 4.3309999999999995,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "reef",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 4.489,
+                        y_m: 4.9861334976623475,
+                    },
+                    Point2d {
+                        x_m: 3.6575,
+                        y_m: 4.506066748831174,
+                    },
+                    Point2d {
+                        x_m: 3.6574999999999998,
+                        y_m: 3.5459332511688264,
+                    },
+                    Point2d {
+                        x_m: 4.489,
+                        y_m: 3.065866502337652,
+                    },
+                    Point2d {
+                        x_m: 5.320499999999999,
+                        y_m: 3.5459332511688255,
+                    },
+                    Point2d {
+                        x_m: 5.3205,
+                        y_m: 4.506066748831174,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "reef",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 13.058999999999997,
+                        y_m: 3.065866502337652,
+                    },
+                    Point2d {
+                        x_m: 13.890499999999998,
+                        y_m: 3.545933251168826,
+                    },
+                    Point2d {
+                        x_m: 13.8905,
+                        y_m: 4.506066748831174,
+                    },
+                    Point2d {
+                        x_m: 13.058999999999997,
+                        y_m: 4.9861334976623475,
+                    },
+                    Point2d {
+                        x_m: 12.2275,
+                        y_m: 4.506066748831174,
+                    },
+                    Point2d {
+                        x_m: 12.2275,
+                        y_m: 3.545933251168826,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.774,
+            y_m: 4.026,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        4572143553893918919,
+    ),
+}
+field_center=Point2d { x_m: 8.774, y_m: 4.026 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 17.548, y_m: 8.052 })
+mirror_point=Point2d { x_m: 16.298, y_m: 5.552 }
+  bargePost: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 8.469, y_m: 3.7209999999999996 }, Point2d { x_m: 9.078999999999999, y_m: 4.3309999999999995 })) terrain_idx=[] avoid_idx=None
+  reef: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.6574999999999998, y_m: 3.065866502337652 }, Point2d { x_m: 5.3205, y_m: 4.9861334976623475 })) terrain_idx=[] avoid_idx=None
+== case minimal rotational
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [],
+    terrain: [],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        15770400141410856305,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+== case all shapes rotational
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "rect",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 1.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 2.0,
+                    y_m: 3.0,
+                },
+            },
+            alliance: Blue,
+            note: Some(
+                "a note",
+            ),
+        },
+        Obstacle {
+            id: "poly",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 3.0,
+                        y_m: 1.0,
+                    },
+                    Point2d {
+                        x_m: 4.0,
+                        y_m: 1.0,
+                    },
+                    Point2d {
+                        x_m: 3.5,
+                        y_m: 2.0,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "disc",
+            shape: Circle {
+                center: Point2d {
+                    x_m: 5.0,
+                    y_m: 4.0,
+                },
+                radius_m: 0.5,
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "hex",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 5.850570754638658,
+                        y_m: 6.5576775358252055,
+                    },
+                    Point2d {
+                        x_m: 5.4423224641747945,
+                        y_m: 6.149429245361342,
+                    },
+                    Point2d {
+                        x_m: 5.591751709536137,
+                        y_m: 5.591751709536137,
+                    },
+                    Point2d {
+                        x_m: 6.149429245361342,
+                        y_m: 5.4423224641747945,
+                    },
+                    Point2d {
+                        x_m: 6.557677535825205,
+                        y_m: 5.850570754638658,
+                    },
+                    Point2d {
+                        x_m: 6.408248290463863,
+                        y_m: 6.408248290463863,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "red",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 13.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "fixed",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 7.0,
+                    y_m: 7.0,
+                },
+                max: Point2d {
+                    x_m: 7.5,
+                    y_m: 7.5,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "rect",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 14.0,
+                    y_m: 5.0,
+                },
+                max: Point2d {
+                    x_m: 15.0,
+                    y_m: 7.0,
+                },
+            },
+            alliance: Red,
+            note: Some(
+                "a note",
+            ),
+        },
+        Obstacle {
+            id: "poly",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 13.0,
+                        y_m: 7.0,
+                    },
+                    Point2d {
+                        x_m: 12.0,
+                        y_m: 7.0,
+                    },
+                    Point2d {
+                        x_m: 12.5,
+                        y_m: 6.0,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "disc",
+            shape: Circle {
+                center: Point2d {
+                    x_m: 11.0,
+                    y_m: 4.0,
+                },
+                radius_m: 0.5,
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "hex",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 10.149429245361343,
+                        y_m: 1.4423224641747945,
+                    },
+                    Point2d {
+                        x_m: 10.557677535825206,
+                        y_m: 1.8505707546386576,
+                    },
+                    Point2d {
+                        x_m: 10.408248290463863,
+                        y_m: 2.408248290463863,
+                    },
+                    Point2d {
+                        x_m: 9.850570754638657,
+                        y_m: 2.5576775358252055,
+                    },
+                    Point2d {
+                        x_m: 9.442322464174795,
+                        y_m: 2.1494292453613424,
+                    },
+                    Point2d {
+                        x_m: 9.591751709536137,
+                        y_m: 1.5917517095361369,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "bump",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 8.0,
+                        y_m: 2.0,
+                    },
+                    max: Point2d {
+                        x_m: 9.0,
+                        y_m: 3.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bump2",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 8.0,
+                        y_m: 5.0,
+                    },
+                    max: Point2d {
+                        x_m: 9.0,
+                        y_m: 6.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bump",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 7.0,
+                        y_m: 5.0,
+                    },
+                    max: Point2d {
+                        x_m: 8.0,
+                        y_m: 6.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bump2",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 7.0,
+                        y_m: 2.0,
+                    },
+                    max: Point2d {
+                        x_m: 8.0,
+                        y_m: 3.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "zone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 0.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 4.0,
+                    y_m: 8.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "neutral",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 6.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 10.0,
+                    y_m: 8.0,
+                },
+            },
+            alliance: Neutral,
+            note: None,
+        },
+        Zone {
+            id: "zone",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.0,
+                    y_m: 0.0,
+                },
+                max: Point2d {
+                    x_m: 16.0,
+                    y_m: 8.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [
+        AvoidZone {
+            obstacle: Obstacle {
+                id: "avoidOn",
+                shape: Circle {
+                    center: Point2d {
+                        x_m: 3.0,
+                        y_m: 6.0,
+                    },
+                    radius_m: 0.7,
+                },
+                alliance: Blue,
+                note: None,
+            },
+            enabled_by_default: true,
+        },
+        AvoidZone {
+            obstacle: Obstacle {
+                id: "avoidOff",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 2.0,
+                        y_m: 4.0,
+                    },
+                    max: Point2d {
+                        x_m: 2.5,
+                        y_m: 4.5,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+            enabled_by_default: false,
+        },
+        AvoidZone {
+            obstacle: Obstacle {
+                id: "avoidOn",
+                shape: Circle {
+                    center: Point2d {
+                        x_m: 13.0,
+                        y_m: 2.0,
+                    },
+                    radius_m: 0.7,
+                },
+                alliance: Red,
+                note: None,
+            },
+            enabled_by_default: true,
+        },
+        AvoidZone {
+            obstacle: Obstacle {
+                id: "avoidOff",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 13.5,
+                        y_m: 3.5,
+                    },
+                    max: Point2d {
+                        x_m: 14.0,
+                        y_m: 4.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+            enabled_by_default: false,
+        },
+    ],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        13534228086991268329,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x5 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  avoidOff: kind=Some(AvoidZone) bounds=Some((Point2d { x_m: 2.0, y_m: 4.0 }, Point2d { x_m: 2.5, y_m: 4.5 })) terrain_idx=[] avoid_idx=Some(1)
+  avoidOn: kind=Some(AvoidZone) bounds=Some((Point2d { x_m: 2.3, y_m: 5.3 }, Point2d { x_m: 3.7, y_m: 6.7 })) terrain_idx=[] avoid_idx=Some(0)
+  bump: kind=Some(Terrain) bounds=Some((Point2d { x_m: 8.0, y_m: 2.0 }, Point2d { x_m: 9.0, y_m: 3.0 })) terrain_idx=[0, 2] avoid_idx=None
+  bump2: kind=Some(Terrain) bounds=Some((Point2d { x_m: 8.0, y_m: 5.0 }, Point2d { x_m: 9.0, y_m: 6.0 })) terrain_idx=[1, 3] avoid_idx=None
+  disc: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 4.5, y_m: 3.5 }, Point2d { x_m: 5.5, y_m: 4.5 })) terrain_idx=[] avoid_idx=None
+  fixed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 7.0, y_m: 7.0 }, Point2d { x_m: 7.5, y_m: 7.5 })) terrain_idx=[] avoid_idx=None
+  hex: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 5.4423224641747945, y_m: 5.4423224641747945 }, Point2d { x_m: 6.557677535825205, y_m: 6.5576775358252055 })) terrain_idx=[] avoid_idx=None
+  neutral: kind=Some(Region) bounds=Some((Point2d { x_m: 6.0, y_m: 0.0 }, Point2d { x_m: 10.0, y_m: 8.0 })) terrain_idx=[] avoid_idx=None
+  poly: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.0, y_m: 1.0 }, Point2d { x_m: 4.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+  rect: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 1.0, y_m: 1.0 }, Point2d { x_m: 2.0, y_m: 3.0 })) terrain_idx=[] avoid_idx=None
+  red: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 12.0, y_m: 1.0 }, Point2d { x_m: 13.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+  zone: kind=Some(Region) bounds=Some((Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 4.0, y_m: 8.0 })) terrain_idx=[] avoid_idx=None
+== case mirror symmetry
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "post",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 2.0,
+                        y_m: 1.0,
+                    },
+                    Point2d {
+                        x_m: 3.0,
+                        y_m: 1.0,
+                    },
+                    Point2d {
+                        x_m: 2.5,
+                        y_m: 2.0,
+                    },
+                ],
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "post",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 13.5,
+                        y_m: 2.0,
+                    },
+                    Point2d {
+                        x_m: 13.0,
+                        y_m: 1.0,
+                    },
+                    Point2d {
+                        x_m: 14.0,
+                        y_m: 1.0,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "ramp",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 4.0,
+                        y_m: 1.0,
+                    },
+                    max: Point2d {
+                        x_m: 5.0,
+                        y_m: 2.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "ramp",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 11.0,
+                        y_m: 1.0,
+                    },
+                    max: Point2d {
+                        x_m: 12.0,
+                        y_m: 2.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "goal",
+            shape: Circle {
+                center: Point2d {
+                    x_m: 2.0,
+                    y_m: 6.0,
+                },
+                radius_m: 1.0,
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "goal",
+            shape: Circle {
+                center: Point2d {
+                    x_m: 14.0,
+                    y_m: 6.0,
+                },
+                radius_m: 1.0,
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [
+        AvoidZone {
+            obstacle: Obstacle {
+                id: "keepOut",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 1.0,
+                        y_m: 3.0,
+                    },
+                    max: Point2d {
+                        x_m: 1.5,
+                        y_m: 4.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+            enabled_by_default: true,
+        },
+        AvoidZone {
+            obstacle: Obstacle {
+                id: "keepOut",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 14.5,
+                        y_m: 3.0,
+                    },
+                    max: Point2d {
+                        x_m: 15.0,
+                        y_m: 4.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+            enabled_by_default: true,
+        },
+    ],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Mirror,
+    source: PackSource(
+        2343500792061311474,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Mirror default_avoid_mask=0x3 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 2.5 }
+  goal: kind=Some(Region) bounds=Some((Point2d { x_m: 1.0, y_m: 5.0 }, Point2d { x_m: 3.0, y_m: 7.0 })) terrain_idx=[] avoid_idx=None
+  keepOut: kind=Some(AvoidZone) bounds=Some((Point2d { x_m: 1.0, y_m: 3.0 }, Point2d { x_m: 1.5, y_m: 4.0 })) terrain_idx=[] avoid_idx=Some(0)
+  post: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 2.0, y_m: 1.0 }, Point2d { x_m: 3.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+  ramp: kind=Some(Terrain) bounds=Some((Point2d { x_m: 4.0, y_m: 1.0 }, Point2d { x_m: 5.0, y_m: 2.0 })) terrain_idx=[0, 1] avoid_idx=None
+== case no symmetry
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 2.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 3.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [
+        Zone {
+            id: "goal",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 2.0,
+                    y_m: 5.0,
+                },
+                max: Point2d {
+                    x_m: 3.0,
+                    y_m: 6.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: None,
+    source: PackSource(
+        5042837345569481440,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=None default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  goal: kind=Some(Region) bounds=Some((Point2d { x_m: 2.0, y_m: 5.0 }, Point2d { x_m: 3.0, y_m: 6.0 })) terrain_idx=[] avoid_idx=None
+  post: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 2.0, y_m: 1.0 }, Point2d { x_m: 3.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+== case field center origin
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: FieldCenter,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: -5.0,
+                    y_m: -1.0,
+                },
+                max: Point2d {
+                    x_m: -4.0,
+                    y_m: 1.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 4.0,
+                    y_m: -1.0,
+                },
+                max: Point2d {
+                    x_m: 5.0,
+                    y_m: 1.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "bump",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: -2.0,
+                        y_m: 1.0,
+                    },
+                    max: Point2d {
+                        x_m: -1.0,
+                        y_m: 3.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpFar",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: -2.0,
+                        y_m: -3.0,
+                    },
+                    max: Point2d {
+                        x_m: -1.0,
+                        y_m: -1.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bump",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 1.0,
+                        y_m: -3.0,
+                    },
+                    max: Point2d {
+                        x_m: 2.0,
+                        y_m: -1.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "bumpFar",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 1.0,
+                        y_m: 1.0,
+                    },
+                    max: Point2d {
+                        x_m: 2.0,
+                        y_m: 3.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [
+        Zone {
+            id: "home",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: -8.0,
+                    y_m: -4.0,
+                },
+                max: Point2d {
+                    x_m: -6.0,
+                    y_m: 4.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Zone {
+            id: "home",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 6.0,
+                    y_m: -4.0,
+                },
+                max: Point2d {
+                    x_m: 8.0,
+                    y_m: 4.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 0.0,
+            y_m: 0.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        17795392279219224987,
+    ),
+}
+field_center=Point2d { x_m: 0.0, y_m: 0.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: -8.0, y_m: -4.0 }, Point2d { x_m: 8.0, y_m: 4.0 })
+mirror_point=Point2d { x_m: -1.25, y_m: -2.5 }
+  bump: kind=Some(Terrain) bounds=Some((Point2d { x_m: -2.0, y_m: 1.0 }, Point2d { x_m: -1.0, y_m: 3.0 })) terrain_idx=[0, 2] avoid_idx=None
+  bumpFar: kind=Some(Terrain) bounds=Some((Point2d { x_m: -2.0, y_m: -3.0 }, Point2d { x_m: -1.0, y_m: -1.0 })) terrain_idx=[1, 3] avoid_idx=None
+  home: kind=Some(Region) bounds=Some((Point2d { x_m: -8.0, y_m: -4.0 }, Point2d { x_m: -6.0, y_m: 4.0 })) terrain_idx=[] avoid_idx=None
+  post: kind=Some(Obstacle) bounds=Some((Point2d { x_m: -5.0, y_m: -1.0 }, Point2d { x_m: -4.0, y_m: 1.0 })) terrain_idx=[] avoid_idx=None
+== case explicit field center
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 2.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 3.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "postLow",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 2.0,
+                    y_m: 5.0,
+                },
+                max: Point2d {
+                    x_m: 3.0,
+                    y_m: 6.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.0,
+                    y_m: 5.0,
+                },
+                max: Point2d {
+                    x_m: 12.0,
+                    y_m: 6.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+        Obstacle {
+            id: "postLow",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 12.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 7.0,
+            y_m: 3.5,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        2853822188915889801,
+    ),
+}
+field_center=Point2d { x_m: 7.0, y_m: 3.5 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 12.75, y_m: 4.5 }
+  post: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 2.0, y_m: 1.0 }, Point2d { x_m: 3.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+  postLow: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 2.0, y_m: 5.0 }, Point2d { x_m: 3.0, y_m: 6.0 })) terrain_idx=[] avoid_idx=None
+== case explicit red half overrides derived
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 2.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 3.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 11.0,
+                    y_m: 5.0,
+                },
+                max: Point2d {
+                    x_m: 12.0,
+                    y_m: 6.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        12606257891594609183,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  post: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 2.0, y_m: 1.0 }, Point2d { x_m: 3.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+== case tempoVersion and integer coordinates
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "1.0",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "a",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 1.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 2.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "a",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 14.0,
+                    y_m: 6.0,
+                },
+                max: Point2d {
+                    x_m: 15.0,
+                    y_m: 7.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        13048256735533617873,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  a: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 1.0, y_m: 1.0 }, Point2d { x_m: 2.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+== case comments, literals and inline tables
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "b",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 3.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 4.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "b",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 12.0,
+                    y_m: 6.0,
+                },
+                max: Point2d {
+                    x_m: 13.0,
+                    y_m: 7.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "a",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 1.0,
+                        y_m: 1.0,
+                    },
+                    max: Point2d {
+                        x_m: 2.0,
+                        y_m: 2.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "a",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 14.0,
+                        y_m: 6.0,
+                    },
+                    max: Point2d {
+                        x_m: 15.0,
+                        y_m: 7.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        13540811224738481904,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  a: kind=Some(Terrain) bounds=Some((Point2d { x_m: 1.0, y_m: 1.0 }, Point2d { x_m: 2.0, y_m: 2.0 })) terrain_idx=[0, 1] avoid_idx=None
+  b: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 3.0, y_m: 1.0 }, Point2d { x_m: 4.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+== case legacy layout
+GamePack {
+    meta: GamePackMeta {
+        name: "legacy",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "1.0",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "post",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 2.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 3.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "postRed",
+            shape: Polygon {
+                vertices: [
+                    Point2d {
+                        x_m: 13.0,
+                        y_m: 6.0,
+                    },
+                    Point2d {
+                        x_m: 14.0,
+                        y_m: 6.0,
+                    },
+                    Point2d {
+                        x_m: 13.5,
+                        y_m: 7.0,
+                    },
+                ],
+            },
+            alliance: Red,
+            note: Some(
+                "legacy note",
+            ),
+        },
+    ],
+    terrain: [],
+    zones: [
+        Zone {
+            id: "zone",
+            shape: Circle {
+                center: Point2d {
+                    x_m: 8.0,
+                    y_m: 4.0,
+                },
+                radius_m: 1.0,
+            },
+            alliance: Neutral,
+            note: None,
+        },
+    ],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [
+            NameSwap {
+                from: "Blue",
+                to: "Red",
+            },
+        ],
+        symmetry_swaps: [
+            NameSwap {
+                from: "Left",
+                to: "Right",
+            },
+        ],
+        asymmetric_elements: [
+            "post",
+        ],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        14387069347536155224,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  post: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 2.0, y_m: 1.0 }, Point2d { x_m: 3.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+  postRed: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 13.0, y_m: 6.0 }, Point2d { x_m: 14.0, y_m: 7.0 })) terrain_idx=[] avoid_idx=None
+  zone: kind=Some(Region) bounds=Some((Point2d { x_m: 7.0, y_m: 3.0 }, Point2d { x_m: 9.0, y_m: 5.0 })) terrain_idx=[] avoid_idx=None
+== case empty
+ERR TomlParse("TOML parse error at line 1, column 1\n  |\n1 | \n  | ^\nmissing field `meta`\n")
+    display: TOML parse error: TOML parse error at line 1, column 1
+  |
+1 | 
+  | ^
+missing field `meta`
+
+== case not toml
+ERR TomlParse("TOML parse error at line 1, column 6\n  |\n1 | this is = = not toml\n  |      ^\nexpected `.`, `=`\n")
+    display: TOML parse error: TOML parse error at line 1, column 6
+  |
+1 | this is = = not toml
+  |      ^
+expected `.`, `=`
+
+== case no meta
+ERR TomlParse("TOML parse error at line 1, column 1\n  |\n1 | [field]\n  | ^\nmissing field `meta`\n")
+    display: TOML parse error: TOML parse error at line 1, column 1
+  |
+1 | [field]
+  | ^
+missing field `meta`
+
+== case no version
+ERR TomlParse("[meta] is missing 'version' (the public game pack format requires version = 1)")
+    display: TOML parse error: [meta] is missing 'version' (the public game pack format requires version = 1)
+== case wrong version
+ERR UnsupportedSchema { pack: 2, supported: 1 }
+    display: unsupported game pack schema version 2 (this build supports 1)
+== case wrong version with unknown field
+ERR TomlParse("TOML parse error at line 5, column 1\n  |\n5 | future = true\n  | ^^^^^^\nunknown field `future`, expected one of `name`, `year`, `version`, `schemaVersion`, `tempoVersion`\n")
+    display: TOML parse error: TOML parse error at line 5, column 1
+  |
+5 | future = true
+  | ^^^^^^
+unknown field `future`, expected one of `name`, `year`, `version`, `schemaVersion`, `tempoVersion`
+
+== case both version keys
+ERR TomlParse("[meta] carries both 'version' and the legacy 'schemaVersion'; keep only 'version'")
+    display: TOML parse error: [meta] carries both 'version' and the legacy 'schemaVersion'; keep only 'version'
+== case legacy wrong version
+ERR UnsupportedSchema { pack: 7, supported: 1 }
+    display: unsupported game pack schema version 7 (this build supports 1)
+== case unknown meta key
+ERR TomlParse("TOML parse error at line 5, column 1\n  |\n5 | author = \"x\"\n  | ^^^^^^\nunknown field `author`, expected one of `name`, `year`, `version`, `schemaVersion`, `tempoVersion`\n")
+    display: TOML parse error: TOML parse error at line 5, column 1
+  |
+5 | author = "x"
+  | ^^^^^^
+unknown field `author`, expected one of `name`, `year`, `version`, `schemaVersion`, `tempoVersion`
+
+== case unknown top-level table
+ERR TomlParse("TOML parse error at line 9, column 2\n  |\n9 | [extra]\n  |  ^^^^^\nunknown field `extra`, expected one of `meta`, `field`, `obstacles`, `terrain`, `regions`\n")
+    display: TOML parse error: TOML parse error at line 9, column 2
+  |
+9 | [extra]
+  |  ^^^^^
+unknown field `extra`, expected one of `meta`, `field`, `obstacles`, `terrain`, `regions`
+
+== case unknown field key
+ERR TomlParse("TOML parse error at line 9, column 1\n  |\n9 | speed = 3\n  | ^^^^^\nunknown field `speed`, expected one of `lengthM`, `widthM`, `origin`, `symmetry`, `fieldCenterM`\n")
+    display: TOML parse error: TOML parse error at line 9, column 1
+  |
+9 | speed = 3
+  | ^^^^^
+unknown field `speed`, expected one of `lengthM`, `widthM`, `origin`, `symmetry`, `fieldCenterM`
+
+== case unknown obstacle key
+ERR TomlParse("TOML parse error at line 14, column 1\n   |\n14 | color = \"red\"\n   | ^^^^^\nunknown field `color`, expected one of `id`, `shape`, `type`, `minM`, `maxM`, `verticesM`, `centerM`, `radiusM`, `lengthM`, `widthM`, `sides`, `diameterM`, `rotationDeg`, `alliance`, `mirror`, `mirrorH`, `note`\n")
+    display: TOML parse error: TOML parse error at line 14, column 1
+   |
+14 | color = "red"
+   | ^^^^^
+unknown field `color`, expected one of `id`, `shape`, `type`, `minM`, `maxM`, `verticesM`, `centerM`, `radiusM`, `lengthM`, `widthM`, `sides`, `diameterM`, `rotationDeg`, `alliance`, `mirror`, `mirrorH`, `note`
+
+== case unknown terrain key
+ERR InvalidField("terrain 't': unknown key 'color'")
+    display: invalid field spec: terrain 't': unknown key 'color'
+== case incline and speed terrain keys are ignored
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [],
+    terrain: [
+        Terrain {
+            obstacle: Obstacle {
+                id: "t",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 1.0,
+                        y_m: 1.0,
+                    },
+                    max: Point2d {
+                        x_m: 2.0,
+                        y_m: 2.0,
+                    },
+                },
+                alliance: Blue,
+                note: None,
+            },
+        },
+        Terrain {
+            obstacle: Obstacle {
+                id: "t",
+                shape: Rectangle {
+                    min: Point2d {
+                        x_m: 14.0,
+                        y_m: 6.0,
+                    },
+                    max: Point2d {
+                        x_m: 15.0,
+                        y_m: 7.0,
+                    },
+                },
+                alliance: Red,
+                note: None,
+            },
+        },
+    ],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        13486530022473443299,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  t: kind=Some(Terrain) bounds=Some((Point2d { x_m: 1.0, y_m: 1.0 }, Point2d { x_m: 2.0, y_m: 2.0 })) terrain_idx=[0, 1] avoid_idx=None
+== case unknown region key
+ERR InvalidField("region 'r': unknown key 'efect'")
+    display: invalid field spec: region 'r': unknown key 'efect'
+== case missing year
+ERR TomlParse("TOML parse error at line 1, column 1\n  |\n1 | [meta]\n  | ^^^^^^\nmissing field `year`\n")
+    display: TOML parse error: TOML parse error at line 1, column 1
+  |
+1 | [meta]
+  | ^^^^^^
+missing field `year`
+
+== case year not an integer
+ERR TomlParse("TOML parse error at line 3, column 8\n  |\n3 | year = \"x\"\n  |        ^^^\ninvalid type: string \"x\", expected u32\n")
+    display: TOML parse error: TOML parse error at line 3, column 8
+  |
+3 | year = "x"
+  |        ^^^
+invalid type: string "x", expected u32
+
+== case negative year
+ERR TomlParse("TOML parse error at line 3, column 8\n  |\n3 | year = -1\n  |        ^^\ninvalid value: integer `-1`, expected u32\n")
+    display: TOML parse error: TOML parse error at line 3, column 8
+  |
+3 | year = -1
+  |        ^^
+invalid value: integer `-1`, expected u32
+
+== case bad origin
+ERR InvalidField("origin must be \"alwaysBlue\" or \"fieldCenter\" (got \"corner\")")
+    display: invalid field spec: origin must be "alwaysBlue" or "fieldCenter" (got "corner")
+== case bad symmetry
+ERR InvalidField("field.symmetry must be \"rotational\", \"mirror\", or \"none\" (got \"spin\")")
+    display: invalid field spec: field.symmetry must be "rotational", "mirror", or "none" (got "spin")
+== case missing width
+ERR InvalidField("field.lengthM and field.widthM are required and must be finite and positive")
+    display: invalid field spec: field.lengthM and field.widthM are required and must be finite and positive
+== case negative length
+ERR InvalidField("field.lengthM and field.widthM are required and must be finite and positive")
+    display: invalid field spec: field.lengthM and field.widthM are required and must be finite and positive
+== case nan length
+ERR InvalidField("field.lengthM and field.widthM are required and must be finite and positive")
+    display: invalid field spec: field.lengthM and field.widthM are required and must be finite and positive
+== case field center outside
+ERR InvalidField("field.fieldCenterM must be finite and lie within the field")
+    display: invalid field spec: field.fieldCenterM must be finite and lie within the field
+== case out of bounds
+ERR ShapeOutOfBounds { id: "a", aabb_min: Point2d { x_m: 15.0, y_m: 1.0 }, aabb_max: Point2d { x_m: 17.0, y_m: 2.0 }, field_min: Point2d { x_m: 0.0, y_m: 0.0 }, field_max: Point2d { x_m: 16.0, y_m: 8.0 } }
+    display: shape 'a' extends outside field bounds (valid x=[0.000,16.000] y=[0.000,8.000]; shape aabb min=(15.000,1.000), max=(17.000,2.000))
+== case mirrored copy out of bounds
+ERR ShapeOutOfBounds { id: "a", aabb_min: Point2d { x_m: 28.0, y_m: 6.0 }, aabb_max: Point2d { x_m: 29.0, y_m: 7.0 }, field_min: Point2d { x_m: 0.0, y_m: 0.0 }, field_max: Point2d { x_m: 16.0, y_m: 8.0 } }
+    display: shape 'a' extends outside field bounds (valid x=[0.000,16.000] y=[0.000,8.000]; shape aabb min=(28.000,6.000), max=(29.000,7.000))
+== case duplicate obstacle id
+ERR DuplicateId { namespace: "obstacle", id: "a" }
+    display: duplicate obstacle id: a
+== case duplicate terrain id
+ERR DuplicateId { namespace: "terrain", id: "t" }
+    display: duplicate terrain id: t
+== case mirror true on red
+ERR InvalidField("obstacle 'a': mirror = true requires alliance = \"blue\" (the red half is derived from blue-authored geometry; a red/neutral element cannot request a mirror)")
+    display: invalid field spec: obstacle 'a': mirror = true requires alliance = "blue" (the red half is derived from blue-authored geometry; a red/neutral element cannot request a mirror)
+== case mirrorH to itself
+ERR InvalidField("element 'a': mirrorH must name a non-empty, different id")
+    display: invalid field spec: element 'a': mirrorH must name a non-empty, different id
+== case unknown shape
+ERR InvalidShape { context: "obstacle 'a'", reason: "unknown shape type \"blob\"" }
+    display: invalid shape for obstacle 'a': unknown shape type "blob"
+== case rectangle with radius
+ERR InvalidShape { context: "obstacle 'a'", reason: "radiusM does not apply to a rectangle; a rectangle takes minM, maxM" }
+    display: invalid shape for obstacle 'a': radiusM does not apply to a rectangle; a rectangle takes minM, maxM
+== case inverted rectangle
+ERR InvalidShape { context: "obstacle 'a'", reason: "rectangle minM must be strictly less than maxM on both axes" }
+    display: invalid shape for obstacle 'a': rectangle minM must be strictly less than maxM on both axes
+== case polygon with two vertices
+ERR InvalidShape { context: "obstacle 'a'", reason: "polygon requires at least 3 vertices" }
+    display: invalid shape for obstacle 'a': polygon requires at least 3 vertices
+== case bowtie polygon
+ERR InvalidShape { context: "obstacle 'a'", reason: "polygon outline must be simple: distinct vertices, non-zero area, and no two non-adjacent edges crossing or touching" }
+    display: invalid shape for obstacle 'a': polygon outline must be simple: distinct vertices, non-zero area, and no two non-adjacent edges crossing or touching
+== case circle without radius
+ERR InvalidShape { context: "obstacle 'a'", reason: "circle requires radiusM" }
+    display: invalid shape for obstacle 'a': circle requires radiusM
+== case too many sides
+ERR InvalidShape { context: "obstacle 'a'", reason: "polygon sides must be between 3 and 64" }
+    display: invalid shape for obstacle 'a': polygon sides must be between 3 and 64
+== case coordinate pair with a third element
+GamePack {
+    meta: GamePackMeta {
+        name: "t",
+        year: 2026,
+        schema_version: 1,
+        tempo_version: "",
+    },
+    origin: AlwaysBlue,
+    length_m: 16.0,
+    width_m: 8.0,
+    obstacles: [
+        Obstacle {
+            id: "a",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 1.0,
+                    y_m: 1.0,
+                },
+                max: Point2d {
+                    x_m: 2.0,
+                    y_m: 2.0,
+                },
+            },
+            alliance: Blue,
+            note: None,
+        },
+        Obstacle {
+            id: "a",
+            shape: Rectangle {
+                min: Point2d {
+                    x_m: 14.0,
+                    y_m: 6.0,
+                },
+                max: Point2d {
+                    x_m: 15.0,
+                    y_m: 7.0,
+                },
+            },
+            alliance: Red,
+            note: None,
+        },
+    ],
+    terrain: [],
+    zones: [],
+    avoid_zones: [],
+    mirroring: MirroringRules {
+        field_center_m: Point2d {
+            x_m: 8.0,
+            y_m: 4.0,
+        },
+        alliance_swaps: [],
+        symmetry_swaps: [],
+        asymmetric_elements: [],
+    },
+    symmetry: Rotational,
+    source: PackSource(
+        14171050924439601352,
+    ),
+}
+field_center=Point2d { x_m: 8.0, y_m: 4.0 } symmetry=Rotational default_avoid_mask=0x0 bounds=(Point2d { x_m: 0.0, y_m: 0.0 }, Point2d { x_m: 16.0, y_m: 8.0 })
+mirror_point=Point2d { x_m: 14.75, y_m: 5.5 }
+  a: kind=Some(Obstacle) bounds=Some((Point2d { x_m: 1.0, y_m: 1.0 }, Point2d { x_m: 2.0, y_m: 2.0 })) terrain_idx=[] avoid_idx=None
+== case region with unknown effect
+ERR InvalidField("region 'a' has unknown effect \"boost\" (expected \"avoid\" or none)")
+    display: invalid field spec: region 'a' has unknown effect "boost" (expected "avoid" or none)
+== case unknown alliance
+ERR TomlParse("TOML parse error at line 14, column 12\n   |\n14 | alliance = \"green\"\n   |            ^^^^^^^\nunknown variant `green`, expected one of `blue`, `red`, `neutral`\n")
+    display: TOML parse error: TOML parse error at line 14, column 12
+   |
+14 | alliance = "green"
+   |            ^^^^^^^
+unknown variant `green`, expected one of `blue`, `red`, `neutral`
+
+== case truncated mid table
+ERR TomlParse("TOML parse error at line 11, column 14\n   |\n11 | shape = \"rect\n   |              ^\ninvalid basic string\n")
+    display: TOML parse error: TOML parse error at line 11, column 14
+   |
+11 | shape = "rect
+   |              ^
+invalid basic string
+
+== case duplicate key
+ERR TomlParse("TOML parse error at line 14, column 1\n   |\n14 | id = \"b\"\n   | ^\nduplicate key `id` in table `obstacles`\n")
+    display: TOML parse error: TOML parse error at line 14, column 1
+   |
+14 | id = "b"
+   | ^
+duplicate key `id` in table `obstacles`
+
+== case legacy unknown key
+ERR TomlParse("TOML parse error at line 10, column 1\n   |\n10 | speed = 1\n   | ^^^^^\nunknown field `speed`, expected one of `lengthM`, `widthM`, `origin`, `obstacles`, `zones`, `avoidZones`\n")
+    display: TOML parse error: TOML parse error at line 10, column 1
+   |
+10 | speed = 1
+   | ^^^^^
+unknown field `speed`, expected one of `lengthM`, `widthM`, `origin`, `obstacles`, `zones`, `avoidZones`
+
+== case sixty-five terrain features
+ERR InvalidField("game pack may not define more than 64 terrain features (bitmask limit)")
+    display: invalid field spec: game pack may not define more than 64 terrain features (bitmask limit)

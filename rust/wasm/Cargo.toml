@@ -1,0 +1,36 @@
+# WebAssembly bindings for Tempo planning and game packs.
+#
+# This crate is its own workspace root (the empty [workspace] below) so it
+# builds for wasm32 via `wasm-pack` without being pulled into the host
+# `cargo build --workspace` / clippy gates of the parent rust/ workspace. It
+# still depends on tempo-core by path; cargo resolves tempo-core's workspace
+# inheritance against the parent rust/ workspace as usual.
+
+[package]
+name = "wasm"
+version = "1.0.0-rc.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+description = "WASM bindings for Tempo planning and game packs."
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+conformance = []
+
+[dependencies]
+tempo-core = { path = "../core" }
+wasm-bindgen = "0.2"
+serde_json = "1.0"
+
+# Detach from the parent rust/ workspace (this crate is wasm32-only).
+[workspace]
+
+# Small, fast wasm: optimize for size, abort on panic (no unwinding tables).
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"

@@ -1,0 +1,600 @@
+{
+  "schema": "tempo.command-workflow/v1",
+  "about": "Decisions every binding makes alike for timed, gated and state-based route actions: runBefore and runAfter hooks run one after another in written order; waitUntil waits for a check or a timeout; runWhile starts its command each time its state comes to hold and ends it each time it stops or the route ends; near and the and, or and not combinations of states; and the refusals these calls make.",
+  "messages": {
+    "notAState": "[Tempo] and, or and not combine conditions that hold or not at any moment: near, inside, matchTime, when and their combinations; got {kind} condition",
+    "runWhileState": "[Tempo] runWhile needs a condition that holds or not at any moment: near, inside, matchTime, when or a combination of them; got {kind} condition",
+    "waitTimeout": "[Tempo] a waitUntil timeout must be finite and positive; got {value}",
+    "hookDrives": "[Tempo] the Setlist given to {hook} drives ({what}); a hook runs while its route drives and cannot drive itself. Give it a Setlist with no drive, or make the Setlist its own step with .then(...)",
+    "nearDistance": "[Tempo] a near distance must be finite and positive; got {value}",
+    "boolAction": "[Tempo] the {hook} action returned {value} and ran once; a check that waits is written {fix}",
+    "checkStep": "[Tempo] a check given as a step would run once and not wait; wait for it with .waitUntil(check)",
+    "conditionBudget": "[Tempo] this route reads {checks} distinct when checks and one of its legs has {triggers} run triggers or aims of its own; one loop answers at most 64 of them together. Read one check object where several conditions need it, or combine checks into one lambda"
+  },
+  "refusals": {
+    "combine": [
+      {
+        "kind": "progress",
+        "words": "a progress"
+      },
+      {
+        "kind": "remaining",
+        "words": "a remaining"
+      },
+      {
+        "kind": "passed",
+        "words": "a passed"
+      },
+      {
+        "kind": "entered",
+        "words": "an entered"
+      },
+      {
+        "kind": "exited",
+        "words": "an exited"
+      },
+      {
+        "kind": "always",
+        "words": "an always"
+      }
+    ],
+    "runWhile": [
+      {
+        "kind": "progress",
+        "words": "a progress"
+      },
+      {
+        "kind": "passed",
+        "words": "a passed"
+      },
+      {
+        "kind": "entered",
+        "words": "an entered"
+      },
+      {
+        "kind": "always",
+        "words": "an always"
+      }
+    ]
+  },
+  "conditions": {
+    "about": "A condition tree the core tests for a robot at an authored-frame point, some time into the auto (null before it starts), with named when checks answering and rectangular zones. matchTime holds from its time on. Each binding serializes the tree in this form, its when leaves numbered into slots in the order they first appear (a slot n answers in bit 63 - n of the tick's when bits); the core's tests/command_workflow.rs decides holds. a.and(b).and(c) is written as one and of three parts, and or likewise. One check object read in several places of a route takes one slot. A route's distinct when checks plus the run triggers or aims of any one leg number at most 64; more is refused as the route freezes with messages.conditionBudget.",
+    "zones": {
+      "allianceZone": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          4.0,
+          8.0
+        ]
+      ]
+    },
+    "cases": [
+      {
+        "name": "near inside the distance",
+        "condition": {
+          "near": [
+            5.0,
+            4.0
+          ],
+          "distanceM": 2.0
+        },
+        "robot": [
+          6.0,
+          5.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {},
+        "holds": true
+      },
+      {
+        "name": "near on the boundary",
+        "condition": {
+          "near": [
+            5.0,
+            4.0
+          ],
+          "distanceM": 2.0
+        },
+        "robot": [
+          7.0,
+          4.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {},
+        "holds": true
+      },
+      {
+        "name": "near outside the distance",
+        "condition": {
+          "near": [
+            5.0,
+            4.0
+          ],
+          "distanceM": 2.0
+        },
+        "robot": [
+          7.5,
+          4.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {},
+        "holds": false
+      },
+      {
+        "name": "near and inside, both",
+        "condition": {
+          "and": [
+            {
+              "near": [
+                3.0,
+                4.0
+              ],
+              "distanceM": 2.0
+            },
+            {
+              "inside": "allianceZone"
+            }
+          ]
+        },
+        "robot": [
+          2.5,
+          4.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {},
+        "holds": true
+      },
+      {
+        "name": "near and inside, near only",
+        "condition": {
+          "and": [
+            {
+              "near": [
+                3.0,
+                4.0
+              ],
+              "distanceM": 2.0
+            },
+            {
+              "inside": "allianceZone"
+            }
+          ]
+        },
+        "robot": [
+          4.5,
+          4.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {},
+        "holds": false
+      },
+      {
+        "name": "or of a when and a near",
+        "condition": {
+          "or": [
+            {
+              "when": "ready"
+            },
+            {
+              "near": [
+                10.0,
+                10.0
+              ],
+              "distanceM": 1.0
+            }
+          ]
+        },
+        "robot": [
+          2.0,
+          2.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {
+          "ready": true
+        },
+        "holds": true
+      },
+      {
+        "name": "or, neither",
+        "condition": {
+          "or": [
+            {
+              "when": "ready"
+            },
+            {
+              "near": [
+                10.0,
+                10.0
+              ],
+              "distanceM": 1.0
+            }
+          ]
+        },
+        "robot": [
+          2.0,
+          2.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {
+          "ready": false
+        },
+        "holds": false
+      },
+      {
+        "name": "not inside",
+        "condition": {
+          "not": {
+            "inside": "allianceZone"
+          }
+        },
+        "robot": [
+          6.0,
+          2.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {},
+        "holds": true
+      },
+      {
+        "name": "matchTime before its time",
+        "condition": {
+          "and": [
+            {
+              "matchTime": 5.0
+            },
+            {
+              "when": "ready"
+            }
+          ]
+        },
+        "robot": [
+          0.0,
+          0.0
+        ],
+        "elapsedS": 4.9,
+        "predicates": {
+          "ready": true
+        },
+        "holds": false
+      },
+      {
+        "name": "matchTime from its time",
+        "condition": {
+          "and": [
+            {
+              "matchTime": 5.0
+            },
+            {
+              "when": "ready"
+            }
+          ]
+        },
+        "robot": [
+          0.0,
+          0.0
+        ],
+        "elapsedS": 5.0,
+        "predicates": {
+          "ready": true
+        },
+        "holds": true
+      },
+      {
+        "name": "matchTime before the auto starts",
+        "condition": {
+          "or": [
+            {
+              "matchTime": 0.0
+            },
+            {
+              "when": "ready"
+            }
+          ]
+        },
+        "robot": [
+          0.0,
+          0.0
+        ],
+        "elapsedS": null,
+        "predicates": {
+          "ready": false
+        },
+        "holds": false
+      },
+      {
+        "name": "nested not of an and",
+        "condition": {
+          "not": {
+            "and": [
+              {
+                "when": "ready"
+              },
+              {
+                "inside": "allianceZone"
+              }
+            ]
+          }
+        },
+        "robot": [
+          1.0,
+          1.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {
+          "ready": true
+        },
+        "holds": false
+      },
+      {
+        "name": "a chain of three ands is one node",
+        "condition": {
+          "and": [
+            {
+              "when": "ready"
+            },
+            {
+              "when": "armed"
+            },
+            {
+              "near": [
+                5.0,
+                4.0
+              ],
+              "distanceM": 2.0
+            }
+          ]
+        },
+        "robot": [
+          5.0,
+          4.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {
+          "ready": true,
+          "armed": true
+        },
+        "holds": true
+      },
+      {
+        "name": "one check read twice takes one slot",
+        "condition": {
+          "or": [
+            {
+              "when": "ready"
+            },
+            {
+              "and": [
+                {
+                  "when": "ready"
+                },
+                {
+                  "inside": "allianceZone"
+                }
+              ]
+            }
+          ]
+        },
+        "robot": [
+          9.0,
+          9.0
+        ],
+        "elapsedS": 1.0,
+        "predicates": {
+          "ready": false
+        },
+        "holds": false
+      }
+    ]
+  },
+  "runWhile": {
+    "about": "A runWhile's state, one entry per loop from the loop its drive starts; the route ends after the last. Each event is [loop, 'start' or 'end']; the core fires each start and each end before the route's end, and the route command ends a command still running when the route ends. The command never finishes on its own.",
+    "cases": [
+      {
+        "name": "holds, stops, holds again",
+        "holds": [
+          false,
+          true,
+          true,
+          false,
+          false,
+          true,
+          true
+        ],
+        "events": [
+          [
+            1,
+            "start"
+          ],
+          [
+            3,
+            "end"
+          ],
+          [
+            5,
+            "start"
+          ],
+          [
+            7,
+            "end"
+          ]
+        ]
+      },
+      {
+        "name": "holds from the first loop",
+        "holds": [
+          true,
+          true,
+          false
+        ],
+        "events": [
+          [
+            0,
+            "start"
+          ],
+          [
+            2,
+            "end"
+          ]
+        ]
+      },
+      {
+        "name": "never holds",
+        "holds": [
+          false,
+          false,
+          false
+        ],
+        "events": []
+      },
+      {
+        "name": "holds at the route's end",
+        "holds": [
+          false,
+          true
+        ],
+        "events": [
+          [
+            1,
+            "start"
+          ],
+          [
+            2,
+            "end"
+          ]
+        ]
+      }
+    ]
+  },
+  "orderedHooks": {
+    "about": "Hooks after one waypoint, in written order. Each starts on the loop the one before it ends; an action ends on its first loop, a check on the first loop it reads true, a timed wait once its time has passed. 'order' is the order their actions run.",
+    "cases": [
+      {
+        "name": "action, check, action",
+        "hooks": [
+          "shoot",
+          "check:ready",
+          "idle"
+        ],
+        "order": [
+          "shoot",
+          "idle"
+        ],
+        "idleAfterReady": true
+      }
+    ]
+  },
+  "pythonOnly": {
+    "about": "Python cannot tell an action from a check before calling it unless the callable's return annotation says bool. A callable annotated -> bool given to then or as a group member is refused at the freeze with checkStep, as Java and C++ refuse a check there. An unannotated plain callable given to run_before, run_after or then is an action; one that returns a bool prints boolAction once per hook, {value} being True or False. {fix} is the check form of that hook, from fixes.",
+    "messages": [
+      "boolAction"
+    ],
+    "fixes": {
+      "then": ".wait_until(check)",
+      "run_before": "run_before(wait_until=check)",
+      "run_after": "run_after(wait_until=check), or .wait_until(check) after a waypoint"
+    }
+  },
+  "checkSteps": {
+    "about": "A check where a step goes is refused as the Setlist freezes with checkStep: Java then(BooleanSupplier) and a BooleanSupplier group member, C++ a callable returning bool given to then or a group, Python a callable annotated -> bool. Waiting is waitUntil.",
+    "verbs": [
+      "then",
+      "sequence",
+      "parallel",
+      "race",
+      "deadline",
+      "when",
+      "otherwise"
+    ]
+  },
+  "finallyDo": {
+    "about": "An auto drives from (2, 2) to (6, 2) and its actions append the event named. A composer case is a Composer route with runAfter 'after', finallyDo 'finally' and, for giveUp, giveUpAfter 0.2 s with runOnFailure 'recover'. A setlist case is a Setlist with a then step 'step' and finallyDo 'finally'. finished runs to the end; interrupted cancels the auto 10 loops after it starts. finallyDo runs after the route's last runAfter, or the Setlist's steps, however they end. A root the scheduler runs hands recoveries still running to their own commands before its finallyDo runs; a root Tempo.update() runs ends them first, so its finallyDo runs after them. A recovering case is a Setlist whose drive gives up after 0.2 s with a runOnFailure command that ends 10 loops after it starts, appending 'recoverEnd', and finallyDo 'finally', run without the scheduler. A hookThrows case is a Composer route whose runAfter action throws: its finallyDo runs exactly once.",
+    "cases": [
+      {
+        "owner": "composer",
+        "end": "finished",
+        "events": [
+          "after",
+          "finally"
+        ]
+      },
+      {
+        "owner": "composer",
+        "end": "interrupted",
+        "events": [
+          "finally"
+        ]
+      },
+      {
+        "owner": "composer",
+        "end": "giveUp",
+        "events": [
+          "recover",
+          "finally"
+        ]
+      },
+      {
+        "owner": "setlist",
+        "end": "finished",
+        "events": [
+          "step",
+          "finally"
+        ]
+      },
+      {
+        "owner": "setlist",
+        "end": "interrupted",
+        "events": [
+          "step",
+          "finally"
+        ]
+      },
+      {
+        "owner": "setlist",
+        "end": "recovering",
+        "events": [
+          "recoverEnd",
+          "finally"
+        ]
+      }
+    ],
+    "hookThrows": {
+      "finallyRuns": 1
+    }
+  },
+  "names": {
+    "about": "Setlist() makes an unnamed reusable piece with root command name Setlist that never registers. Setlist.named(name) (C++ Setlist::named(name)) creates a named auto and registers it. A null name (Python None) or a blank name given to named is refused with setlistMessages.json blankName.",
+    "refused": [
+      null,
+      "",
+      "   "
+    ]
+  },
+  "connectingDrive": {
+    "about": "A Setlist run whose route starts at (4, 3) while the robot stands at (2, 2) drives there first. Its own runWhile on a state that holds from the first loop starts once on the connecting drive and keeps running across into the route, then ends as the drive ends. A state trigger of the run fires once, on the connecting drive.",
+    "starts": 1,
+    "ends": 1
+  },
+  "nearHysteresis": {
+    "about": "A near holds once the robot comes within its distance, and stops holding only once the robot is farther than the distance plus 5 cm or 5 % of the distance, whichever is more. Each step is the robot's distance from the point on one loop. A when check is read as the robot code answers it, with no hysteresis.",
+    "distanceM": 2.0,
+    "distances": [
+      3.0,
+      2.0,
+      2.08,
+      2.11,
+      2.05,
+      1.9
+    ],
+    "holds": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  }
+}

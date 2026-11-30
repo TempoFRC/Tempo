@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "donate",
+  "description": "Allows the main webview to open the approved external URLs: the donation page and the releases page.",
+  "local": true,
+  "webviews": ["main"],
+  "permissions": ["allow-open-external-url"]
+}

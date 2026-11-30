@@ -1,0 +1,38 @@
+{
+  "name": "tempo-path-editor-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 1420 --strictPort",
+    "check": "tsc --noEmit",
+    "build": "tsc -b && vite build && node scripts/check-css-layers.mjs dist",
+    "preview": "vite preview --port 1420 --strictPort",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "node tests/editor.ui.mjs",
+    "test:ui:bias": "node tests/biasDrag.ui.mjs",
+    "test:ui:waypoint": "node tests/waypointDrag.ui.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.20.3",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.14",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.5.0",
+    "@testing-library/react": "^16.0.1",
+    "@types/node": "^26.2.0",
+    "@types/react": "^18.3.5",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.1",
+    "jsdom": "^25.0.0",
+    "playwright-core": "^1.64.0",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.3",
+    "vitest": "^2.0.5"
+  }
+}

@@ -1,0 +1,21 @@
+---
+// The article column and the right rail. The zoom control sits at the top left
+// of the column, scrolls with the page and takes no height; its value scales
+// the article only. The Introduction has no rail.
+import { normalizePath } from '../nav';
+const home = normalizePath(Astro.url.pathname) === '/';
+const zooms = ['80', '90', '100', '110', '125', '150'];
+---
+<div class:list={['doc-layout', { 'doc-home': home }]}>
+  <div class="doc-column">
+    <label class="zoom">
+      <span class="sr-only">Content zoom</span>
+      <select data-zoom-select title="Content zoom">
+        {zooms.map((zoom) => <option value={zoom} selected={zoom === '100'}>{zoom}%</option>)}
+      </select>
+      <script is:inline>document.currentScript.previousElementSibling.value = document.documentElement.dataset.zoom || '100';</script>
+    </label>
+    <slot />
+  </div>
+  {!home && <aside class="rail" aria-label="On this page"><slot name="right-sidebar" /></aside>}
+</div>

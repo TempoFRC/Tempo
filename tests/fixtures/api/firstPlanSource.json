@@ -1,0 +1,425 @@
+{
+  "description": "What a route's first leg drove, by the core's tempo_auto_first_plan_source_v1 code, in the words every binding reports (Java RouteCommand.planSource, Python TempoCommand.plan_source, C++ TempoAuto::first_plan_label and TempoCommand::plan_source). Code 0 is not yet decided and has no words. Each case builds the route below in robot planning mode, with no odometry reset, warms it or not, sets the robot at the start plus the offset (x m, y m, heading rad) and drives until the first leg drives; the core reports the code given. A case with \"disabled\" spends that time disabled between its warm-up and its start: for each step the robot stands at the start plus the step's offset for its s seconds, the route is warmed with that pose every loopS seconds of the route's clock (tempo_auto_warm_from_v1), and each loop waits for the plans it asked for to land. By the end the warm-up has asked for livePlans plans of the first leg from the robot's pose. A case without \"disabled\" warms with the clock standing still, which plans nothing from the robot's pose. A case with \"avoid\" has the route avoid those rectangles (min x, min y, max x, max y), and one with \"authoredRoute\" false is a route whose authored start has no route to the target: its warm-up never has a plan from the authored start, prints noRouteLines lines that say so (noRouteWarning.json holds the words), and its robot stands at its one step's offset until the warm-up has asked for livePlans plans from the pose and they have landed, however long that takes; a binding asks for the authored plan again about every second on a helper thread and reports no pose while the helper holds the runtime. notFinitePoses lists poses a drivetrain may report before it knows where it is: each replaces the named components of the start pose with \"nan\", \"inf\" or \"-inf\". A warmed route is reported each of them for notFiniteS seconds of loops: nothing is planned from the pose, nothing is raised, and the robot, then standing at the start, drives the warmed plan. settled names what a binding does once the core says a reported pose is settled (bit 4 of tempo_auto_warm_from_v1): it reads the drivetrain's pose once in readEveryLoops warm-up loops, and reports none while the pose it reads stays within withinM of the settled one in x and in y and within withinRad in heading, except one every everyLoops loops. A robot resting 30 cm off the start until its plan has landed, then warmed for loops more loops, is reported to the core between loops / everyLoops - 1 and loops / everyLoops + 1 times, and a pose moved by twice withinM is reported once within readEveryLoops loops.",
+  "labels": {
+    "1": "warm-adopted plan",
+    "2": "live plan (no warmed plan)",
+    "3": "live plan (start offset beyond tolerance)",
+    "4": "live plan (clearance check failed)",
+    "5": "live plan (heading beyond tolerance)",
+    "6": "live plan (warmed plan did not fit the robot's motion)"
+  },
+  "route": {
+    "pack": {
+      "lengthM": 20.0,
+      "widthM": 20.0
+    },
+    "footprintCircleM": 0.4,
+    "start": [
+      2.0,
+      10.0,
+      0.0
+    ],
+    "to": [
+      8.0,
+      10.0
+    ],
+    "arrivalTolerance": [
+      0.05,
+      0.05235987755982988
+    ]
+  },
+  "loopS": 0.02,
+  "cases": [
+    {
+      "name": "at the start",
+      "warm": true,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "3 cm off, inside the tolerance",
+      "warm": true,
+      "offset": [
+        0.03,
+        0.0,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "exactly at the tolerance",
+      "warm": true,
+      "offset": [
+        0.0,
+        0.05,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "8 cm off, beyond the tolerance",
+      "warm": true,
+      "offset": [
+        0.08,
+        0.0,
+        0.0
+      ],
+      "source": 3
+    },
+    {
+      "name": "not warmed",
+      "warm": false,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "source": 2
+    },
+    {
+      "name": "placed 6 cm off, disabled for 3 s",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.06,
+            0.0,
+            0.0
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 1,
+      "offset": [
+        0.06,
+        0.0,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "placed 30 cm off, disabled for 3 s",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.0,
+            0.3,
+            0.0
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 1,
+      "offset": [
+        0.0,
+        0.3,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "moved after the plan from its pose landed",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.06,
+            0.0,
+            0.0
+          ],
+          "s": 3.0
+        },
+        {
+          "offset": [
+            0.0,
+            0.3,
+            0.0
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 2,
+      "offset": [
+        0.0,
+        0.3,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "pose jitter inside the tolerance",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.02,
+            0.0,
+            0.0
+          ],
+          "s": 0.5
+        },
+        {
+          "offset": [
+            -0.02,
+            0.0,
+            0.0
+          ],
+          "s": 0.5
+        },
+        {
+          "offset": [
+            0.02,
+            0.0,
+            0.0
+          ],
+          "s": 0.5
+        },
+        {
+          "offset": [
+            -0.02,
+            0.0,
+            0.0
+          ],
+          "s": 0.5
+        },
+        {
+          "offset": [
+            0.02,
+            0.0,
+            0.0
+          ],
+          "s": 0.5
+        }
+      ],
+      "livePlans": 0,
+      "offset": [
+        0.02,
+        0.0,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "moved 0.2 s before the start",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.06,
+            0.0,
+            0.0
+          ],
+          "s": 3.0
+        },
+        {
+          "offset": [
+            0.0,
+            0.3,
+            0.0
+          ],
+          "s": 0.2
+        }
+      ],
+      "livePlans": 1,
+      "offset": [
+        0.0,
+        0.3,
+        0.0
+      ],
+      "source": 3
+    },
+    {
+      "name": "placed 50 cm off and turned 20 degrees, disabled for 3 s",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.4,
+            0.3,
+            0.3490658503988659
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 1,
+      "offset": [
+        0.4,
+        0.3,
+        0.3490658503988659
+      ],
+      "source": 1
+    },
+    {
+      "name": "set down 30 cm off, then back on the start",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            0.0,
+            0.3,
+            0.0
+          ],
+          "s": 3.0
+        },
+        {
+          "offset": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 1,
+      "offset": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "pose at the field corner, then set down 30 cm off",
+      "warm": true,
+      "disabled": [
+        {
+          "offset": [
+            -2.0,
+            -10.0,
+            0.0
+          ],
+          "s": 3.0
+        },
+        {
+          "offset": [
+            0.0,
+            0.3,
+            0.0
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 2,
+      "offset": [
+        0.0,
+        0.3,
+        0.0
+      ],
+      "source": 1
+    },
+    {
+      "name": "authored start walled in, set down outside the walls",
+      "warm": true,
+      "avoid": [
+        [
+          1.0,
+          9.0,
+          1.2,
+          11.0
+        ],
+        [
+          2.8,
+          9.0,
+          3.0,
+          11.0
+        ],
+        [
+          1.2,
+          9.0,
+          2.8,
+          9.2
+        ],
+        [
+          1.2,
+          10.8,
+          2.8,
+          11.0
+        ]
+      ],
+      "authoredRoute": false,
+      "noRouteLines": 1,
+      "disabled": [
+        {
+          "offset": [
+            2.0,
+            0.0,
+            0.0
+          ],
+          "s": 3.0
+        }
+      ],
+      "livePlans": 1,
+      "offset": [
+        2.0,
+        0.0,
+        0.0
+      ],
+      "source": 1
+    }
+  ],
+  "notFiniteS": 1.0,
+  "notFinitePoses": [
+    [
+      "nan",
+      null,
+      null
+    ],
+    [
+      "inf",
+      null,
+      null
+    ],
+    [
+      "-inf",
+      null,
+      null
+    ],
+    [
+      null,
+      "nan",
+      null
+    ],
+    [
+      null,
+      "inf",
+      null
+    ],
+    [
+      null,
+      "-inf",
+      null
+    ],
+    [
+      null,
+      null,
+      "nan"
+    ],
+    [
+      null,
+      null,
+      "inf"
+    ],
+    [
+      null,
+      null,
+      "-inf"
+    ],
+    [
+      "nan",
+      "inf",
+      "-inf"
+    ]
+  ],
+  "settled": {
+    "withinM": 0.001,
+    "withinRad": 0.001,
+    "everyLoops": 50,
+    "loops": 500,
+    "readEveryLoops": 5
+  }
+}

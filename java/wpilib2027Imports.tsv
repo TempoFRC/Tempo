@@ -1,0 +1,104 @@
+# WPILib 2026 -> 2027 package, type, and member replacements.
+# java/build.gradle applies literal replacements longest key first, then rejects
+# generated sources containing edu.wpi.first.
+#
+# bare type names refer to WPILib; Tempo uses com.tempo.RobotSpeeds. Member keys
+# start with a dot so local variables with the same name remain unchanged.
+#
+# the optional third column restricts a row to comma-separated wpilib2027Bundles
+# ids from java/build.gradle. Two-column rows apply to every 2027 bundle.
+# unknown bundle ids fail the build.
+#
+# 2026	2027	[bundles]
+
+# fully qualified type names
+edu.wpi.first.math.controller.PIDController	org.wpilib.math.controller.PIDController
+edu.wpi.first.math.controller.ProfiledPIDController	org.wpilib.math.controller.ProfiledPIDController
+edu.wpi.first.math.trajectory.TrapezoidProfile	org.wpilib.math.trajectory.TrapezoidProfile
+edu.wpi.first.math.geometry.Pose2d	org.wpilib.math.geometry.Pose2d
+edu.wpi.first.wpilibj.util.WPILibVersion	org.wpilib.system.WPILibVersion
+edu.wpi.first.math.geometry.Rotation2d	org.wpilib.math.geometry.Rotation2d
+edu.wpi.first.math.geometry.Transform2d	org.wpilib.math.geometry.Transform2d
+edu.wpi.first.math.geometry.Translation2d	org.wpilib.math.geometry.Translation2d
+edu.wpi.first.math.kinematics.ChassisSpeeds	org.wpilib.math.kinematics.ChassisVelocities
+edu.wpi.first.math.kinematics.SwerveDriveKinematics	org.wpilib.math.kinematics.SwerveDriveKinematics
+edu.wpi.first.math.kinematics.SwerveModuleState	org.wpilib.math.kinematics.SwerveModuleVelocity
+edu.wpi.first.math.kinematics.SwerveModulePosition	org.wpilib.math.kinematics.SwerveModulePosition
+edu.wpi.first.math.system.plant.DCMotor	org.wpilib.math.system.DCMotor
+edu.wpi.first.networktables.BooleanPublisher	org.wpilib.networktables.BooleanPublisher
+edu.wpi.first.networktables.DoubleEntry	org.wpilib.networktables.DoubleEntry
+edu.wpi.first.networktables.DoublePublisher	org.wpilib.networktables.DoublePublisher
+edu.wpi.first.networktables.IntegerPublisher	org.wpilib.networktables.IntegerPublisher
+edu.wpi.first.networktables.NetworkTableInstance	org.wpilib.networktables.NetworkTableInstance
+edu.wpi.first.networktables.NetworkTablesJNI	org.wpilib.networktables.NetworkTablesJNI
+edu.wpi.first.networktables.PubSubOption	org.wpilib.networktables.PubSubOption
+edu.wpi.first.networktables.StringArrayPublisher	org.wpilib.networktables.StringArrayPublisher
+edu.wpi.first.networktables.StringPublisher	org.wpilib.networktables.StringPublisher
+edu.wpi.first.networktables.StructArrayPublisher	org.wpilib.networktables.StructArrayPublisher
+edu.wpi.first.networktables.StructPublisher	org.wpilib.networktables.StructPublisher
+edu.wpi.first.units.Units	org.wpilib.units.Units
+edu.wpi.first.units.measure.Angle	org.wpilib.units.measure.Angle
+edu.wpi.first.units.measure.AngularAcceleration	org.wpilib.units.measure.AngularAcceleration
+edu.wpi.first.units.measure.AngularVelocity	org.wpilib.units.measure.AngularVelocity
+edu.wpi.first.units.measure.Current	org.wpilib.units.measure.Current
+edu.wpi.first.units.measure.Distance	org.wpilib.units.measure.Distance
+edu.wpi.first.units.measure.Frequency	org.wpilib.units.measure.Frequency
+edu.wpi.first.units.measure.LinearAcceleration	org.wpilib.units.measure.LinearAcceleration
+edu.wpi.first.units.measure.LinearVelocity	org.wpilib.units.measure.LinearVelocity
+edu.wpi.first.units.measure.Mass	org.wpilib.units.measure.Mass
+edu.wpi.first.units.measure.Time	org.wpilib.units.measure.Time
+edu.wpi.first.wpilibj.DriverStation	org.wpilib.driverstation.DriverStation
+edu.wpi.first.wpilibj.Filesystem	org.wpilib.system.Filesystem
+edu.wpi.first.wpilibj.RobotBase	org.wpilib.framework.RobotBase
+edu.wpi.first.wpilibj.RobotController	org.wpilib.system.RobotController
+edu.wpi.first.wpilibj.RobotState	org.wpilib.driverstation.RobotState
+edu.wpi.first.wpilibj.Timer	org.wpilib.system.Timer
+edu.wpi.first.wpilibj.smartdashboard.SendableChooser	org.wpilib.smartdashboard.SendableChooser	alpha6
+edu.wpi.first.wpilibj.smartdashboard.SendableChooser	org.wpilib.tunable.Selectable	alpha7,alpha8
+edu.wpi.first.util.sendable.SendableBuilder	org.wpilib.util.sendable.SendableBuilder
+edu.wpi.first.wpilibj2.command.Command	org.wpilib.command2.Command
+edu.wpi.first.wpilibj2.command.CommandScheduler	org.wpilib.command2.CommandScheduler
+edu.wpi.first.wpilibj2.command.Commands	org.wpilib.command2.Commands
+edu.wpi.first.wpilibj2.command.InstantCommand	org.wpilib.command2.InstantCommand
+edu.wpi.first.wpilibj2.command.Subsystem	org.wpilib.command2.Subsystem
+edu.wpi.first.wpilibj2.command.button.Trigger	org.wpilib.command2.button.Trigger
+
+# types 2027 renamed, as bare names
+# these catch the simple-name uses an import leaves behind, and the method names
+# built from them (SwerveDriveKinematics.toChassisSpeeds).
+ChassisSpeeds	ChassisVelocities
+SwerveModuleState	SwerveModuleVelocity
+SendableChooser	Selectable	alpha7,alpha8
+
+# members 2027 renamed
+# ChassisVelocities, SwerveModuleVelocity, SwerveModulePosition and DCMotor all
+# dropped the unit suffix from their field names.
+.distanceMeters	.distance
+.vxMetersPerSecond	.vx
+.vyMetersPerSecond	.vy
+.omegaRadiansPerSecond	.omega
+.speedMetersPerSecond	.velocity
+.nominalVoltageVolts	.nominalVoltage
+.stallTorqueNewtonMeters	.stallTorque
+.stallCurrentAmps	.stallCurrent
+.freeCurrentAmps	.freeCurrent
+.freeSpeedRadPerSec	.freeSpeed
+# PubSubOption's factory methods became constants.
+.keepDuplicates(true)	.KEEP_DUPLICATES
+
+# SystemCore exposes getTimestamp. The bare name also matches method references.
+getFPGATimestamp	getTimestamp
+edu.wpi.first.wpilibj.DriverStation.reportError	org.wpilib.driverstation.DriverStationErrors.reportError
+
+# Alpha-specific constants
+# javap confirms alpha6 retains kCancelSelf, kCancelIncoming and kZero;
+# alpha7 and alpha8 use uppercase names. Exact keys preserve Tempo PID accessors
+# (.kP/.kI/.kD, 36 uses) and CTRE TunerConstants.kSpeedAt12Volts.
+.kCancelSelf	.CANCEL_SELF	alpha7,alpha8
+.kCancelIncoming	.CANCEL_INCOMING	alpha7,alpha8
+# Pose2d.kZero, Rotation2d.kZero and Translation2d.kZero all became ZERO.
+.kZero	.ZERO	alpha7,alpha8
+# Rotation2d's quarter and half turns took the same upper-case spelling.
+.kCCW_Pi_2	.CCW_PI_2	alpha7,alpha8
+.kCW_Pi_2	.CW_PI_2	alpha7,alpha8
+.kPi	.PI	alpha7,alpha8

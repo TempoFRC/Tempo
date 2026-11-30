@@ -1,0 +1,124 @@
+{
+  "description": "Every SwerveModules preset and WheelTread value the bindings and the editor offer. Java, Python and C++ check their factories, gear enums, ratios, wheel radius and default grip against this table, and the editor checks its Robot screen presets and tread choices against it, so one module is the same hardware everywhere. Python spells gears and treads as Java does. Ratios are the vendors' published two-decimal values, read 2026-11-17 from swervedrivespecialties.com product pages, docs.wcproducts.com ratio tables, REV's 3in MAXSwerve speed ratio chart and The Thrifty Bot's gear ratio table. Tread coefficients are typical starting values for fresh tread on carpet, and SPIKE_GRIP 1.6 is a planning default. defaultTread is the tread of the wheel option the vendor lists first for that module; null means no named tread corresponds and defaultCof 1.0 is an assumption.",
+  "treads": [
+    {"java": "SPIKE_GRIP", "cpp": "SpikeGrip", "cof": 1.6},
+    {"java": "VEX_GRIP_V2", "cpp": "VexGripV2", "cof": 1.916},
+    {"java": "BLACK_NITRILE", "cpp": "BlackNitrile", "cof": 1.542},
+    {"java": "SLICK_NEOPRENE", "cpp": "SlickNeoprene", "cof": 0.978},
+    {"java": "COLSON", "cpp": "Colson", "cof": 0.899}
+  ],
+  "modules": [
+    {"vendor": "SDS", "factory": "MK4", "gearEnum": "SdsMk4Gear", "wheelRadiusM": 0.0508, "defaultTread": "COLSON", "defaultCof": 0.899, "gears": [
+      {"java": "L1", "cpp": "L1", "ratio": 8.14},
+      {"java": "L2", "cpp": "L2", "ratio": 6.75},
+      {"java": "L3", "cpp": "L3", "ratio": 6.12},
+      {"java": "L4", "cpp": "L4", "ratio": 5.14}
+    ]},
+    {"vendor": "SDS", "factory": "MK4i", "gearEnum": "SdsMk4iGear", "wheelRadiusM": 0.0508, "defaultTread": "COLSON", "defaultCof": 0.899, "gears": [
+      {"java": "L1", "cpp": "L1", "ratio": 8.14},
+      {"java": "L2", "cpp": "L2", "ratio": 6.75},
+      {"java": "L3", "cpp": "L3", "ratio": 6.12},
+      {"java": "L1_PLUS", "cpp": "L1_Plus", "ratio": 7.13},
+      {"java": "L2_PLUS", "cpp": "L2_Plus", "ratio": 5.9},
+      {"java": "L3_PLUS", "cpp": "L3_Plus", "ratio": 5.36}
+    ]},
+    {"vendor": "SDS", "factory": "MK4c", "gearEnum": "SdsMk4cGear", "wheelRadiusM": 0.0508, "defaultTread": "COLSON", "defaultCof": 0.899, "gears": [
+      {"java": "L1_PLUS", "cpp": "L1_Plus", "ratio": 7.13},
+      {"java": "L2_PLUS", "cpp": "L2_Plus", "ratio": 5.9},
+      {"java": "L3_PLUS", "cpp": "L3_Plus", "ratio": 5.36}
+    ]},
+    {"vendor": "SDS", "factory": "MK4n", "gearEnum": "SdsMk4nGear", "wheelRadiusM": 0.0508, "defaultTread": "COLSON", "defaultCof": 0.899, "gears": [
+      {"java": "L1_PLUS", "cpp": "L1_Plus", "ratio": 7.13},
+      {"java": "L2_PLUS", "cpp": "L2_Plus", "ratio": 5.9},
+      {"java": "L3_PLUS", "cpp": "L3_Plus", "ratio": 5.36}
+    ]},
+    {"vendor": "SDS", "factory": "MK5i", "gearEnum": "SdsMk5Gear", "wheelRadiusM": 0.0508, "defaultTread": "SPIKE_GRIP", "defaultCof": 1.6, "gears": [
+      {"java": "R1", "cpp": "R1", "ratio": 7.03},
+      {"java": "R2", "cpp": "R2", "ratio": 6.03},
+      {"java": "R3", "cpp": "R3", "ratio": 5.27}
+    ]},
+    {"vendor": "SDS", "factory": "MK5n", "gearEnum": "SdsMk5Gear", "wheelRadiusM": 0.0508, "defaultTread": "SPIKE_GRIP", "defaultCof": 1.6, "gears": [
+      {"java": "R1", "cpp": "R1", "ratio": 7.03},
+      {"java": "R2", "cpp": "R2", "ratio": 6.03},
+      {"java": "R3", "cpp": "R3", "ratio": 5.27}
+    ]},
+    {"vendor": "WCP", "factory": "SwerveX", "gearEnum": "WcpSwerveXGear", "wheelRadiusM": 0.0508, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "X1_10T", "cpp": "X1_10T", "ratio": 7.85},
+      {"java": "X1_11T", "cpp": "X1_11T", "ratio": 7.13},
+      {"java": "X1_12T", "cpp": "X1_12T", "ratio": 6.54},
+      {"java": "X2_10T", "cpp": "X2_10T", "ratio": 6.56},
+      {"java": "X2_11T", "cpp": "X2_11T", "ratio": 5.96},
+      {"java": "X2_12T", "cpp": "X2_12T", "ratio": 5.46},
+      {"java": "X3_12T", "cpp": "X3_12T", "ratio": 5.14},
+      {"java": "X3_13T", "cpp": "X3_13T", "ratio": 4.75},
+      {"java": "X3_14T", "cpp": "X3_14T", "ratio": 4.41}
+    ]},
+    {"vendor": "WCP", "factory": "SwerveXFlipped", "gearEnum": "WcpSwerveXFlippedGear", "wheelRadiusM": 0.0508, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "X1_10T", "cpp": "X1_10T", "ratio": 8.1},
+      {"java": "X1_11T", "cpp": "X1_11T", "ratio": 7.36},
+      {"java": "X1_12T", "cpp": "X1_12T", "ratio": 6.75},
+      {"java": "X2_10T", "cpp": "X2_10T", "ratio": 6.72},
+      {"java": "X2_11T", "cpp": "X2_11T", "ratio": 6.11},
+      {"java": "X2_12T", "cpp": "X2_12T", "ratio": 5.6},
+      {"java": "X3_10T", "cpp": "X3_10T", "ratio": 5.51},
+      {"java": "X3_11T", "cpp": "X3_11T", "ratio": 5.01},
+      {"java": "X3_12T", "cpp": "X3_12T", "ratio": 4.59}
+    ]},
+    {"vendor": "WCP", "factory": "SwerveXFlippedBelt", "gearEnum": "WcpSwerveXFlippedBeltGear", "wheelRadiusM": 0.0508, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "RATIO_7_80", "cpp": "Ratio_7_80", "ratio": 7.8},
+      {"java": "RATIO_6_55", "cpp": "Ratio_6_55", "ratio": 6.55},
+      {"java": "RATIO_5_50", "cpp": "Ratio_5_50", "ratio": 5.5}
+    ]},
+    {"vendor": "WCP", "factory": "SwerveX2", "gearEnum": "WcpSwerveX2Gear", "wheelRadiusM": 0.0508, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "X1_10T", "cpp": "X1_10T", "ratio": 7.67},
+      {"java": "X1_11T", "cpp": "X1_11T", "ratio": 6.98},
+      {"java": "X1_12T", "cpp": "X1_12T", "ratio": 6.39},
+      {"java": "X2_10T", "cpp": "X2_10T", "ratio": 6.82},
+      {"java": "X2_11T", "cpp": "X2_11T", "ratio": 6.2},
+      {"java": "X2_12T", "cpp": "X2_12T", "ratio": 5.68},
+      {"java": "X3_10T", "cpp": "X3_10T", "ratio": 6.48},
+      {"java": "X3_11T", "cpp": "X3_11T", "ratio": 5.89},
+      {"java": "X3_12T", "cpp": "X3_12T", "ratio": 5.4},
+      {"java": "X4_10T", "cpp": "X4_10T", "ratio": 5.67},
+      {"java": "X4_11T", "cpp": "X4_11T", "ratio": 5.15},
+      {"java": "X4_12T", "cpp": "X4_12T", "ratio": 4.73}
+    ]},
+    {"vendor": "WCP", "factory": "SwerveX2s", "gearEnum": "WcpSwerveX2sGear", "wheelRadiusM": 0.04445, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "X1_15T", "cpp": "X1_15T", "ratio": 6.0},
+      {"java": "X1_16T", "cpp": "X1_16T", "ratio": 5.63},
+      {"java": "X1_17T", "cpp": "X1_17T", "ratio": 5.29},
+      {"java": "X2_17T", "cpp": "X2_17T", "ratio": 4.94},
+      {"java": "X2_18T", "cpp": "X2_18T", "ratio": 4.67},
+      {"java": "X2_19T", "cpp": "X2_19T", "ratio": 4.42},
+      {"java": "X3_19T", "cpp": "X3_19T", "ratio": 4.11},
+      {"java": "X3_20T", "cpp": "X3_20T", "ratio": 3.9},
+      {"java": "X3_21T", "cpp": "X3_21T", "ratio": 3.71}
+    ]},
+    {"vendor": "WCP", "factory": "SwerveXs", "gearEnum": "WcpSwerveXsGear", "wheelRadiusM": 0.0381, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "X1_12T", "cpp": "X1_12T", "ratio": 6.0},
+      {"java": "X1_13T", "cpp": "X1_13T", "ratio": 5.54},
+      {"java": "X1_14T", "cpp": "X1_14T", "ratio": 5.14},
+      {"java": "X2_14T", "cpp": "X2_14T", "ratio": 4.71},
+      {"java": "X2_15T", "cpp": "X2_15T", "ratio": 4.4},
+      {"java": "X2_16T", "cpp": "X2_16T", "ratio": 4.13}
+    ]},
+    {"vendor": "REV", "factory": "MaxSwerve", "gearEnum": "RevMaxSwerveGear", "wheelRadiusM": 0.0381, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "LOW", "cpp": "Low", "ratio": 5.5},
+      {"java": "MID", "cpp": "Mid", "ratio": 5.08},
+      {"java": "HIGH", "cpp": "High", "ratio": 4.71},
+      {"java": "EXTRA_HIGH_1", "cpp": "ExtraHigh1", "ratio": 4.5},
+      {"java": "EXTRA_HIGH_2", "cpp": "ExtraHigh2", "ratio": 4.29},
+      {"java": "EXTRA_HIGH_3", "cpp": "ExtraHigh3", "ratio": 4.0},
+      {"java": "EXTRA_HIGH_4", "cpp": "ExtraHigh4", "ratio": 3.75},
+      {"java": "EXTRA_HIGH_5", "cpp": "ExtraHigh5", "ratio": 3.56}
+    ]},
+    {"vendor": "TTB", "factory": "ThriftySwerve", "gearEnum": "ThriftySwerveGear", "wheelRadiusM": 0.0508, "defaultTread": null, "defaultCof": 1.0, "gears": [
+      {"java": "T12_18", "cpp": "T12_18", "ratio": 6.75},
+      {"java": "T13_18", "cpp": "T13_18", "ratio": 6.23},
+      {"java": "T14_18", "cpp": "T14_18", "ratio": 5.79},
+      {"java": "T12_16", "cpp": "T12_16", "ratio": 6.0},
+      {"java": "T13_16", "cpp": "T13_16", "ratio": 5.54},
+      {"java": "T14_16", "cpp": "T14_16", "ratio": 5.14}
+    ]}
+  ]
+}

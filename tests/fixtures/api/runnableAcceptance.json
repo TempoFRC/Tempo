@@ -1,0 +1,109 @@
+{
+  "description": "Every authoring method that takes a command, and the native forms each also accepts. command: the language's command type. runnable: do once at that moment (Java Runnable, Python plain callable, C++ callable returning void). booleanSupplier: wait until it returns true while the robot holds still (Java BooleanSupplier, Python the wait_until= keyword, C++ callable returning bool). window: onStart when the hook starts and onEnd when it ends (Java two Runnables, Python run(from, to, on_start, on_end), C++ two callables). lead: what a run entry takes before its hook, fraction (a fraction of the path distance) or window (from and to fractions); an entry with condition true takes a Condition first. member: a group, branch or step argument. A native hook requires no subsystem. Each binding's test calls every listed method with every listed form and checks the set of methods it covers equals this list. commandSupplier (Java only): a Supplier such as a method reference to a command factory, called once each time the hook starts. A command it returns is run as that command. Any other value, or null, means the call was an action, which has run, and the hook is done: javac prefers the Supplier overload over Runnable for every expression lambda or method reference whose call returns a value, such as () -> motor.setControl(request), and over BooleanSupplier for one that returns a boxed Boolean. Python and C++ skip the forms listed in javaOnlyForms. declaredFactory: a command factory with the subsystems its command requires declared beside it (Java runX(factory, Subsystem...), Python requirements=); the declared subsystems join the auto's requirements at freeze, and declaring the drivetrain fails the freeze like any hook except arriveWith, whose command takes the drivetrain over from its route; arriveWith takes no runnable, check or window, since an action cannot perform an arrival. C++ skips the forms in cppSkipsForms: a C++ callable that returns a command does not compile. setlist: a Setlist with no drive, run in place as the hook (Java and C++ a Setlist, Python a Setlist); its hook carries the Setlist's name, Setlist for one made with no name. runWhile takes its condition first, a state, and its window form is onStart and onEnd, run each time the state comes to hold and stops holding. Composer.finallyDo and Setlist.finallyDo take an action only. A Python factory annotated to return a command with no subsystems declared fails the freeze (factoryMessages.undeclaredAtFreeze), except then and arrive_with. A Java commandSupplier is read as it runs, since nothing tells a factory from a value-returning action before the call. A check given to Setlist.then or a group is refused at the freeze (commandWorkflow.json, checkSteps); waiting is waitUntil.",
+  "forms": [
+    "command",
+    "runnable",
+    "booleanSupplier",
+    "window",
+    "commandSupplier",
+    "declaredFactory",
+    "setlist"
+  ],
+  "methods": [
+    {"owner": "Composer", "java": "runBefore", "python": "run_before", "cpp": "run_before", "condition": false, "accepts": [ "command", "runnable", "booleanSupplier", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Composer", "java": "run", "python": "run", "cpp": "run", "lead": "fraction", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Composer", "java": "run", "python": "run", "cpp": "run", "lead": "window", "condition": false, "accepts": [ "command", "runnable", "window", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Composer", "java": "runAfter", "python": "run_after", "cpp": "run_after", "condition": false, "accepts": [ "command", "runnable", "booleanSupplier", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Composer", "java": "run", "python": "run", "cpp": "run", "condition": true, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Composer", "java": "runOnFailure", "python": "run_on_failure", "cpp": "run_on_failure", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory" ]},
+    {"owner": "Composer", "java": "runWhile", "python": "run_while", "cpp": "run_while", "condition": true, "accepts": [ "command", "runnable", "window", "setlist" ]},
+    {"owner": "Composer", "java": "finallyDo", "python": "finally_do", "cpp": "finally_do", "condition": false, "accepts": [ "runnable" ]},
+    {"owner": "Composer", "java": "arriveWith", "python": "arrive_with", "cpp": "arrive_with", "condition": false, "accepts": [ "command", "commandSupplier", "declaredFactory" ]},
+    {"owner": "Setlist", "java": "runBefore", "python": "run_before", "cpp": "run_before", "condition": false, "accepts": [ "command", "runnable", "booleanSupplier", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Setlist", "java": "run", "python": "run", "cpp": "run", "lead": "fraction", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Setlist", "java": "run", "python": "run", "cpp": "run", "lead": "window", "condition": false, "accepts": [ "command", "runnable", "window", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Setlist", "java": "runAfter", "python": "run_after", "cpp": "run_after", "condition": false, "accepts": [ "command", "runnable", "booleanSupplier", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Setlist", "java": "run", "python": "run", "cpp": "run", "condition": true, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Setlist", "java": "runOnFailure", "python": "run_on_failure", "cpp": "run_on_failure", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory" ]},
+    {"owner": "Setlist", "java": "runWhile", "python": "run_while", "cpp": "run_while", "condition": true, "accepts": [ "command", "runnable", "window", "setlist" ]},
+    {"owner": "Setlist", "java": "then", "python": "then", "cpp": "then", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "Setlist", "java": "sequence", "python": "sequence", "cpp": "sequence", "condition": false, "member": true, "accepts": [ "command", "runnable" ]},
+    {"owner": "Setlist", "java": "parallel", "python": "parallel", "cpp": "parallel", "condition": false, "member": true, "accepts": [ "command", "runnable" ]},
+    {"owner": "Setlist", "java": "race", "python": "race", "cpp": "race", "condition": false, "member": true, "accepts": [ "command", "runnable" ]},
+    {"owner": "Setlist", "java": "deadline", "python": "deadline", "cpp": "deadline", "condition": false, "member": true, "accepts": [ "command", "runnable" ]},
+    {"owner": "Setlist", "java": "when", "python": "when", "cpp": "when", "condition": false, "member": true, "accepts": [ "command", "runnable" ]},
+    {"owner": "Setlist", "java": "otherwise", "python": "otherwise", "cpp": "otherwise", "condition": false, "member": true, "accepts": [ "command", "runnable" ]},
+    {"owner": "DriveStep", "java": "runBefore", "python": "run_before", "cpp": "run_before", "condition": false, "accepts": [ "command", "runnable", "booleanSupplier", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "DriveStep", "java": "run", "python": "run", "cpp": "run", "lead": "fraction", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "DriveStep", "java": "run", "python": "run", "cpp": "run", "lead": "window", "condition": false, "accepts": [ "command", "runnable", "window", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "DriveStep", "java": "runAfter", "python": "run_after", "cpp": "run_after", "condition": false, "accepts": [ "command", "runnable", "booleanSupplier", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "DriveStep", "java": "run", "python": "run", "cpp": "run", "condition": true, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory", "setlist" ]},
+    {"owner": "DriveStep", "java": "runOnFailure", "python": "run_on_failure", "cpp": "run_on_failure", "condition": false, "accepts": [ "command", "runnable", "commandSupplier", "declaredFactory" ]},
+    {"owner": "DriveStep", "java": "runWhile", "python": "run_while", "cpp": "run_while", "condition": true, "accepts": [ "command", "runnable", "window", "setlist" ]},
+    {"owner": "Setlist", "java": "finallyDo", "python": "finally_do", "cpp": "finally_do", "condition": false, "accepts": [ "runnable" ]}
+  ],
+  "autoMethods": {
+    "java": [
+      "schedule",
+      "start",
+      "isFinished",
+      "cancel",
+      "warmup"
+    ],
+    "python": [
+      "schedule",
+      "start",
+      "is_finished",
+      "cancel",
+      "warmup"
+    ],
+    "cpp": [
+      "schedule",
+      "start",
+      "is_finished",
+      "cancel",
+      "warmup"
+    ]
+  },
+  "hookNames": {
+    "runnable": "runOnce",
+    "booleanSupplier": "waitUntil",
+    "window": "startEnd",
+    "commandSupplier": "commandFactory",
+    "declaredFactory": "commandFactory",
+    "setlist": "Setlist"
+  },
+  "javaOnlyForms": [
+    "commandSupplier"
+  ],
+  "cppSkipsForms": [
+    "declaredFactory"
+  ],
+  "autoFailure": {
+    "about": "A failure inside a running auto ends that auto and stays out of the robot loop, in every binding. A failure is anything that leaves the auto's tree as its root starts it, runs a loop of it, asks whether it has finished or ends it: a hook or step callable that raises or throws, a factory refusal as the hook runs (factoryMessages.drivetrain, factoryMessages.undeclared, Python's unannotated factory), or anything else the tree raises. The root, the command schedule(), start() and command() run, ends the whole auto as interrupted: its routes, steps, group members and recoveries end and its finallyDo actions run. The root then sends zero through the bound drivetrain, the velocity method given to Tempo.drive, once, after the auto has ended and before the root reports itself finished, whatever failed and whether or not the auto holds a route: a drivetrain step that commanded a speed and then threw leaves no speed behind. A failure of that call stays inside the root. One console line, line, is printed to standard error whatever the console settings. The root then reports itself finished, so the command scheduler or Tempo.update() ends it and releases what it requires, and nothing is thrown into either. Where no drivetrain is bound, or the zero command itself failed, the line is lineNoDrivetrain, which does not say the drivetrain is stopped. {auto} is the auto's name. {why} is refusal for a failure whose message starts with [Tempo], which already says what to write instead: that message with the prefix removed. For any other failure {why} is hookThrew where a hook was running, {hook} being that hook command's name, the innermost when one hook runs another, else threw; {error} is the failure as the language prints it (Java Throwable.toString(), Python the exception's type name, a colon and its text, C++ what()), and C++ uses unknownError for a throw that is no std::exception. Java and Python follow the line with the failure's stack trace. Not contained: a freeze error raised by schedule() or start() before the run begins, a failure in a throwaway root of the warm-up, which goes to its caller, Python KeyboardInterrupt, SystemExit and other non-Exception BaseExceptions, and Java Errors other than LinkageError. A team's own command group around the auto's command goes on to its next member.",
+    "line": "[Tempo] the auto \"{auto}\" ended: {why}. The drivetrain is stopped and the rest of the auto does not run",
+    "lineNoDrivetrain": "[Tempo] the auto \"{auto}\" ended: {why}. The rest of the auto does not run",
+    "refusalPrefix": "[Tempo] ",
+    "hookThrew": "its hook '{hook}' threw {error}",
+    "threw": "it threw {error}",
+    "unknownError": "an unknown exception",
+    "cases": [
+      {"name": "hookThrows", "hook": "a run(0.5, action) action that throws or raises with the text 'arm jammed'", "why": "hookThrew", "hookName": "runOnce"},
+      {"name": "undeclaredFactory", "hook": "Java and Python: a run(0.5, factory) factory with nothing declared whose command, named Spin, requires the subsystem Motor", "why": "refusal", "skips": ["cpp"]},
+      {"name": "drivingStepThrows", "hook": "no route: a Setlist whose only step commands 2 m/s forward through the drivetrain and then throws or raises with the text 'wheel slipped'; the step is a command that requires the drivetrain wherever the binding can give one that requirement", "why": "threw", "asserts": "run on the command scheduler and through Tempo.update(): the loop raised nothing, the auto reports finished, line was printed once, and the last drivetrain command is zero"}
+    ],
+    "asserts": "Each binding runs hookThrows and undeclaredFactory mid-leg in a Setlist with a step after the drive and a finallyDo, once on the command scheduler and once through Tempo.update(), and checks: the loop raised nothing, the last drivetrain command is zero, the auto reports finished, the scheduler no longer runs it or holds the drivetrain for it, the step after never ran, finallyDo ran once, and line was printed exactly once."
+  },
+  "factoryMessages": {
+    "undeclaredAtFreeze": {
+      "python": "[Tempo] the {hook} command factory declares no subsystems, and its command is made only as the hook runs, too late for the auto to hold what it requires; pass the command itself, such as ss.shoot_command() in place of ss.shoot_command, or declare the subsystems beside the factory, such as {hook}(..., ss.shoot_command, requirements=[ss])"
+    },
+    "drivetrain": "[Tempo] the {hook} command factory made '{command}', which requires the drivetrain its route drives; run that command as its own Setlist step",
+    "undeclared": "[Tempo] the {hook} command factory made '{command}', which requires {subsystems} that the hook did not declare; declare them beside the factory: {declaration}",
+    "note": "{hook} is the binding's spelling of the hook method (runBefore, run_before); {subsystems} is the undeclared subsystems' names, sorted and joined with ', '; {declaration} is the binding's declaration template filled the same way. No binding calls a factory before its hook runs. Python knows a callable is a factory before it runs only from a return annotation naming a command, and such a factory with nothing declared beside it fails the freeze with undeclaredAtFreeze; a then step and arrive_with are exempt and read as they run. A Java Supplier and an unannotated Python callable are read as they run: a returned value that is no command means the call was an action and is ignored, a returned command that requires nothing runs, and one that requires the drivetrain or a subsystem not declared is refused with drivetrain or undeclared, and that throw ends the auto. The auto's root stops the throw there, as autoFailure states. An arriveWith factory that returns no command is refused as it runs, since an action cannot perform an arrival. C++ takes no factories.",
+    "declaration": {
+      "java": "{hook}(factory, {subsystems})",
+      "python": "{hook}(factory, requirements=[{subsystems}])"
+    }
+  }
+}

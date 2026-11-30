@@ -1,0 +1,49 @@
+{
+  "description": "The robot-wide planning settings (PlanningConfigs), the same in every binding. A config without withPlanning plans as new PlanningConfigs() does. planningMode gives, for each stated inBackground (null when the group leaves it unstated), whether TEMPO_PLANNING_MODE=replay is set and whether the process runs on robot hardware: the config.planningMode a route's runtime is built with (null names none, which leaves the core to read the variable), whether a robot loop waits for the plans and route builds it needs, and the one-time console line, by name in messages (null for none). Where the loop waits, a warm-up robot code or Tempo asks for also completes on the loop that asks. A test or simulation seam on one route precedes all of this. warmWhileDisabled gives whether configuring Tempo builds the registered autos ahead of their runs, whether a disabled loop warms the auto picked on a Tempo chooser, and whether it warms the pick of an explicit TempoAutos.prePlan, which runs whatever the setting says. adoption gives whether a runtime built ahead under one stated inBackground (null for unstated) is adopted by a start under another; the stated values decide, whatever planning mode either names. negativePreplanAhead is the error a negative preplanAhead raises, with {units} the value given. preplanAhead gives the config.preplanAhead a route is serialized with, from the group's stated value (null for unstated) and the route's own Composer.preplanAhead (null for none).",
+  "defaults": {
+    "inBackground": true,
+    "warmWhileDisabled": true,
+    "preplanAhead": 2
+  },
+  "messages": {
+    "backgroundOff": "[Tempo] background planning is off: each plan and route build runs in the robot loop that needs it, and stalls that loop for as long as it takes",
+    "replayActive": "[Tempo] planning in replay mode: each plan is made in the tick that needs it, which stalls a robot loop for as long as the plan takes; for simulation only",
+    "environmentIgnored": "[Tempo] TEMPO_PLANNING_MODE=replay is ignored on a real robot, which plans in robot mode",
+    "negativePreplanAhead": "[Tempo] the planning units kept ahead must be 0 or more; got {units}"
+  },
+  "planningMode": [
+    {"inBackground": null, "environmentReplays": false, "realRobot": false, "stamp": null, "loopWaits": false, "message": null},
+    {"inBackground": null, "environmentReplays": true, "realRobot": false, "stamp": null, "loopWaits": true, "message": "replayActive"},
+    {"inBackground": null, "environmentReplays": false, "realRobot": true, "stamp": "robot", "loopWaits": false, "message": null},
+    {"inBackground": null, "environmentReplays": true, "realRobot": true, "stamp": "robot", "loopWaits": false, "message": "environmentIgnored"},
+    {"inBackground": true, "environmentReplays": false, "realRobot": false, "stamp": "robot", "loopWaits": false, "message": null},
+    {"inBackground": true, "environmentReplays": true, "realRobot": false, "stamp": "robot", "loopWaits": false, "message": null},
+    {"inBackground": true, "environmentReplays": false, "realRobot": true, "stamp": "robot", "loopWaits": false, "message": null},
+    {"inBackground": true, "environmentReplays": true, "realRobot": true, "stamp": "robot", "loopWaits": false, "message": null},
+    {"inBackground": false, "environmentReplays": false, "realRobot": false, "stamp": "replay", "loopWaits": true, "message": "backgroundOff"},
+    {"inBackground": false, "environmentReplays": true, "realRobot": false, "stamp": "replay", "loopWaits": true, "message": "backgroundOff"},
+    {"inBackground": false, "environmentReplays": false, "realRobot": true, "stamp": "replay", "loopWaits": true, "message": "backgroundOff"},
+    {"inBackground": false, "environmentReplays": true, "realRobot": true, "stamp": "replay", "loopWaits": true, "message": "backgroundOff"}
+  ],
+  "warmWhileDisabled": [
+    {"warmWhileDisabled": true, "configureBuilds": true, "disabledLoopWarms": true, "prePlanWarms": true},
+    {"warmWhileDisabled": false, "configureBuilds": false, "disabledLoopWarms": false, "prePlanWarms": true}
+  ],
+  "adoption": [
+    {"builtUnder": null, "startsUnder": null, "adopts": true},
+    {"builtUnder": true, "startsUnder": true, "adopts": true},
+    {"builtUnder": false, "startsUnder": false, "adopts": true},
+    {"builtUnder": null, "startsUnder": true, "adopts": false},
+    {"builtUnder": true, "startsUnder": null, "adopts": false},
+    {"builtUnder": null, "startsUnder": false, "adopts": false},
+    {"builtUnder": true, "startsUnder": false, "adopts": false},
+    {"builtUnder": false, "startsUnder": true, "adopts": false}
+  ],
+  "preplanAhead": [
+    {"stated": null, "composer": null, "routePreplanAhead": 2},
+    {"stated": 0, "composer": null, "routePreplanAhead": 0},
+    {"stated": 4, "composer": null, "routePreplanAhead": 4},
+    {"stated": 4, "composer": 1, "routePreplanAhead": 1},
+    {"stated": 0, "composer": 3, "routePreplanAhead": 3}
+  ]
+}

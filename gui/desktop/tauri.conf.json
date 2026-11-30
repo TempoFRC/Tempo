@@ -1,0 +1,63 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "productName": "tempo-path-editor",
+  "version": "0.1.0",
+  "identifier": "org.tempofrc.patheditor",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeDevCommand": "node scripts/build.mjs",
+    "beforeBuildCommand": "node scripts/build.mjs"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "Tempo",
+        "theme": "Dark",
+        "width": 1280,
+        "height": 820,
+        "resizable": true,
+        "fullscreen": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "createUpdaterArtifacts": true,
+    "shortDescription": "Tempo Path Editor",
+    "longDescription": "Visual path, auto and game-pack authoring for the Tempo FRC planner. The editor runs the same planning engine the robot does, so what it previews is what the robot will drive.",
+    "resources": {
+      "../LICENSE-MIT": "LICENSES/LICENSE-MIT",
+      "../LICENSE-APACHE": "LICENSES/LICENSE-APACHE",
+      "../../rust/core/LICENSES/core-math.txt": "LICENSES/core-math.txt",
+      "../web/public/fields/LICENSE-PathPlanner.txt": "LICENSES/LICENSE-PathPlanner.txt"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "macOS": {
+      "signingIdentity": "-"
+    },
+    "android": {
+      "debugApplicationIdSuffix": ".debug"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDEwNjJFRTc5N0U5OTJFOTIKUldTU0xwbCtlZTVpRUU3cHRQbXJma1ZvSEN0T2MrL0lUaDJtdC83VzhLWHVNZnd5ZlRHWUdQc2cK",
+      "endpoints": [
+        "https://github.com/TempoFRC/Tempo/releases/latest/download/latest.json"
+      ]
+    }
+  }
+}

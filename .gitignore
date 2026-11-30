@@ -1,0 +1,44 @@
+# generated vendordep for the locally built platform set.
+tests/robot/cpp_docs/vendordeps/Tempo.json
+
+# incoming platform artifacts for C++ release assembly.
+cpp/dist-inbox/
+
+# build artifacts.
+rust/target/
+# wasm-pack output; the CI job and the editor both build it fresh.
+rust/wasm/pkg/
+rust/*/target/
+cpp/build/
+cpp/build-*/
+cpp/compile_commands.json
+java/build/
+java/bin/
+python/.venv-wpi/
+python/dist-wheels/
+# release bundles assembled from the build outputs.
+/dist/
+node_modules/
+__pycache__/
+*.pyc
+
+# editor and public-site build outputs.
+gui/wasm/
+website/.astro/
+
+# local environment, editor metadata, and captured logs.
+.vscode/
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.DS_Store
+Thumbs.db
+*.wpilog
+*.log
+
+# local scratch and gate logs.
+.tmp/
+.scratch/
+.gate-logs/

@@ -1,0 +1,2760 @@
+import org.gradle.api.GradleException
+
+// Tempo Java build configuration.
+//
+// Pipeline:
+//   1. `buildRust` compiles tempo-core in release mode with `cargo rustc`.
+//   2. `copyNative` copies the resulting tempo_core.{dll,so,dylib} to a
+//      known path under build/native/.
+//   3. Java compiles against src/main/java/ and src/test/java/ (or, for the
+//      2027 line, the source set generated from them; see below).
+//   4. Tests run with jna.library.path pointing at build/native/, so JNA's
+//      Native.load("tempo_core") finds the library.
+//
+// to build: ./gradlew build
+// to test:  ./gradlew test
+
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'com.tempo'
+
+// WPILib year.
+//
+// WPILib 2026 uses edu.wpi.first.* packages; 2027 uses org.wpilib.* packages.
+// each year requires a separate compiled artifact. src/main/java and
+// src/test/java use the 2026 names; `generateWpilib2027Sources` translates the
+// entire tree through wpilib2027Imports.tsv for the 2027 artifact.
+//
+// 2027 is a Java 25 platform: its org.wpilib jars are class-file major 69,
+// which a JDK 17 compiler cannot read. WPILib 2026 ships JDK 17. The host JDK
+// selects the default year:
+//
+//   JAVA_HOME=~/wpilib/2026/jdk            ./gradlew build   # 2026
+//   JAVA_HOME=~/wpilib/2027_alpha7/jdk     ./gradlew build   # 2027
+//
+// `-PwpilibYear=2026|2027` overrides the default.
+def hostJavaMajor = Integer.parseInt(JavaVersion.current().majorVersion)
+def wpilibYear = (findProperty('wpilibYear') as String) ?: (hostJavaMajor >= 25 ? '2027' : '2026')
+if (!(wpilibYear in ['2026', '2027'])) {
+    throw new GradleException(
+        "[tempo] -PwpilibYear must be 2026 or 2027; got '${wpilibYear}'.")
+}
+def is2027 = wpilibYear == '2027'
+if (is2027 && hostJavaMajor < 25) {
+    throw new GradleException(
+        "[tempo] the WPILib 2027 line needs a JDK 25 to read the org.wpilib class files; " +
+        "this build is on ${hostJavaMajor}. Set JAVA_HOME (and -Dorg.gradle.java.home) to " +
+        "the JDK inside the WPILib 2027 install.")
+}
+
+// the WPILib 2027 bundle.
+//
+// a bundle row pairs the org.wpilib Maven version, the Artifactory repository
+// that carries it, the `wpilibYear` string the robot project's GradleRIO
+// requires, and the extra org.wpilib artifacts that alpha publishes. The
+// install directory follows from the year: <home>/wpilib/<wpilibYear>, holding
+// the JDK and the SystemCore cross toolchain.
+//
+// native-utils' WPIVendorDepsExtension.validateDependencies() compares the
+// vendordep's year with String.equals and throws InvalidVendorDepYearException
+// on a mismatch during the robot project's configuration phase.
+//
+// verified 2026-09-01 against frcmaven and the GradleRIO tags:
+//   GradleRIO 2027.0.0-alpha-5 and -6 -> wpilibYear.convention("2027_alpha5")
+//   GradleRIO 2027.0.0-alpha-7        -> wpilibYear.convention("2027_alpha7")
+//   org.wpilib 2027.0.0-alpha-6 resolves from artifactory/release-2027 only
+//   org.wpilib 2027.0.0-alpha-7 resolves from artifactory/release only
+// re-checked 2026-11-06 for alpha-8:
+//   GradleRIO 2027.0.0-alpha-8        -> wpilibYear.convention("2027_alpha7")
+//   org.wpilib 2027.0.0-alpha-8 resolves from artifactory/release (and development)
+//   the alpha-8 installer's upgradeConfig.json has WpilibYear "2027_alpha8" and
+//   wpilibYearFolder "2027_alpha7": it installs over the alpha-7 install
+// GradleRIO alpha-6 requires the bundle year "2027_alpha5". The year comes
+// from GradleRIO's convention independently of wpilibVersion.
+//
+// re-checked 2026-10-20: GradleRIO alpha-6 and alpha-7 compare the vendordep's
+// `wpilibYear` with their own year by String.equals while the plugin applies,
+// read no `frcYear` key (an `frcYear`-only 2027 vendordep reports "invalid year
+// null"), and offer no project setting that skips the check. Each bundle row
+// therefore stamps the year its own GradleRIO expects, and a vendordep for one
+// alpha fails another alpha's configuration with InvalidVendorDepYearException.
+// Alpha-5 and alpha-6 share "2027_alpha5", and alpha-7 and alpha-8 share
+// "2027_alpha7", so within each pair the runtime WPILib version check
+// (WpilibVersionGuard) is what reports the mismatch.
+//
+// Which rows exist: the newest published 2027 alpha is the default, the alpha
+// before it stays supported, and an older alpha stays only while a major vendor
+// example still needs it. Alpha-6 stays for REV's rev-maxswerve C++ `2027`
+// branch, which is on alpha-6; its row goes once REV moves.
+//
+// `overlays` names the java-wpilib2027-<id>/ override directories a row applies,
+// in order, after the shared java-wpilib2027/ ones: alpha-8 keeps the alpha-7
+// API, so it applies alpha-7's overrides and then its own. `commandsV3` marks the
+// rows whose WPILib has Commands v3 and the tunables Selectable.
+//
+// `-Pwpilib2027Bundle=alpha7` selects that bundle. Each alpha has its own row
+// and ships as its own artifact version and vendordep: version
+// <base>-wpilib2027-<bundle>, file Tempo-wpilib2027-<bundle>.json, and the row's
+// vendordepUuid. One `gradlew vendordep` run builds one bundle.
+def wpilib2027Bundles = [
+    // `sh gradlew build -Pwpilib2027Bundle=alpha6` is part of the release check
+    // and covers this bundle's artifact set and InterruptionBehavior constants.
+    alpha6: [
+        wpilibVersion        : '2027.0.0-alpha-6',
+        mavenUrl             : 'https://frcmaven.wpi.edu/artifactory/release-2027/',
+        wpilibYear           : '2027_alpha5',
+        // fixed for the lifetime of this bundle; see tempoVendordepUuid.
+        vendordepUuid        : 'b124570e-3f05-4912-9455-ddf06ca03e10',
+        extraJavaModules     : [],
+        extraCppHeaderModules: [],
+        extraTestRuntime     : [],
+        overlays             : ['alpha6'],
+        commandsV3           : false,
+    ],
+    // checked 2026-10-20: alpha-7 is the latest published WPILib version;
+    // alpha-8 returned 404 on release, release-2027, development and
+    // development-2027.
+    //
+    // Alpha-7's Translation2d::Angle() returns std::optional<Rotation2d>;
+    // detail::AngleLike in cpp/include/tempo/detail/Geometry.h accepts both
+    // shapes, which the C++ adapter needs to compile against these headers.
+    //
+    // Alpha-7 needs two extra library groups, which provide TelemetryLoggable and
+    // ComplexTunable; Command implements both in Java and C++. Without the Java
+    // artifacts a Command subclass reports "cannot access TelemetryLoggable", and
+    // wpi/commands2/CommandScheduler.hpp requires wpi/telemetry/TelemetryLoggable.hpp.
+    // Alpha-6 publishes neither group (404 in release-2027). The tunables group is
+    // plural and its Java package singular; org.wpilib.tunable:tunable-java returns 404.
+    //
+    // Alpha-7 also renamed three constants: three alpha7-scoped rows in
+    // wpilib2027Imports.tsv translate kCancelSelf -> CANCEL_SELF, kCancelIncoming ->
+    // CANCEL_INCOMING, and kZero -> ZERO. javap against both jars confirmed alpha-6
+    // uses the k-prefixed names, so the rows apply to alpha-7 alone.
+    //
+    // `gradlew build` runs checkWpiAdapter, which compiles cpp/src/wpi against
+    // these headers. The adapter compiled against alpha-7 with C++23 for
+    // wpi/util/Endian.hpp's std::byteswap and with WpiCompat.h detecting the
+    // available InterruptionBehavior names. cpp/CMakeLists.txt sets
+    // CMAKE_CXX_STANDARD to 23 as a normal variable, which overrides a -D
+    // cache value; CMake's generated -std flag follows CMAKE_CXX_FLAGS.
+    alpha7: [
+        wpilibVersion        : '2027.0.0-alpha-7',
+        mavenUrl             : 'https://frcmaven.wpi.edu/artifactory/release/',
+        wpilibYear           : '2027_alpha7',
+        vendordepUuid        : '8884b82a-83cb-48bf-af4f-aeb1e1c26884',
+        // Command interfaces and headers require these additional artifacts.
+        extraJavaModules     : [
+            'org.wpilib.telemetry:telemetry-java',
+            'org.wpilib.tunables:tunables-java',
+            'org.wpilib:commandsv3-java',
+        ],
+        extraCppHeaderModules: [
+            'org.wpilib.telemetry:telemetry-cpp',
+            'org.wpilib.tunables:tunables-cpp',
+        ],
+        // Selectable, the alpha-7 auto chooser, loads avaje-json as it is constructed; its
+        // POM does not declare it, and GradleRIO adds it for robot projects.
+        extraTestRuntime     : ['io.avaje:avaje-jsonb:3.14'],
+        overlays             : ['alpha7'],
+        commandsV3           : true,
+    ],
+    // released 2026-10-30, with the alpha-7 Java API. Its C++ headers zips also
+    // repeat ThirdPartyNotices.txt (see stageWpilibCppHeaders), and its Commands v3
+    // replaced OpModeFetcher with RobotStateFetcher and added Command.onExit(), which
+    // the java-wpilib2027-alpha8/ overrides cover. GradleRIO alpha-8 pins
+    // avaje-jsonb 3.14 and quickbuf 1.4, as alpha-7 does.
+    alpha8: [
+        wpilibVersion        : '2027.0.0-alpha-8',
+        mavenUrl             : 'https://frcmaven.wpi.edu/artifactory/release/',
+        wpilibYear           : '2027_alpha7',
+        vendordepUuid        : 'bfdadcc6-de9a-4181-80a2-e2cc721e05e6',
+        extraJavaModules     : [
+            'org.wpilib.telemetry:telemetry-java',
+            'org.wpilib.tunables:tunables-java',
+            'org.wpilib:commandsv3-java',
+        ],
+        extraCppHeaderModules: [
+            'org.wpilib.telemetry:telemetry-cpp',
+            'org.wpilib.tunables:tunables-cpp',
+        ],
+        extraTestRuntime     : ['io.avaje:avaje-jsonb:3.14'],
+        overlays             : ['alpha7', 'alpha8'],
+        commandsV3           : true,
+    ],
+]
+// Alpha-8 is the default bundle. The alpha-7 and alpha-8 <format> headers
+// require GCC 13+ for SystemCore packaging; the 2027_alpha7 install (which the
+// alpha-8 installer upgrades in place) carries aarch64-systemcore2027-linux-gnu-gcc
+// 14.3.0, which the discovery below selects for both. Alpha-6 uses the alpha-5
+// install's GCC 12.2.0.
+def wpilib2027BundleId = (findProperty('wpilib2027Bundle') as String) ?: 'alpha8'
+if (!wpilib2027Bundles.containsKey(wpilib2027BundleId)) {
+    throw new GradleException(
+        "[tempo] -Pwpilib2027Bundle must be one of ${wpilib2027Bundles.keySet().join(', ')}; " +
+        "got '${wpilib2027BundleId}'.")
+}
+def wpilib2027 = wpilib2027Bundles[wpilib2027BundleId]
+wpilib2027Bundles.each { String id, Map row ->
+    def unknown = row.overlays.findAll { !wpilib2027Bundles.containsKey(it) }
+    if (unknown) {
+        throw new GradleException("[tempo] wpilib2027Bundles.${id}.overlays names unknown bundles ${unknown}.")
+    }
+}
+
+// the WPILib 2026 version this tree builds against.
+def wpilib2026Version = '2026.2.1'
+
+// every WPILib version a Tempo artifact exists for, with the vendordep file that
+// installs it. The runtime version check names the matching file when a robot
+// runs another supported version.
+def tempoVendordepFile = { String bundleId ->
+    bundleId ? "Tempo-wpilib2027-${bundleId}.json".toString() : 'Tempo.json'
+}
+def supportedWpilibLines = [[version: wpilib2026Version, vendordep: tempoVendordepFile(null)]] +
+    wpilib2027Bundles.collect { String id, Map row ->
+        [version: row.wpilibVersion, vendordep: tempoVendordepFile(id)]
+    }
+
+// JDK selection is independent of the bundle row. The 2027 compiler must read
+// class-file major 69, which requires JDK 25 or later; the host check above
+// enforces this. The JDK may come from another WPILib install.
+// measured 2026-09-01: ~/wpilib/2027_alpha5/jdk is Temurin 25.0.2+10 (25 LTS).
+
+// the WPILib platform string for each year's robot controller: the name that
+// appears in a vendordep's jniDependencies.validPlatforms and
+// cppDependencies.binaryPlatforms, and as the classifier on every WPILib native
+// zip.
+//
+// WPILib 2027 targets SystemCore. Verified 2026-09-01 against frcmaven:
+// 2027.0.0-alpha-6 and -7 both publish `linuxsystemcore` and no `linuxathena`,
+// while 2026.2.1 publishes `linuxathena` and no `linuxsystemcore`. The full
+// 2027 platform set is six entries:
+//
+//   linuxsystemcore linuxarm64 linuxx86-64 windowsx86-64 windowsarm64 osxuniversal
+//
+// the 2026 set replaces linuxsystemcore with linuxathena and linuxarm32.
+// Neither year publishes 32-bit windowsx86; vendor-json-repo's check.py
+// reports a missing windowsx86 binary as a warning.
+//
+// Tempo's Java native travels inside the JAR as a JNA classpath resource keyed
+// by JNA prefixes (linux-armel, linux-aarch64, ...). The WPILib platform names
+// identify C++ artifacts and the robot target checked by the packaging gates.
+def wpilibRobotPlatform = is2027 ? 'linuxsystemcore' : 'linuxathena'
+
+// every line is cut from the same commit, so they share a base version and are
+// told apart only by the qualifier: none for 2026, -wpilib2027-<bundle> for each
+// 2027 alpha. Same artifactId: a robot project picks its line by installing the
+// vendordep that matches the WPILib it already has. `-PtempoBaseVersion=`
+// overrides the base when the lines are cut at different points.
+def tempoBaseVersion = (findProperty('tempoBaseVersion') as String) ?: '0.9.0'
+version = is2027 ? "${tempoBaseVersion}-wpilib2027-${wpilib2027BundleId}" : tempoBaseVersion
+
+// Publish to mavenLocal so consumer projects (e.g. the example robot) can depend
+// on `com.tempo:tempo-java:0.9.0` (or `...-wpilib2027-alpha8`):
+// `./gradlew publishToMavenLocal`.
+publishing {
+    publications {
+        maven(MavenPublication) {
+            artifactId = 'tempo-java'
+            from components.java
+        }
+    }
+}
+
+// the sources and javadoc jars publish beside the JAR, so an IDE resolving Tempo through
+// GradleRIO attaches them and shows each method's Javadoc and parameter names on hover.
+java {
+    withSourcesJar()
+    withJavadocJar()
+    if (is2027) {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    } else {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+repositories {
+    mavenCentral()
+    // WPILib Maven provides wpimath / wpilibj / command-framework artifacts
+    // for the com.tempo.wpi package (Command wrapper + WPILib type adapters).
+    // the bundle row selects the repository: alpha-6 uses
+    // artifactory/release-2027; alpha-7 uses artifactory/release.
+    maven { url = uri(is2027
+        ? wpilib2027.mavenUrl
+        : 'https://frcmaven.wpi.edu/artifactory/release/') }
+}
+
+// String concatenation compiles to StringBuilder calls rather than an invokedynamic site, so
+// no concatenation in Tempo links a bootstrap method the first time a robot loop runs it.
+//
+// -parameters records each method's parameter names in the class files, so an editor without
+// the sources jar still shows them rather than arg0, arg1.
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs << '-XDstringConcat=inline' << '-parameters'
+}
+
+ext {
+    // 2027: from the bundle table above; version and repository are one choice.
+    wpilibVersion = is2027 ? wpilib2027.wpilibVersion : wpilib2026Version
+}
+
+dependencies {
+    // JNA calls tempo_core's C ABI.
+    // JNA's per-call overhead is ~500ns, negligible in a 20ms control loop.
+    implementation 'net.java.dev.jna:jna:5.14.0'
+
+    // Gson parses .tempo-auto JSON files; the dependency is ~250KB.
+    // used only at auto-load time, not in the control loop.
+    implementation 'com.google.code.gson:gson:2.13.1'
+
+    // WPILib is compileOnly because GradleRIO supplies it at runtime.
+    // an implementation dependency propagates through composite-build variant
+    // resolution and can interfere with annotation-processor discovery,
+    // including AdvantageKit @AutoLog.
+    // on the 2027 line every edu.wpi.first group became org.wpilib, and the command
+    // framework moved out of allwpilib's wpilibNewCommands into its own `commandsv2`
+    // artifact whose java root is org.wpilib.command2. The bundle row adds any further
+    // artifacts that alpha publishes: alpha-7 needs telemetry-java and tunables-java,
+    // because command2.Command implements an interface from each and "cannot access
+    // TelemetryLoggable" is what a Command subclass reports when they are absent.
+    // Alpha-6 publishes neither, so its list is empty.
+    def wpilibModules = is2027
+        ? ['org.wpilib.wpimath:wpimath-java',
+           'org.wpilib.wpilibj:wpilibj-java',
+           'org.wpilib.commandsv2:commandsv2-java',
+           'org.wpilib.wpiutil:wpiutil-java',
+           'org.wpilib.wpiunits:wpiunits-java',
+           'org.wpilib.ntcore:ntcore-java',
+           'org.wpilib.hal:hal-java'] + wpilib2027.extraJavaModules
+        : ['edu.wpi.first.wpimath:wpimath-java',
+           'edu.wpi.first.wpilibj:wpilibj-java',
+           'edu.wpi.first.wpilibNewCommands:wpilibNewCommands-java',
+           'edu.wpi.first.wpiutil:wpiutil-java',
+           'edu.wpi.first.wpiunits:wpiunits-java',
+           'edu.wpi.first.ntcore:ntcore-java',
+           'edu.wpi.first.hal:hal-java']
+    wpilibModules.each { String module ->
+        compileOnly "${module}:${wpilibVersion}"
+        testImplementation "${module}:${wpilibVersion}"
+    }
+
+    // WPILib's classes carry Jackson annotations its POMs do not declare (GradleRIO adds
+    // Jackson for robot projects). Without the annotation types on the classpath, javac and
+    // javadoc warn "unknown enum constant Visibility.NONE". compileOnly ships nothing; 2.19.2
+    // is the version both the 2026 and 2027 WPILib installs carry.
+    compileOnly 'com.fasterxml.jackson.core:jackson-annotations:2.19.2'
+
+    // QuickBuf is WPILib's protobuf runtime; not declared in WPILib's POM so it
+    // doesn't appear as a transitive dep, but DCMotor/DriverStation load it on
+    // class init. GradleRIO adds it automatically for robot projects; this build
+    // lists it explicitly. 2027 alpha-6 is built against 1.4.
+    testRuntimeOnly "us.hebi.quickbuf:quickbuf-runtime:${is2027 ? '1.4' : '1.3.3'}"
+    if (is2027) {
+        wpilib2027.extraTestRuntime.each { testRuntimeOnly it }
+    }
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    // Compile-scope dependency for the 2027 source set's
+    // com.tempo.WpiNativeBootstrap, which implements LauncherSessionListener.
+    testImplementation 'org.junit.platform:junit-platform-launcher'
+}
+
+// the WPILib 2027 source set.
+//
+// Translate the complete 2026 source tree. Files requiring more than the
+// mapping table can express have replacements under src/<set>/java-wpilib2027/,
+// which overwrite the corresponding translations, and under
+// src/<set>/java-wpilib2027-<bundle>/ for one bundle alone.
+def wpilib2027MappingFile = file('wpilib2027Imports.tsv')
+def generatedWpilib2027Dir = layout.buildDirectory.dir('generated/wpilib2027').get().asFile
+
+def readWpilib2027Mappings = { ->
+    if (!wpilib2027MappingFile.isFile()) {
+        throw new GradleException("[tempo] missing ${wpilib2027MappingFile}")
+    }
+    def pairs = []
+    wpilib2027MappingFile.eachLine('UTF-8') { String line ->
+        if (!line.trim() || line.startsWith('#')) return
+        def parts = line.split('\t')
+        if (parts.length < 2 || parts.length > 3 || !parts[0].trim() || !parts[1].trim()) {
+            throw new GradleException(
+                "[tempo] ${wpilib2027MappingFile.name} needs two tab-separated columns per " +
+                "rule, plus an optional third naming the bundles it applies to; got: ${line}")
+        }
+        // the optional third column scopes a mapping to a bundle. Alpha-7 uses
+        // InterruptionBehavior.CANCEL_SELF/CANCEL_INCOMING; alpha-6 uses
+        // kCancelSelf/kCancelIncoming.
+        if (parts.length == 3) {
+            def scoped = parts[2].split(',').collect { it.trim() }.findAll { it }
+            def unknown = scoped.findAll { !wpilib2027Bundles.containsKey(it) }
+            if (!scoped || unknown) {
+                throw new GradleException(
+                    "[tempo] ${wpilib2027MappingFile.name}: third column must name bundles " +
+                    "from ${wpilib2027Bundles.keySet().join(', ')}; got '${parts[2]}'.")
+            }
+            if (!(wpilib2027BundleId in scoped)) return
+        }
+        pairs << [parts[0], parts[1]]
+    }
+    // Longest key first, so a fully qualified row always beats the bare-name row
+    // that is a suffix of it.
+    pairs.sort { -it[0].length() }
+    pairs
+}
+
+// apply the mapping rows to one source text. A member row (its key starts with a
+// dot) whose key ends in a name character matches only a whole member name, so
+// the .kPi row leaves .kPivot alone; every other row is a literal replacement,
+// which the package-prefix rows rely on.
+def translateWpilib2027 = { String text, List pairs ->
+    pairs.each { pair ->
+        String key = pair[0]
+        if (key.startsWith('.') && Character.isJavaIdentifierPart(key.charAt(key.length() - 1))) {
+            text = text.replaceAll(java.util.regex.Pattern.quote(key) + '(?![\\p{javaJavaIdentifierPart}])',
+                java.util.regex.Matcher.quoteReplacement(pair[1]))
+        } else {
+            text = text.replace(key, pair[1])
+        }
+    }
+    text
+}
+
+// the translation's matching rules, checked on literal samples with every build.
+def checkWpilib2027Translation = tasks.register('checkWpilib2027Translation') {
+    group = 'verification'
+    description = 'Check that member rows of wpilib2027Imports.tsv match whole member names.'
+    doLast {
+        def pairs = [['.kPi', '.PI'], ['.kZero', '.ZERO'], ['.keepDuplicates(true)', '.KEEP_DUPLICATES'],
+                     ['edu.wpi.first.math', 'org.wpilib.math']]
+        def samples = [
+            'Rotation2d.kPi)'                      : 'Rotation2d.PI)',
+            'arm.kPivot + Rotation2d.kPi'          : 'arm.kPivot + Rotation2d.PI',
+            'Pose2d.kZero; x.kZeroOffset'          : 'Pose2d.ZERO; x.kZeroOffset',
+            'x.kPi_2'                              : 'x.kPi_2',
+            'b.keepDuplicates(true).x'             : 'b.KEEP_DUPLICATES.x',
+            'import edu.wpi.first.math.geometry.*;': 'import org.wpilib.math.geometry.*;',
+        ]
+        samples.each { String input, String expected ->
+            def got = translateWpilib2027(input, pairs)
+            if (got != expected) {
+                throw new GradleException("[tempo] the 2027 translation turned '${input}' into " +
+                    "'${got}', not '${expected}'.")
+            }
+        }
+    }
+}
+tasks.named('check') { dependsOn checkWpilib2027Translation }
+
+def checkWpilib2027Guards = tasks.register('checkWpilib2027Guards') {
+    group = 'verification'
+    description = 'Check that WPILib 2027 source overrides retain the version guard.'
+    doLast {
+        def guardCall = ~/\bWpilibVersionGuard\s*\.\s*require\s*\(\s*\)\s*;/
+        def missing = []
+        fileTree('src').matching {
+            include '*/java-wpilib2027*/**/*.java'
+        }.each { File override ->
+            def parts = file('src').toPath().relativize(override.toPath()).collect { it.toString() }
+            def canonical = file("src/${parts[0]}/java/${parts.drop(2).join('/')}")
+            if (canonical.isFile() && (canonical.getText('UTF-8') =~ guardCall).find()
+                    && !(override.getText('UTF-8') =~ guardCall).find()) {
+                missing << relativePath(override)
+            }
+        }
+        if (missing) {
+            throw new GradleException('[tempo] WPILib 2027 overrides must retain ' +
+                'WpilibVersionGuard.require():\n  ' + missing.sort().join('\n  '))
+        }
+    }
+}
+tasks.named('check') { dependsOn checkWpilib2027Guards }
+
+// Alpha-7 adapts shared-runtime probes to neutral commands.
+// The 2026 and alpha-6 suites compile canonical tests against real Commands v2.
+def lifecycleTestSource = { File src, String text ->
+    if (src.name in ['BindingsProcessorTest.java', 'V2SourceCompatibilityTest.java', 'CommandEffectRegistryTest.java']) return text
+    text = text.replaceAll('(edu\\.wpi\\.first\\.wpilibj2\\.command|org\\.wpilib\\.command2)\\.Command(?![A-Za-z])',
+        'com.tempo.internal.commands.Lifecycle')
+    for (String name : ['Commands', 'InstantCommand']) {
+        text = text.replace("edu.wpi.first.wpilibj2.command.${name}", "com.tempo.testcommands.${name}")
+            .replace("org.wpilib.command2.${name}", "com.tempo.testcommands.${name}")
+    }
+    text = text.replace('for (Subsystem requirement :', 'for (Object requirement :')
+        .replace('Map<Subsystem, Command>', 'Map<Object, Command>')
+        .replace('requiring(Subsystem ', 'requiring(Object ')
+        .replace('defaultCommand(Subsystem ', 'defaultCommand(Object ')
+        .replace('TimedTrigger::command', 'TimedTrigger::lifecycle')
+        .replace('Setlist::command', 'Setlist::lifecycle')
+        .replace('.kCancelSelf', '.CANCEL_SELF').replace('.kCancelIncoming', '.CANCEL_INCOMING')
+    text = text.replaceAll('(?<![A-Za-z])InterruptionBehavior(?![A-Za-z])', 'Interruption')
+    if (text.contains('import com.tempo.internal.commands.Lifecycle;')) {
+        text = text.replaceAll('(?<![\\w.])Command(?!\\w)', 'Lifecycle')
+    }
+    text = text.replaceAll('(?:com\\.tempo\\.wpi\\.)?\\bTempoCommand\\b', 'com.tempo.wpi.RouteCommand')
+    if (!(src.name in ['FeatureSimAuditTest.java', 'SimRealismTest.java', 'TempoAutoEmptyPhaseTest.java',
+            'PassedOnArrivalTest.java', 'TriggerArmingTest.java', 'MergedOccurrenceConformanceTest.java', 'ArriveWithAuthoringTest.java',
+            'LimitsRoutingTest.java'])) {
+        text = text.replace('.command()', '.lifecycle()')
+    }
+    return text
+}
+
+def generateWpilib2027Sources = tasks.register('generateWpilib2027Sources') {
+    group = 'build'
+    description = 'Translate the WPILib 2026 Java sources into the org.wpilib 2027 namespace.'
+    dependsOn checkWpilib2027Guards
+    inputs.dir file('src/main/java')
+    inputs.dir file('src/test/java')
+    inputs.dir file('src/main/java-wpilib2027')
+    inputs.dir file('src/test/java-wpilib2027')
+    wpilib2027Bundles.keySet().each { String bundle ->
+        ['main', 'test'].each { String set ->
+            def dir = file("src/${set}/java-wpilib2027-${bundle}")
+            if (dir.isDirectory()) inputs.dir dir
+        }
+    }
+    inputs.file wpilib2027MappingFile
+    // Bundle-scoped rows make -Pwpilib2027Bundle an input to translation.
+    // Switching bundles must invalidate the generated source tree.
+    inputs.property 'wpilib2027Bundle', wpilib2027BundleId
+    outputs.dir generatedWpilib2027Dir
+    doLast {
+        def pairs = readWpilib2027Mappings()
+        delete generatedWpilib2027Dir
+        ['main', 'test'].each { String set ->
+            def outRoot = new File(generatedWpilib2027Dir, "${set}/java")
+            def canonical = file("src/${set}/java")
+            canonical.eachFileRecurse(groovy.io.FileType.FILES) { File src ->
+                if (!src.name.endsWith('.java')) return
+                def text = src.getText('UTF-8')
+                text = translateWpilib2027(text, pairs)
+                if (set == 'test' && wpilib2027.commandsV3) text = lifecycleTestSource(src, text)
+                def out = new File(outRoot, canonical.toPath().relativize(src.toPath()).toString())
+                out.parentFile.mkdirs()
+                out.setText(text, 'UTF-8')
+            }
+            // whole-file replacements for every 2027 bundle, then the selected row's
+            // overlays in order, so a later one replaces an earlier one's file.
+            ([file("src/${set}/java-wpilib2027")] + wpilib2027.overlays.collect {
+                file("src/${set}/java-wpilib2027-${it}")
+            }).each { File overlay ->
+                if (!overlay.isDirectory()) return
+                overlay.eachFileRecurse(groovy.io.FileType.FILES) { File src ->
+                    if (!src.name.endsWith('.java')) return
+                    def out = new File(outRoot, overlay.toPath().relativize(src.toPath()).toString())
+                    out.parentFile.mkdirs()
+                    out.setText(src.getText('UTF-8'), 'UTF-8')
+                }
+            }
+        }
+        // a surviving 2026 name identifies a WPILib type with no mapping row.
+        // Report it before javac emits package errors for dependent files.
+        def leaks = []
+        generatedWpilib2027Dir.eachFileRecurse(groovy.io.FileType.FILES) { File f ->
+            f.readLines('UTF-8').eachWithIndex { String line, int i ->
+                if (line.contains('edu.wpi.first')) {
+                    leaks << "${f.absolutePath}:${i + 1}: ${line.trim()}"
+                }
+            }
+        }
+        if (leaks) {
+            throw new GradleException(
+                "[tempo] ${leaks.size()} WPILib 2026 name(s) survived the 2027 translation. " +
+                "Add a row to ${wpilib2027MappingFile.name}, or a whole-file replacement " +
+                "under src/<set>/java-wpilib2027/:\n  " + leaks.join('\n  '))
+        }
+        logger.lifecycle("[tempo] WPILib 2027 sources generated in ${generatedWpilib2027Dir}")
+    }
+}
+
+if (is2027) {
+    sourceSets {
+        main {
+            java {
+                srcDirs = [new File(generatedWpilib2027Dir, 'main/java')]
+            }
+        }
+        test {
+            java {
+                srcDirs = [new File(generatedWpilib2027Dir, 'test/java')]
+            }
+            // registers WpiNativeBootstrap through META-INF/services. 2027-only:
+            // it switches off WPILib initializers that end in System.exit.
+            resources {
+                srcDir file('src/test/resources-wpilib2027')
+            }
+        }
+    }
+    tasks.withType(JavaCompile).configureEach {
+        dependsOn generateWpilib2027Sources
+    }
+    // the published sources and javadoc are the translated 2027 tree, which only exists
+    // once generated.
+    tasks.named('sourcesJar') { dependsOn generateWpilib2027Sources }
+    tasks.named('javadoc') { dependsOn generateWpilib2027Sources }
+}
+
+// Rust build integration.
+
+// where cargo writes release artifacts, resolved relative to this build.gradle.
+def rustProjectDir = file('../rust')
+// Task outputs and native packaging share Cargo's CARGO_TARGET_DIR when set.
+def configuredCargoTargetDir = System.getenv('CARGO_TARGET_DIR') as String
+def rustTargetDir = configuredCargoTargetDir ? file(configuredCargoTargetDir) : file('../rust/target')
+def rustReleaseDir = new File(rustTargetDir, 'release')
+def rustRoboRioReleaseDir = new File(rustTargetDir, 'arm-unknown-linux-gnueabi/release')
+def rustSystemcoreReleaseDir = new File(rustTargetDir, 'aarch64-unknown-linux-gnu/release')
+def rustWindowsReleaseDir = new File(rustTargetDir, 'x86_64-pc-windows-gnu/release')
+def rustMacArm64ReleaseDir = new File(rustTargetDir, 'aarch64-apple-darwin/release')
+def rustMacX8664ReleaseDir = new File(rustTargetDir, 'x86_64-apple-darwin/release')
+def nativeOutputDir = layout.buildDirectory.dir('native').get().asFile
+
+// JNA looks up natives on the classpath at /<os-arch-prefix>/<libname>.
+// detect the host's prefix so the produced JAR ships a native that JNA
+// can extract on the same platform without setting jna.library.path.
+def jnaPrefix = {
+    def osName = System.getProperty('os.name').toLowerCase()
+    def arch = System.getProperty('os.arch').toLowerCase()
+    def aarch64 = arch in ['aarch64', 'arm64']
+    if (osName.contains('windows')) return 'win32-x86-64'
+    if (osName.contains('linux')) return aarch64 ? 'linux-aarch64' : 'linux-x86-64'
+    // NativeLoader reads one macOS resource for both CPUs (macResourcePrefix below).
+    if (osName.contains('mac') || osName.contains('darwin')) return 'darwin-universal'
+    throw new GradleException("Unsupported OS for tempo native packaging: ${osName}")
+}()
+def nativeResourceDir = new File(nativeOutputDir, jnaPrefix)
+
+// JNA on the roboRIO 1 reports its resource prefix as "linux-armel" (soft-
+// float ARM Linux), even though the FRC kernel is on a hard-float CPU. The
+// cross-build uses soft-float (FRC GCC's default ABI) and bundles at
+// linux-armel/ so JNA finds it on the RIO at runtime.
+def roboRioJnaPrefix = 'linux-armel'
+def roboRioResourceDir = new File(nativeOutputDir, roboRioJnaPrefix)
+
+// WPILib 2027 SystemCore is 64-bit ARM Linux. JNA reports that as
+// linux-aarch64, so the packaged resource path is separate from the roboRIO
+// linux-armel native.
+def systemcoreJnaPrefix = 'linux-aarch64'
+def systemcoreResourceDir = new File(nativeOutputDir, systemcoreJnaPrefix)
+
+// macOS desktop simulation. JNA's prefixes there are darwin-aarch64 and
+// darwin-x86-64; the JAR holds one universal dylib with both slices instead,
+// under this prefix, and com.tempo.internal.NativeLoader maps both CPUs to it.
+// Two thin slices compress to the same size as the universal file (4.98 MB),
+// and the file under both JNA prefixes would double it.
+def macResourcePrefix = 'darwin-universal'
+def macResourceDir = new File(nativeOutputDir, macResourcePrefix)
+
+// Windows x86-64 is JNA's prefix on a driver station or desktop simulation.
+// it matches the host prefix on Windows; Linux/macOS cross-builds also write it.
+def windowsJnaPrefix = 'win32-x86-64'
+def windowsResourceDir = new File(nativeOutputDir, windowsJnaPrefix)
+
+def executableAvailable = { String exe ->
+    if (!exe) return false
+    def f = new File(exe)
+    if (f.isAbsolute() || exe.contains('/') || exe.contains('\\')) {
+        return f.exists()
+    }
+    def path = System.getenv('PATH') ?: ''
+    def candidates = [exe]
+    if (System.getProperty('os.name').toLowerCase().contains('windows') && !exe.toLowerCase().endsWith('.exe')) {
+        candidates << "${exe}.exe"
+    }
+    return path.split(java.io.File.pathSeparator).any { dir ->
+        candidates.any { name -> new File(dir, name).exists() }
+    }
+}
+
+// install Rust cross targets with rustup. This toolchain operation leaves the
+// wasm fingerprint inputs rust/Cargo.toml and rust/.cargo/config.toml intact;
+// any byte change in those files moves the layer-4 pin.
+def ensureRustTarget = { String target, org.gradle.api.logging.Logger log ->
+    def installed = 'rustup target list --installed'.execute()
+    installed.waitForOrKill(60_000)
+    if (installed.text.readLines().any { it.trim() == target }) return
+    log.lifecycle("[tempo] rustup target add ${target}")
+    def add = "rustup target add ${target}".execute()
+    add.waitForProcessOutput(System.out as Appendable, System.err as Appendable)
+    if (add.exitValue() != 0) {
+        throw new GradleException(
+            "[tempo] `rustup target add ${target}` failed; install it manually.")
+    }
+}
+
+// `cargo rustc` sets the cdylib's SONAME for C++ consumers.
+//
+// rustc emits a cdylib with no SONAME by default. Gradle's GccLinker passes
+// absolute library paths
+// (GccLinkerArgsTransformer calls File.getAbsolutePath on every library), and
+// GNU ld records the name it was given whenever the object carries no SONAME.
+// Setting the SONAME makes DT_NEEDED contain `libtempo_core.so`, which resolves
+// on the robot independently of the build machine's path. JNA and dlopen
+// also support loading the library directly by path.
+//
+// `cargo rustc -- <flags>` applies the flags to tempo-core's own link step
+// only, preserving dependency fingerprints. Alternating with
+// `cargo build --release -p tempo-core` was measured to recompile that one
+// crate in 23 seconds.
+def cdylibLinkArgs = { String targetOs ->
+    // Mach-O has an install name rather than an SONAME; PE has neither.
+    if (targetOs == 'windows') return []
+    if (targetOs == 'macos') {
+        return ['--', '-C', 'link-arg=-Wl,-install_name,@rpath/libtempo_core.dylib']
+    }
+    return ['--', '-C', 'link-arg=-Wl,-soname,libtempo_core.so']
+}
+def hostOsFamily = {
+    def os = System.getProperty('os.name').toLowerCase()
+    if (os.contains('windows')) return 'windows'
+    if (os.contains('mac') || os.contains('darwin')) return 'macos'
+    return 'linux'
+}()
+
+// register each Exec command line as an input so changes to link flags
+// invalidate the task's up-to-date state.
+tasks.withType(Exec).configureEach {
+    inputs.property('commandLine', providers.provider { commandLine })
+}
+
+tasks.register('buildRust', Exec) {
+    group = 'build'
+    description = 'Build the tempo-core Rust library in release mode for the host.'
+    workingDir = rustProjectDir
+    // `cargo rustc` takes one target; --lib selects the packaged cdylib.
+    commandLine(['cargo', 'rustc', '--release', '-p', 'tempo-core', '--lib']
+        + cdylibLinkArgs(hostOsFamily))
+
+    // Incremental build: if no Rust source has changed since last run, skip.
+    inputs.dir(file('../rust/core/src'))
+    inputs.file(file('../rust/core/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.lock'))
+    outputs.dir(rustReleaseDir)
+}
+
+// The macOS planner for C++ teams: an arm64 and an x86-64 build joined by lipo
+// into one universal dylib, matching the osxuniversal archive GradleRIO links
+// a desktop simulation against. Built only on a macOS host.
+def rustMacUniversalDir = layout.buildDirectory.dir('native-macos-universal').get().asFile
+[['buildRustMacArm64', 'aarch64-apple-darwin', rustMacArm64ReleaseDir],
+ ['buildRustMacX8664', 'x86_64-apple-darwin', rustMacX8664ReleaseDir]].each { spec ->
+    def (String taskName, String target, File releaseDir) = spec
+    tasks.register(taskName, Exec) {
+        group = 'build'
+        description = "Build tempo-core for ${target}, half of the macOS universal dylib."
+        workingDir = rustProjectDir
+        commandLine(['cargo', 'rustc', '--release', '--target', target,
+            '-p', 'tempo-core', '--lib'] + cdylibLinkArgs('macos'))
+        inputs.dir(file('../rust/core/src'))
+        inputs.file(file('../rust/core/Cargo.toml'))
+        inputs.file(file('../rust/Cargo.toml'))
+        inputs.file(file('../rust/Cargo.lock'))
+        outputs.dir(releaseDir)
+        onlyIf { hostOsFamily == 'macos' }
+        doFirst { ensureRustTarget(target, logger) }
+    }
+}
+tasks.register('buildRustMacUniversal', Exec) {
+    group = 'build'
+    description = 'Join the arm64 and x86-64 macOS builds of tempo-core into one universal dylib.'
+    dependsOn 'buildRustMacArm64', 'buildRustMacX8664'
+    def universal = new File(rustMacUniversalDir, 'libtempo_core.dylib')
+    commandLine 'lipo', '-create', '-output', universal.absolutePath,
+        new File(rustMacArm64ReleaseDir, 'libtempo_core.dylib').absolutePath,
+        new File(rustMacX8664ReleaseDir, 'libtempo_core.dylib').absolutePath
+    outputs.file(universal)
+    onlyIf { hostOsFamily == 'macos' }
+    doFirst { rustMacUniversalDir.mkdirs() }
+}
+
+// Cross-compile for the roboRIO. Skipped automatically if the FRC compiler
+// isn't installed (e.g., on a non-FRC dev machine); host build still works.
+//
+// Path resolution order (first non-empty value wins):
+//   1. FRC_GCC_PATH environment variable
+//   2. frcGccPath Gradle property  (set in ~/.gradle/gradle.properties or -PfrcGccPath=...)
+//   3. The WPILib default install location for the current OS
+def frcGccDefault = System.getProperty('os.name').toLowerCase().contains('windows')
+    ? 'C:/Users/Public/wpilib/2026/roborio/bin/arm-frc2025-linux-gnueabi-gcc.exe'
+    : "${System.getProperty('user.home')}/wpilib/2026/roborio/bin/arm-frc2025-linux-gnueabi-gcc"
+def frcGccPath = System.getenv('FRC_GCC_PATH') as String
+    ?: (findProperty('frcGccPath') as String)
+    ?: frcGccDefault
+// use `new File()`, not Gradle's `file()`: the Windows default above (`C:/...`)
+// makes `file()` throw "Cannot convert URL 'C:/...' to a file" at config time on
+// Linux/macOS (it treats the drive letter as a URL scheme), before the onlyIf
+// guard can skip the cross-build. `new File()` just holds the literal path and
+// `.exists()` returns false off-Windows, so the roboRIO task skips cleanly.
+def frcGcc = frcGccPath ? new File(frcGccPath) : null
+
+tasks.register('buildRustRoboRio', Exec) {
+    group = 'build'
+    description = 'Cross-compile tempo-core for the roboRIO (ARM soft-float).'
+    workingDir = rustProjectDir
+    // --lib: only the cdylib ships; without it `-p tempo-core` also fat-LTO
+    // links the authority bin target for ARM that nothing copies.
+    commandLine(['cargo', 'rustc', '--release',
+        '--target', 'arm-unknown-linux-gnueabi',
+        '-p', 'tempo-core', '--lib'] + cdylibLinkArgs('linux'))
+
+    // Hand cargo the same compiler the onlyIf guard below just validated. Without this,
+    // cargo falls back to the linker pinned in rust/.cargo/config.toml, which is an
+    // absolute Windows path and cannot resolve anywhere else. CARGO_TARGET_<TRIPLE>_LINKER
+    // outranks config.toml, so this is what makes the cross-build work off Windows.
+    if (frcGcc) {
+        environment 'CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABI_LINKER', frcGcc.absolutePath
+    }
+
+    inputs.dir(file('../rust/core/src'))
+    inputs.file(file('../rust/core/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.lock'))
+    inputs.file(file('../rust/.cargo/config.toml'))
+    outputs.dir(rustRoboRioReleaseDir)
+
+    onlyIf {
+        if (!frcGcc || !frcGcc.exists()) {
+            if (frcGcc) {
+                logger.warn(
+                    "[tempo] FRC GCC not found at ${frcGcc.absolutePath}; skipping roboRIO " +
+                    "cross-build. The host native still ships in the JAR; a deploy to a " +
+                    "real RIO fails with UnsatisfiedLinkError.")
+            } else {
+                logger.info("[tempo] FRC_GCC_PATH is empty; skipping roboRIO cross-build.")
+            }
+            return false
+        }
+        true
+    }
+}
+
+// Cross-compile for WPILib 2027 SystemCore.
+//
+// SystemCore is 64-bit ARM Linux with glibc and uses the Rust target
+// `aarch64-unknown-linux-gnu`. WPILib cross compilers can include a vendor
+// component in their filenames: `aarch64-bookworm-linux-gnu-gcc` in alpha-5
+// (GCC 12.2.0), and `aarch64-systemcore2027-linux-gnu-gcc` reported for later bundles.
+// the alpha-5 compiler's `-dumpmachine` reports `aarch64-linux-gnu` and it
+// links objects from the Rust target. Discovery matches the filename shape.
+//
+// the Rust cdylib has no WPILib dependency, so its cross compiler may come from
+// a different WPILib install than the selected bundle. Discovery prefers the
+// selected install, then another install with a matching compiler. C++ builds
+// using this compiler also need the selected bundle's standard-library features.
+//
+// Resolution order:
+//   1. SYSTEMCORE_GCC_PATH environment variable
+//   2. systemcoreGccPath Gradle property
+//   3. the cross gcc inside the WPILib install for the selected bundle
+//   4. the cross gcc inside any other WPILib install under ~/wpilib
+//   5. `aarch64-linux-gnu-gcc` on PATH (a distro cross toolchain)
+def systemcoreGccIn = { File installDir ->
+    def bin = new File(installDir, 'systemcore/bin')
+    if (!bin.isDirectory()) return null
+    def matches = bin.listFiles({ File f ->
+        f.name ==~ /aarch64-[A-Za-z0-9_]+-linux-gnu-gcc(\.exe)?/
+    } as java.io.FileFilter)
+    (matches && matches.length > 0) ? matches.sort { it.name }[0].absolutePath : null
+}
+def systemcoreGccBundled = {
+    def wpilibHomes = new File("${System.getProperty('user.home')}/wpilib")
+    if (!wpilibHomes.isDirectory()) return null
+    def selected = new File(wpilibHomes, wpilib2027.wpilibYear)
+    def exact = systemcoreGccIn(selected)
+    if (exact) return exact
+    // Search the remaining install names in descending order.
+    def others = (wpilibHomes.listFiles({ File f -> f.isDirectory() } as java.io.FileFilter)
+        ?: new File[0]).sort { it.name }.reverse()
+    others.findResult { File dir ->
+        if (dir.name == wpilib2027.wpilibYear) return null
+        def gcc = systemcoreGccIn(dir)
+        if (gcc) {
+            // --info reports this configuration-time compiler selection.
+            logger.info("[tempo] no SystemCore toolchain in ~/wpilib/${wpilib2027.wpilibYear}; " +
+                "using ${gcc} from the ${dir.name} install. Same aarch64-linux-gnu output.")
+        }
+        gcc
+    }
+}()
+def systemcoreGccPath = System.getenv('SYSTEMCORE_GCC_PATH') as String
+    ?: (findProperty('systemcoreGccPath') as String)
+    ?: systemcoreGccBundled
+    ?: 'aarch64-linux-gnu-gcc'
+
+tasks.register('buildRustSystemcore', Exec) {
+    group = 'build'
+    description = 'Cross-compile tempo-core for WPILib 2027 SystemCore (AArch64 Linux).'
+    workingDir = rustProjectDir
+    environment 'CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER', systemcoreGccPath
+    // --lib: see buildRustRoboRio.
+    commandLine(['cargo', 'rustc', '--release',
+        '--target', 'aarch64-unknown-linux-gnu',
+        '-p', 'tempo-core', '--lib'] + cdylibLinkArgs('linux'))
+
+    inputs.dir(file('../rust/core/src'))
+    inputs.file(file('../rust/core/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.lock'))
+    inputs.file(file('../rust/.cargo/config.toml'))
+    outputs.dir(rustSystemcoreReleaseDir)
+
+    onlyIf {
+        if (!executableAvailable(systemcoreGccPath)) {
+            logger.warn(
+                "[tempo] SystemCore AArch64 GCC not found (${systemcoreGccPath}); skipping " +
+                "SystemCore cross-build. The host native still ships in the JAR; a deploy " +
+                "of this JAR to SystemCore fails with UnsatisfiedLinkError until it is " +
+                "rebuilt with the toolchain present.")
+            return false
+        }
+        true
+    }
+
+    doFirst {
+        ensureRustTarget('aarch64-unknown-linux-gnu', logger)
+    }
+}
+
+// MinGW-w64 cross-compiles the Windows x86-64 DLL from Linux or macOS.
+// JNA loads its C ABI on Windows driver stations and desktop simulations.
+//
+// Path resolution order matches the other cross-builds:
+//   1. MINGW_GCC_PATH environment variable
+//   2. mingwGccPath Gradle property
+//   3. `x86_64-w64-mingw32-gcc` on PATH
+def mingwGccPath = System.getenv('MINGW_GCC_PATH') as String
+    ?: (findProperty('mingwGccPath') as String)
+    ?: 'x86_64-w64-mingw32-gcc'
+
+tasks.register('buildRustWindows', Exec) {
+    group = 'build'
+    description = 'Cross-compile tempo-core for Windows x86-64 (MinGW-w64, GNU ABI).'
+    workingDir = rustProjectDir
+    // set the linker through the environment. rust/.cargo/config.toml is a wasm
+    // fingerprint input; any byte change there moves the layer-4 pin.
+    environment 'CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER', mingwGccPath
+    // --lib: see buildRustRoboRio.
+    commandLine(['cargo', 'rustc', '--release',
+        '--target', 'x86_64-pc-windows-gnu',
+        '-p', 'tempo-core', '--lib'] + cdylibLinkArgs('windows'))
+
+    inputs.dir(file('../rust/core/src'))
+    inputs.file(file('../rust/core/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.toml'))
+    inputs.file(file('../rust/Cargo.lock'))
+    inputs.file(file('../rust/.cargo/config.toml'))
+    outputs.dir(rustWindowsReleaseDir)
+
+    onlyIf {
+        if (!executableAvailable(mingwGccPath)) {
+            logger.warn(
+                "[tempo] MinGW-w64 GCC not found (${mingwGccPath}); skipping Windows " +
+                "cross-build. The JAR ships without ${windowsJnaPrefix}/tempo_core.dll, so " +
+                "simulation on Windows fails with UnsatisfiedLinkError.")
+            return false
+        }
+        true
+    }
+
+    doFirst {
+        ensureRustTarget('x86_64-pc-windows-gnu', logger)
+    }
+}
+
+tasks.register('copyNative', Copy) {
+    group = 'build'
+    description = 'Copy the built native library into JNA-resource layout.'
+    dependsOn tasks.named('buildRust')
+
+    // each platform produces a different filename; include all so the build
+    // works on whatever OS the user is on. Whichever one cargo actually
+    // produced gets dropped under build/native/<jnaPrefix>/, which is on
+    // the main resource srcDirs and lands inside the published JAR.
+    from(rustReleaseDir) {
+        include 'tempo_core.dll'         // Windows
+        include 'libtempo_core.so'       // Linux
+        include 'libtempo_core.dylib'    // macOS
+    }
+    into nativeResourceDir
+}
+
+tasks.register('copyNativeRoboRio', Copy) {
+    group = 'build'
+    description = 'Copy the cross-compiled RIO native into JNA linux-armel layout.'
+    dependsOn tasks.named('buildRustRoboRio')
+
+    from(rustRoboRioReleaseDir) {
+        include 'libtempo_core.so'
+    }
+    into roboRioResourceDir
+}
+
+tasks.register('copyNativeSystemcore', Copy) {
+    group = 'build'
+    description = 'Copy the cross-compiled SystemCore native into JNA linux-aarch64 layout.'
+    dependsOn tasks.named('buildRustSystemcore')
+    // on an aarch64 Linux host copyNative writes this same directory (jnaPrefix
+    // is linux-aarch64 there too). Order them instead of letting the two race on
+    // one file; same reason copyNativeWindows runs after copyNative.
+    mustRunAfter tasks.named('copyNative')
+
+    from(rustSystemcoreReleaseDir) {
+        include 'libtempo_core.so'
+    }
+    into systemcoreResourceDir
+}
+
+tasks.register('copyNativeWindows', Copy) {
+    group = 'build'
+    description = 'Copy the cross-compiled Windows native into JNA win32-x86-64 layout.'
+    dependsOn tasks.named('buildRustWindows')
+    // on a Windows host copyNative already writes this same directory. Ordering
+    // keeps the two out of each other's way instead of racing on one file.
+    mustRunAfter tasks.named('copyNative')
+
+    from(rustWindowsReleaseDir) {
+        include 'tempo_core.dll'
+    }
+    into windowsResourceDir
+}
+
+// Tempo's licenses and the CORE-MATH notice for the math ported into the Rust
+// core (rust/core/src/portable_math/). The jar carries the core natives and
+// holds these under META-INF/; each C++ and core archive holds them at its
+// root.
+def distributionLicenseFiles = files('../LICENSE-MIT', '../LICENSE-APACHE',
+    '../rust/core/LICENSES/core-math.txt')
+
+// returns the license files a zip lacks under the given entry prefix.
+def missingLicenseFiles = { File zipFile, String prefix ->
+    def have = [] as Set
+    new java.util.zip.ZipFile(zipFile).withCloseable { zip ->
+        zip.entries().each { have << it.name }
+    }
+    distributionLicenseFiles.files.collect { prefix + it.name }.findAll { !have.contains(it) }
+}
+
+// Native packaging verification.
+//
+// Publishing requires the robot-native library to support FFI calls on the
+// target controller. A desktop-only build can bypass that requirement:
+//   ./gradlew publishToMavenLocal -PallowMissingRoboRioNative -PallowMissingSystemcoreNative
+//
+// the required native follows the selected year: roboRIO for 2026 (armv7,
+// JNA prefix linux-armel, WPILib platform linuxathena), or SystemCore for
+// 2027 (aarch64, JNA prefix linux-aarch64, WPILib platform linuxsystemcore).
+// the other controller's native is advisory and is packaged when its
+// toolchain is present. The aarch64 native also supports Linux desktops.
+//
+// the gate also rejects natives older than the Rust sources. The bypass is:
+//   ./gradlew publishToMavenLocal -PallowStaleNatives
+def packagedNatives = { File jarFile ->
+    def natives = []
+    new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+        zip.entries().each { e ->
+            if (e.name ==~ /[^\/]+\/(lib)?tempo_core\.(dll|so|dylib)/) {
+                natives << e.name
+            }
+        }
+    }
+    natives
+}
+
+def verifyNativePackaging = tasks.register('verifyNativePackaging') {
+    group = 'verification'
+    description = "Assert the built JAR packages the host native and the WPILib ${wpilibYear} robot native."
+    dependsOn tasks.named('jar')
+    def builtYear = wpilibYear
+    def robotPlatform = wpilibRobotPlatform
+    def robotIsSystemcore = is2027
+    doLast {
+        def jarFile = tasks.jar.archiveFile.get().asFile
+        def natives = packagedNatives(jarFile)
+        logger.lifecycle("[tempo] natives packaged in ${jarFile.name}: " +
+            (natives ? natives.join(', ') : 'NONE'))
+        def missingLicenses = missingLicenseFiles(jarFile, 'META-INF/')
+        if (missingLicenses) {
+            throw new GradleException("[tempo] ${jarFile.name} lacks ${missingLicenses.join(', ')}. " +
+                "The natives in it contain the CORE-MATH port, whose notice must ship with them.")
+        }
+        def requireNative = { String label, String prefix, String bypassProp, String toolHint ->
+            if (natives.any { it.startsWith("${prefix}/") }) return
+            def msg = "${jarFile.name} is the WPILib ${builtYear} artifact and contains NO " +
+                "${label} native (${prefix}/libtempo_core.so). Deploying this JAR to that " +
+                "robot boots fine and crashes the moment an auto starts. ${toolHint}, or " +
+                "pass -P${bypassProp} for a desk-only build."
+            if (findProperty(bypassProp) != null) {
+                logger.warn("[tempo] ${msg} (bypassed by -P${bypassProp})")
+            } else {
+                throw new GradleException("[tempo] ${msg}")
+            }
+        }
+        // the other controller's native is advisory for this year's artifact.
+        def noteMissingNative = { String label, String prefix, String toolHint ->
+            if (natives.any { it.startsWith("${prefix}/") }) return
+            logger.warn("[tempo] ${jarFile.name} carries no ${label} native (${prefix}/). " +
+                "Not fatal (a WPILib ${builtYear} robot is ${robotPlatform}), but this one " +
+                "JAR will no longer cover the other WPILib line. ${toolHint}.")
+        }
+        def roboRio = ['roboRIO (linuxathena)', roboRioJnaPrefix, 'allowMissingRoboRioNative',
+            'Install the FRC toolchain (or set FRC_GCC_PATH) and rebuild']
+        def systemcore = ['SystemCore (linuxsystemcore)', systemcoreJnaPrefix,
+            'allowMissingSystemcoreNative',
+            'Install an AArch64 Linux toolchain (or set SYSTEMCORE_GCC_PATH/systemcoreGccPath) and rebuild']
+        def thisYears = robotIsSystemcore ? systemcore : roboRio
+        def otherYears = robotIsSystemcore ? roboRio : systemcore
+        requireNative(thisYears[0], thisYears[1], thisYears[2], thisYears[3])
+        noteMissingNative(otherYears[0], otherYears[1], otherYears[3])
+
+        // a skipped cross-build can leave an artifact older than the sources.
+        // compare mtimes before allowing publication.
+        def newestSource = fileTree('../rust/core/src').files*.lastModified().max() ?: 0L
+        def requireFresh = { String label, boolean toolchainPresent, File artifact, String toolHint ->
+            if (toolchainPresent || !artifact.exists() || artifact.lastModified() >= newestSource) return
+            def msg = "${label} native ${artifact.absolutePath} is STALE: built " +
+                "${new Date(artifact.lastModified())}, but rust/core/src changed as recently " +
+                "as ${new Date(newestSource)}. Its cross-build was skipped, so packaging it would " +
+                "ship weeks-old code. ${toolHint}, or pass -PallowStaleNatives for a desk build."
+            if (findProperty('allowStaleNatives') != null) {
+                logger.warn("[tempo] ${msg} (bypassed by -PallowStaleNatives)")
+            } else {
+                throw new GradleException("[tempo] ${msg}")
+            }
+        }
+        requireFresh('roboRIO', frcGcc?.exists() ?: false,
+            new File(rustRoboRioReleaseDir, 'libtempo_core.so'),
+            'Install the FRC toolchain (or set FRC_GCC_PATH) and rebuild')
+        requireFresh('SystemCore', executableAvailable(systemcoreGccPath),
+            new File(rustSystemcoreReleaseDir, 'libtempo_core.so'),
+            'Install an AArch64 Linux toolchain (aarch64-linux-gnu-gcc) and rebuild')
+        requireFresh('Windows', executableAvailable(mingwGccPath),
+            new File(rustWindowsReleaseDir, 'tempo_core.dll'),
+            'Install the MinGW-w64 toolchain (x86_64-w64-mingw32-gcc) and rebuild')
+    }
+}
+
+// all publication routes for the Java `maven` publication verify its JAR.
+// the C++ publications use separate packaging checks for their artifacts.
+tasks.withType(org.gradle.api.publish.maven.tasks.PublishToMavenRepository).configureEach {
+    if (name.startsWith('publishMavenPublication')) {
+        dependsOn verifyNativePackaging
+    }
+}
+tasks.withType(org.gradle.api.publish.maven.tasks.PublishToMavenLocal).configureEach {
+    if (name.startsWith('publishMavenPublication')) {
+        dependsOn verifyNativePackaging
+    }
+}
+
+// Package every registered pack and resolve the default for the artifact year.
+def fieldsDirectory = file('../assets/fields')
+def packManifest = new File(fieldsDirectory, 'manifest.tsv')
+def packDefaults = new File(fieldsDirectory, 'DEFAULT')
+def bundledPacks = packManifest.readLines('UTF-8').findAll { it && !it.startsWith('#') }.collect {
+    def columns = it.split('\t')
+    if (columns.length != 3 || !(columns[0] ==~ /[a-z][a-z0-9]*(-[a-z0-9]+)*/)) {
+        throw new GradleException("Invalid bundled pack manifest entry: ${it}")
+    }
+    [id: columns[0], gameName: columns[1], year: columns[2].toInteger()]
+}
+def seasonDefaults = packDefaults.readLines('UTF-8').findAll { it && !it.startsWith('#') }.collectEntries {
+    def pair = it.split('='); [(pair[0]): pair[1]]
+}
+def defaultPackId = seasonDefaults[wpilibYear]
+if (defaultPackId == 'latest') {
+    def eligible = bundledPacks.findAll { it.year <= wpilibYear.toInteger() }
+    def latest = eligible.findAll { it.year == eligible*.year.max() }
+    if (latest.size() != 1) throw new GradleException("Ambiguous latest bundled pack for ${wpilibYear}")
+    defaultPackId = latest[0].id
+}
+if (!bundledPacks.any { it.id == defaultPackId }) {
+    throw new GradleException("No registered bundled default for WPILib ${wpilibYear}")
+}
+def packResourceDir = layout.buildDirectory.dir('generated-resources/main').get().asFile
+
+tasks.register('syncBundledPacks', Exec) {
+    workingDir rootProject.file('..')
+    commandLine 'python3', 'tools/packs/sync-bundled-pack.py'
+}
+tasks.named('compileJava') { dependsOn tasks.named('syncBundledPacks') }
+// The 2027 translation must see generated enum members before reading sources.
+tasks.matching { it.name.toLowerCase().contains('generate') && it.name.contains('2027') }.configureEach {
+    dependsOn tasks.named('syncBundledPacks')
+}
+
+tasks.register('copyDefaultPack', Sync) {
+    group = 'build'
+    description = 'Bundle registered game packs and the artifact season default.'
+    dependsOn tasks.named('syncBundledPacks')
+    from(fieldsDirectory) {
+        include bundledPacks.collect { "${it.id}.toml" }
+        include 'manifest.tsv'
+        into 'com/tempo/packs'
+    }
+    into packResourceDir
+    inputs.file(packDefaults)
+    inputs.property('wpilibYear', wpilibYear)
+    doLast {
+        new File(packResourceDir, 'com/tempo/packs/DEFAULT').text = defaultPackId + '\n'
+    }
+}
+
+// the WPILib version this artifact is compiled against, and every version a
+// Tempo artifact exists for. com.tempo.internal.WpilibVersionGuard compares the
+// first with the WPILib the robot runs before Tempo's first native call.
+def wpilibBuildInfoDir = layout.buildDirectory.dir('generated-resources/wpilib').get().asFile
+def writeWpilibBuildInfo = tasks.register('writeWpilibBuildInfo') {
+    group = 'build'
+    description = 'Record the WPILib version this artifact targets.'
+    def builtVersion = project.wpilibVersion
+    def supported = supportedWpilibLines.collect { "${it.version}=${it.vendordep}" }.join(',')
+    def outFile = new File(wpilibBuildInfoDir, 'com/tempo/internal/wpilib-build.properties')
+    inputs.property('wpilibVersion', builtVersion)
+    inputs.property('supported', supported)
+    outputs.file(outFile)
+    doLast {
+        outFile.parentFile.mkdirs()
+        outFile.text = "wpilibVersion=${builtVersion}\nsupported=${supported}\n"
+    }
+}
+
+// add the native output dir and the generated resources as classpath sources.
+sourceSets {
+    main {
+        resources {
+            srcDir nativeOutputDir
+            srcDir packResourceDir
+            srcDir wpilibBuildInfoDir
+        }
+    }
+}
+
+// Link all resource copies into the standard build lifecycle.
+tasks.named('processResources') {
+    dependsOn tasks.named('copyNative')
+    dependsOn tasks.named('copyNativeRoboRio')
+    dependsOn tasks.named('copyNativeSystemcore')
+    dependsOn tasks.named('copyNativeWindows')
+    dependsOn tasks.named('copyDefaultPack')
+    dependsOn writeWpilibBuildInfo
+}
+
+tasks.named('jar', Jar) {
+    from(distributionLicenseFiles) { into 'META-INF' }
+}
+['sourcesJar', 'javadocJar'].each { String name ->
+    tasks.named(name, Jar) {
+        from(distributionLicenseFiles) { into 'META-INF' }
+    }
+}
+// the main source set's resources are the natives and packs the JAR carries; the sources
+// jar holds the Java sources and the licenses alone. Its source set still lists the
+// resource directories the copy tasks fill, so it runs after them.
+tasks.named('sourcesJar', Jar) {
+    dependsOn tasks.named('processResources')
+    def kept = distributionLicenseFiles.files.collect { "META-INF/${it.name}".toString() } as Set
+    eachFile { if (!it.path.endsWith('.java') && !kept.contains(it.path)) it.exclude() }
+    includeEmptyDirs = false
+}
+
+tasks.register('javaBindingBench', JavaExec) {
+    group = 'verification'
+    description = 'Measure steady Java binding calls with a fixed pose and clock.'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.tempo.wpi.JavaBindingBenchmark'
+    systemProperty 'tempo.test.compileClasspath', sourceSets.test.compileClasspath.asPath
+    systemProperty 'tempo.test.genericResults', is2027 && wpilib2027.commandsV3
+    systemProperty 'jna.library.path', nativeResourceDir.absolutePath
+    environment 'TEMPO_PLANNING_MODE', 'replay'
+}
+
+// test configuration.
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+    if (is2027 && wpilib2027.commandsV3) {
+        classpath = classpath.filter { !it.name.startsWith('commandsv3-java-') }
+        exclude '**/CommandsV3Test*.class', '**/CommandsV2Test*.class', 'org/wpilib/**'
+        dependsOn 'jar', 'generatePomFileForMavenPublication', 'generateVendordepJson'
+        systemProperty 'tempo.test.jar', tasks.named('jar').flatMap { it.archiveFile }.get().asFile.absolutePath
+        systemProperty 'tempo.test.classpath', configurations.testRuntimeClasspath.asPath
+        systemProperty 'tempo.test.wpilib2027Bundle', wpilib2027BundleId
+    }
+
+    // Native.load() resolves the locally built library through this JNA path.
+    systemProperty 'tempo.test.compileClasspath', sourceSets.test.compileClasspath.asPath
+    systemProperty 'tempo.test.genericResults', is2027 && wpilib2027.commandsV3
+    systemProperty 'jna.library.path', nativeResourceDir.absolutePath
+    // ResetAutosExtension clears the auto registry around every test.
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+
+    // the tests tick routes faster than a robot loop, so every runtime they
+    // build makes each plan in the tick that needs it and repeats tick for
+    // tick; a robot runtime holds at rest for a plan made off its loop.
+    environment 'TEMPO_PLANNING_MODE', 'replay'
+
+    // documentation parity reads website/ in this checkout; -Ptempo.docsDir
+    // selects an explicit alternate site root.
+    if (project.hasProperty('tempo.docsDir')) {
+        systemProperty 'tempo.docsDir', project.property('tempo.docsDir')
+    }
+
+    // Print the test results summary and any failures to the console.
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        showStandardStreams = false
+    }
+}
+
+// a second run of the complete test tree for the supported 2026 Java contracts.
+sourceSets {
+    preserved2026Regression {
+        java.srcDirs = sourceSets.test.java.srcDirs
+        resources.srcDirs = sourceSets.test.resources.srcDirs
+        compileClasspath = sourceSets.main.output + configurations.testCompileClasspath
+        runtimeClasspath = output + compileClasspath + configurations.testRuntimeClasspath
+    }
+}
+
+tasks.register('preserved2026RegressionTest', Test) {
+    dependsOn tasks.named('preserved2026RegressionClasses')
+    useJUnitPlatform()
+    testClassesDirs = sourceSets.preserved2026Regression.output.classesDirs
+    classpath = sourceSets.preserved2026Regression.runtimeClasspath
+    if (is2027 && wpilib2027.commandsV3) {
+        classpath = classpath.filter { !it.name.startsWith('commandsv3-java-') }
+        exclude '**/CommandsV3Test*.class', '**/CommandsV2Test*.class', 'org/wpilib/**'
+        dependsOn 'jar', 'generatePomFileForMavenPublication', 'generateVendordepJson'
+        systemProperty 'tempo.test.jar', tasks.named('jar').flatMap { it.archiveFile }.get().asFile.absolutePath
+        systemProperty 'tempo.test.classpath', configurations.testRuntimeClasspath.asPath
+        systemProperty 'tempo.test.wpilib2027Bundle', wpilib2027BundleId
+    }
+    systemProperty 'tempo.test.compileClasspath', sourceSets.test.compileClasspath.asPath
+    systemProperty 'tempo.test.genericResults', is2027 && wpilib2027.commandsV3
+    systemProperty 'jna.library.path', nativeResourceDir.absolutePath
+    // ResetAutosExtension clears the auto registry around every test.
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+    environment 'TEMPO_PLANNING_MODE', 'replay'
+    if (project.hasProperty('tempo.docsDir')) {
+        systemProperty 'tempo.docsDir', project.property('tempo.docsDir')
+    }
+    filter {
+        includeTestsMatching 'com.tempo.*'
+        failOnNoMatchingTests = true
+    }
+    outputs.upToDateWhen { false }
+}
+
+if (is2027 && wpilib2027.commandsV3) {
+    ['2', '3'].each { framework ->
+        tasks.register("commandsV${framework}Test", Test) {
+            dependsOn tasks.named('testClasses')
+            useJUnitPlatform()
+            testClassesDirs = sourceSets.test.output.classesDirs
+            classpath = sourceSets.test.runtimeClasspath.filter {
+                !it.name.startsWith("commandsv${framework == '2' ? '3' : '2'}-java-")
+            }
+            include "**/CommandsV${framework}Test.class"
+            systemProperty 'jna.library.path', nativeResourceDir.absolutePath
+            environment 'TEMPO_PLANNING_MODE', 'replay'
+            jvmArgs '--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED',
+                '--add-opens=java.base/java.lang=ALL-UNNAMED'
+            testLogging { events 'passed', 'skipped', 'failed' }
+        }
+        tasks.named('check') { dependsOn "commandsV${framework}Test" }
+    }
+}
+
+// the C++ distribution.
+//
+// the vendordep supplies prebuilt C++ libraries. nlohmann/json is a build-time
+// dependency of the wrapper archive and is absent from its public headers.
+//
+// two cppDependencies are published:
+//
+//   com.tempo:tempo-cpp   the wrapper, one static archive per platform.
+//   com.tempo:tempo-core  the Rust cdylib loaded at runtime, with no headers.
+//                         GradleRIO installs it through `./gradlew deploy`.
+//
+// the wrapper archive links into frcUserProgram. cpp/CMakeLists.txt builds it
+// with `add_library(tempo STATIC ...)`; the measured archive defines zero
+// frc:: symbols and references WPILib's definitions. vendor-json-repo's
+// check.py inspects Linux shared libraries for STB_GLOBAL definitions whose
+// names begin `_ZN3frc`/`_ZNK3frc`, which indicate bundled WPILib definitions;
+// it does not inspect static archives.
+//
+// TEMPO_WPILIB_IN_CORE combines the three WPILib adapter translation units
+// into libtempo.a. native-utils obtains archives with `**/*.a`, while GNU ld
+// resolves each archive once in command-line order. A single archive keeps
+// adapter dependencies independent of the glob order.
+//
+// each platform has release and debug archives. The example gate builds
+// `frcUserProgramLinuxx86-64DebugExecutable`, for which native-utils requests
+// the `...staticdebug` Maven classifier.
+
+// the vendordep's binaryPlatforms entries and Maven classifiers use flat
+// platform names. Zip entries use <os>/<arch>; check.py requires libraries at
+// exactly [os, arch, shared|static, libfile].
+def cppPlatformDirs = [
+    'linuxathena'    : 'linux/athena',
+    'linuxsystemcore': 'linux/systemcore',
+    'linuxx86-64'    : 'linux/x86-64',
+    'linuxarm64'     : 'linux/arm64',
+    'windowsx86-64'  : 'windows/x86-64',
+    'osxuniversal'   : 'osx/universal',
+]
+
+// build desktop C++ archives with the host toolchain: GradleRIO uses MSVC on
+// Windows and Apple clang on macOS. MinGW can cross-compile the Rust C ABI DLL,
+// but its C++ archives are incompatible with MSVC consumers.
+def hostCppPlatform = {
+    if (hostOsFamily == 'windows') return 'windowsx86-64'
+    if (hostOsFamily == 'macos') return 'osxuniversal'
+    return System.getProperty('os.arch').toLowerCase() in ['aarch64', 'arm64']
+        ? 'linuxarm64' : 'linuxx86-64'
+}()
+
+// required release platforms: the selected year's robot and these desktops.
+def requiredCppPlatforms = [wpilibRobotPlatform, 'linuxx86-64', 'windowsx86-64', 'osxuniversal']
+
+// gcc -> g++ for the cross toolchains already resolved above, so the C++
+// distribution finds its compilers by exactly the same rules (env var, Gradle
+// property, WPILib install, PATH) the Rust cross-builds do.
+def cxxFor = { String gccPath -> gccPath?.replaceAll(/gcc(\.exe)?$/, 'g++$1') }
+def robotCxxPath = is2027 ? cxxFor(systemcoreGccPath) : cxxFor(frcGccPath)
+def robotCxxProcessor = is2027 ? 'aarch64' : 'arm'
+
+def cppDistDir = layout.buildDirectory.dir('cpp-dist').get().asFile
+def cppToolchainDir = new File(cppDistDir, 'toolchains')
+def cppStageDir = new File(cppDistDir, 'stage')
+def cppWpilibHeaderDir = new File(cppDistDir, 'wpilib-headers')
+def cppSourceRoot = file('../cpp')
+
+// Prebuilt artifacts from other platforms. Windows and macOS builds run
+// `publishToMavenLocal` and place their release/debug zips here with their
+// Maven filenames.
+def cppInboxDir = (findProperty('cppArtifactInbox') as String)
+    ? file(findProperty('cppArtifactInbox') as String)
+    : file('../cpp/dist-inbox')
+
+// resolve the three adapter translation units' WPILib C++ headers through
+// Maven at wpilibVersion, independently of installed WPILib bundles.
+configurations {
+    wpilibCppHeaders
+}
+dependencies {
+    // Alpha-7's commands2 headers include wpi/telemetry and wpi/tunables headers
+    // from separate artifacts. Alpha-6 publishes neither artifact.
+    def wpilibCppHeaderModules = is2027
+        ? ['org.wpilib.wpilibc:wpilibc-cpp', 'org.wpilib.commandsv2:commandsv2-cpp',
+           'org.wpilib.wpimath:wpimath-cpp', 'org.wpilib.ntcore:ntcore-cpp',
+           'org.wpilib.wpiutil:wpiutil-cpp', 'org.wpilib.hal:hal-cpp'] +
+          wpilib2027.extraCppHeaderModules
+        : ['edu.wpi.first.wpilibc:wpilibc-cpp',
+           'edu.wpi.first.wpilibNewCommands:wpilibNewCommands-cpp',
+           'edu.wpi.first.wpimath:wpimath-cpp', 'edu.wpi.first.ntcore:ntcore-cpp',
+           'edu.wpi.first.wpiutil:wpiutil-cpp', 'edu.wpi.first.hal:hal-cpp']
+    wpilibCppHeaderModules.each { coord ->
+        wpilibCppHeaders "${coord}:${wpilibVersion}:headers@zip"
+    }
+}
+
+def stageWpilibCppHeaders = tasks.register('stageWpilibCppHeaders', Sync) {
+    group = 'build'
+    description = 'Unpack the WPILib C++ headers the adapter compiles against.'
+    from { configurations.wpilibCppHeaders.collect { zipTree(it) } }
+    // Alpha-7 and alpha-8 headers zips each carry the same root LICENSE.md (md5
+    // c97a7ef0...), alpha-8's also the same ThirdPartyNotices.txt (md5 85cfbe09...);
+    // alpha-6 includes LICENSE.md only in wpilibc. Gradle 9 rejects their duplicate
+    // paths. This compiler-only staging directory is passed as
+    // -DTEMPO_WPILIB_INCLUDE_DIRS and is not redistributed. Exclude both while
+    // retaining duplicate detection for header files.
+    exclude 'LICENSE.md', 'ThirdPartyNotices.txt'
+    into cppWpilibHeaderDir
+}
+
+// nlohmann/json arrives through cpp/CMakeLists.txt's FetchContent. Every
+// platform build below shares one FETCHCONTENT_BASE_DIR so the tarball is
+// downloaded once rather than once per platform per build type.
+def cppFetchContentDir = new File(cppDistDir, 'fetchcontent')
+
+def writeCppToolchainFile = { String platform, String cxx ->
+    def out = new File(cppToolchainDir, "${platform}.cmake")
+    out.parentFile.mkdirs()
+    if (platform == hostCppPlatform) {
+        // CMake selects the host compiler. The osxuniversal artifact must
+        // contain both Apple architectures in one archive.
+        out.text = platform == 'osxuniversal'
+            ? "set(CMAKE_OSX_ARCHITECTURES \"arm64;x86_64\" CACHE STRING \"\" FORCE)\n"
+            : "# Native ${platform} build; no cross settings.\n"
+        return out
+    }
+    def binDir = new File(cxx).parentFile
+    def prefix = new File(cxx).name.replaceAll(/g\+\+(\.exe)?$/, '')
+    // CMAKE_SYSTEM_NAME is what puts CMake into cross mode; without it CMake
+    // probes the host and mis-detects everything downstream.
+    out.text = """\
+set(CMAKE_SYSTEM_NAME Linux)
+set(CMAKE_SYSTEM_PROCESSOR ${robotCxxProcessor})
+set(CMAKE_C_COMPILER "${binDir}/${prefix}gcc")
+set(CMAKE_CXX_COMPILER "${cxx}")
+set(CMAKE_AR "${binDir}/${prefix}ar" CACHE FILEPATH "")
+set(CMAKE_RANLIB "${binDir}/${prefix}ranlib" CACHE FILEPATH "")
+set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
+set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
+"""
+    out
+}
+
+// register local C++ platforms when CMake and their compilers are available.
+// other platforms require prebuilt artifacts from the inbox.
+def cppLocalPlatforms = [:]
+if (executableAvailable('cmake')) {
+    if (robotCxxPath && executableAvailable(robotCxxPath)) {
+        cppLocalPlatforms[wpilibRobotPlatform] = robotCxxPath
+    }
+    cppLocalPlatforms[hostCppPlatform] = null
+}
+// -PcppPlatforms=<a,b> builds only the named local platforms, and an empty list
+// builds none. The release workflow builds each Linux platform on its own runner
+// and hands the archives to the packaging build through the inbox.
+def cppPlatformsProperty = findProperty('cppPlatforms') as String
+if (cppPlatformsProperty != null) {
+    def wanted = cppPlatformsProperty.split(',')*.trim().findAll { it }
+    cppLocalPlatforms.keySet().retainAll(wanted)
+}
+
+def cppZipTasks = [:]
+// Retain the host release task so `gradlew build` can compile the WPILib
+// adapter independently of packaging.
+def hostCppRelease = [:]
+cppLocalPlatforms.each { String platform, String cxx ->
+    ['release', 'debug'].each { String buildType ->
+        def suffix = platform.split('-').collect { it.capitalize() }.join('') +
+            buildType.capitalize()
+        def buildDir = new File(cppDistDir, "build/${platform}-${buildType}")
+        def cmakeBuildType = buildType == 'debug' ? 'Debug' : 'Release'
+
+        def configureTask = tasks.register("configureCpp${suffix}", Exec) {
+            group = 'build'
+            description = "Configure the ${platform} ${buildType} build of the C++ wrapper."
+            dependsOn stageWpilibCppHeaders
+            doFirst {
+                writeCppToolchainFile(platform, cxx)
+                buildDir.mkdirs()
+            }
+            commandLine 'cmake',
+                '-S', cppSourceRoot.absolutePath,
+                '-B', buildDir.absolutePath,
+                "-DCMAKE_TOOLCHAIN_FILE=${new File(cppToolchainDir, platform + '.cmake').absolutePath}",
+                "-DCMAKE_BUILD_TYPE=${cmakeBuildType}",
+                '-DTEMPO_BUILD_TESTS=OFF',
+                '-DTEMPO_BUILD_WPILIB=ON',
+                '-DTEMPO_WPILIB_IN_CORE=ON',
+                "-DTEMPO_WPILIB_YEAR=${is2027 ? '2027' : '2026'}",
+                "-DTEMPO_WPILIB_INCLUDE_DIRS=${cppWpilibHeaderDir.absolutePath}",
+                // the adapter's runtime check: this WPILib version, and every
+                // version with a Tempo artifact.
+                "-DTEMPO_WPILIB_BUILT_VERSION=${wpilibVersion}",
+                "-DTEMPO_WPILIB_SUPPORTED=${supportedWpilibLines.collect { "${it.version}=${it.vendordep}" }.join(',')}",
+                "-DFETCHCONTENT_BASE_DIR=${cppFetchContentDir.absolutePath}",
+                // GCC 12 emits ARM calling-convention notes for changes since
+                // GCC 7.1 in nlohmann's std::map instantiations. The wrapper
+                // uses the same ABI on both sides, so ARM builds use -Wno-psabi.
+                //
+                // MSVC rejects -Wno-psabi with "D8021: invalid numeric
+                // argument '/Wno-psabi'". Windows builds require these flags
+                // for WPILib headers:
+                //
+                //   /utf-8            WPILib bundles fmt, whose base.h static_asserts
+                //                     "Unicode support requires compiling with /utf-8".
+                //                     MSVC otherwise reads the source as the system
+                //                     codepage.
+                //   /Zc:preprocessor  frc2/command/CommandScheduler.h uses __VA_OPT__,
+                //                     a C++20 feature requiring MSVC's conforming
+                //                     preprocessor.
+                *(platform in ['linuxathena', 'linuxsystemcore']
+                    ? ['-DCMAKE_CXX_FLAGS=-Wno-psabi']
+                    : platform.startsWith('windows')
+                        ? ['-DCMAKE_CXX_FLAGS=/utf-8 /Zc:preprocessor']
+                        : [])
+            inputs.file(file('../cpp/CMakeLists.txt'))
+            // register only CMakeCache.txt. Registering the shared build
+            // directory lets Gradle's stale-output cleanup erase compile outputs.
+            outputs.file(new File(buildDir, 'CMakeCache.txt'))
+        }
+
+        def compileTask = tasks.register("buildCpp${suffix}", Exec) {
+            group = 'build'
+            description = "Build the ${platform} ${buildType} static archive."
+            dependsOn configureTask
+            // a bare --parallel lets make start every translation unit at once;
+            // each one parses the WPILib command headers, and on a 16 GB CI
+            // runner that exhausts memory and the runner shuts down.
+            commandLine 'cmake', '--build', buildDir.absolutePath,
+                '--config', cmakeBuildType,
+                '--parallel', String.valueOf(Runtime.runtime.availableProcessors())
+            inputs.dir(file('../cpp/src'))
+            inputs.dir(file('../cpp/include'))
+            inputs.file(file('../cpp/CMakeLists.txt'))
+            // WpiCompat.h depends on TEMPO_WPILIB_YEAR and the selected headers.
+            // both are inputs so switching from 2026 to 2027 rebuilds the archive.
+            // Regression check: run `gradlew build` on JDK 17, then on JDK 25;
+            // both configureCpp and buildCpp must rerun after the year switch.
+            inputs.files(configureTask)
+            inputs.files(stageWpilibCppHeaders)
+            // register archive files within the shared CMake directory. MSVC
+            // writes tempo.lib into a per-configuration subdirectory.
+            outputs.files(fileTree(buildDir) { include '**/libtempo.a', '**/tempo.lib' })
+        }
+        if (platform == hostCppPlatform && buildType == 'release') {
+            hostCppRelease.task = compileTask
+            hostCppRelease.dir = buildDir
+        }
+
+        // the maven classifier native-utils will ask for. WPIVendorMavenDependency
+        // appends "static" for a non-shared artifact and "debug" for a debug
+        // binary, in that order; getArtifactFiles collapses every non-debug build
+        // type to the empty string.
+        def classifier = "${platform}static${buildType == 'debug' ? 'debug' : ''}"
+        cppZipTasks[classifier] = tasks.register("zipCpp${suffix}", Zip) {
+            group = 'distribution'
+            description = "Package the ${platform} ${buildType} archive as a maven artifact."
+            dependsOn compileTask
+            archiveBaseName = 'tempo-cpp'
+            archiveVersion = project.version.toString()
+            archiveClassifier = classifier
+            destinationDirectory = cppStageDir
+            // Flattened: check.py splits every zip entry on '/'
+            // and demands exactly [os, arch, static, libfile], so MSVC's
+            // Release/ subdirectory would push the archive to five components
+            // and fail submission.
+            from(buildDir) {
+                include '**/libtempo.a', '**/tempo.lib'
+                eachFile { it.path = cppPlatformDirs[platform] + '/static/' + it.name }
+                includeEmptyDirs = false
+            }
+            from(distributionLicenseFiles)
+        }
+    }
+}
+
+// Package all of cpp/include so `#include <tempo/Tempo.h>` and its dependencies
+// resolve from the artifact. The file tree includes new headers automatically.
+def zipCppHeaders = tasks.register('zipCppHeaders', Zip) {
+    group = 'distribution'
+    description = 'Package the public C++ headers as a maven artifact.'
+    archiveBaseName = 'tempo-cpp'
+    archiveVersion = project.version.toString()
+    archiveClassifier = 'headers'
+    destinationDirectory = cppStageDir
+    from(file('../cpp/include'))
+    from(distributionLicenseFiles)
+}
+
+// Package sources for stepping into methods such as Replanner::tick with the
+// WPILib VS Code debugger.
+def zipCppSources = tasks.register('zipCppSources', Zip) {
+    group = 'distribution'
+    description = 'Package the C++ sources for debugger step-through.'
+    archiveBaseName = 'tempo-cpp'
+    archiveVersion = project.version.toString()
+    archiveClassifier = 'sources'
+    destinationDirectory = cppStageDir
+    from(file('../cpp/src'))
+    from(distributionLicenseFiles)
+}
+
+// Package the Rust core as a shared library in one zip per platform. Release
+// and debug classifiers both carry the release-built planner. Linux libraries
+// retain the filename libtempo_core.so in both because cpp/src/Native.cpp
+// passes that name to dlopen.
+def coreZipTasks = [:]
+def coreArtifactSources = [
+    (wpilibRobotPlatform): [
+        is2027 ? rustSystemcoreReleaseDir : rustRoboRioReleaseDir,
+        'libtempo_core.so',
+        is2027 ? 'buildRustSystemcore' : 'buildRustRoboRio',
+    ],
+    'linuxx86-64'  : [rustReleaseDir, 'libtempo_core.so', 'buildRust'],
+    'windowsx86-64': [rustWindowsReleaseDir, 'tempo_core.dll', 'buildRustWindows'],
+    'osxuniversal' : [rustMacUniversalDir, 'libtempo_core.dylib', 'buildRustMacUniversal'],
+]
+// register core artifacts only for available toolchains. A skipped cross-build
+// cannot supply the library required by the artifact's binaryPlatforms entry.
+def coreToolchainPresent = [
+    (wpilibRobotPlatform): is2027
+        ? executableAvailable(systemcoreGccPath)
+        : (frcGcc?.exists() ?: false),
+    'linuxx86-64'  : hostCppPlatform == 'linuxx86-64',
+    'windowsx86-64': executableAvailable(mingwGccPath),
+    'osxuniversal' : hostOsFamily == 'macos',
+]
+coreArtifactSources.each { String platform, List spec ->
+    def (File sourceDir, String libFile, String producer) = spec
+    if (!coreToolchainPresent[platform]) return
+    ['', 'debug'].each { String buildType ->
+        def suffix = platform.split('-').collect { it.capitalize() }.join('') +
+            buildType.capitalize()
+        def classifier = "${platform}${buildType}"
+        coreZipTasks[classifier] = tasks.register("zipCore${suffix}", Zip) {
+            group = 'distribution'
+            description = "Package the ${platform} Rust core as a shared maven artifact."
+            dependsOn tasks.named(producer)
+            archiveBaseName = 'tempo-core'
+            archiveVersion = project.version.toString()
+            archiveClassifier = classifier
+            destinationDirectory = cppStageDir
+            from(sourceDir) {
+                include libFile
+                into cppPlatformDirs[platform] + '/shared'
+            }
+            from(distributionLicenseFiles)
+        }
+    }
+}
+
+// Import binary classifiers from the inbox. Headers and sources come from
+// this checkout so each publication carries one copy matching its source tree.
+def cppInboxArtifacts = { String baseName, java.util.regex.Pattern classifiers ->
+    if (!cppInboxDir.isDirectory()) return [:]
+    def found = [:]
+    def prefix = "${baseName}-${project.version}-"
+    cppInboxDir.listFiles()?.each { File f ->
+        if (!f.name.startsWith(prefix) || !f.name.endsWith('.zip')) return
+        def classifier = f.name.substring(prefix.length(), f.name.length() - 4)
+        if (classifier ==~ classifiers) found[classifier] = f
+    }
+    found
+}
+def cppInboxZips = cppInboxArtifacts('tempo-cpp', ~/.+static(debug)?/)
+def coreInboxZips = cppInboxArtifacts('tempo-core', ~/(?!.*static).+/)
+
+// The macOS native of the JAR is the universal dylib of the C++ line's
+// tempo-core osxuniversal archive, which only a macOS host builds
+// (buildRustMacUniversal). A Linux or Windows build takes it from the inbox,
+// where the release workflow's macOS job puts it. Without the archive the
+// resource directory is emptied, so a JAR never carries a dylib older than
+// its other natives; on a macOS host with no archive, copyNative's library for
+// that host stays.
+def macCoreInboxZip = coreInboxZips['osxuniversal']
+def copyNativeMac = tasks.register('copyNativeMac') {
+    group = 'build'
+    description = 'Copy the macOS universal dylib from the tempo-core inbox archive into the JAR resources.'
+    mustRunAfter tasks.named('copyNative')
+    def zip = macCoreInboxZip
+    def outDir = macResourceDir
+    def onMac = hostOsFamily == 'macos'
+    // a macOS host's copyNative writes the same directory, so it is no declared
+    // output of either task's alone and this one runs every time
+    outputs.upToDateWhen { false }
+    doLast {
+        if (zip == null) {
+            if (!onMac) project.delete(outDir)
+            return
+        }
+        project.copy {
+            from(zipTree(zip)) {
+                include 'osx/universal/shared/libtempo_core.dylib'
+                eachFile { path = name }
+                includeEmptyDirs = false
+            }
+            into outDir
+        }
+    }
+}
+tasks.named('processResources') {
+    dependsOn copyNativeMac
+}
+
+// the C++ and core publications use the same maven-publish routes as the JAR,
+// including `publishToMavenLocal` and the vendordep repository.
+publishing {
+    publications {
+        cpp(MavenPublication) {
+            groupId = 'com.tempo'
+            artifactId = 'tempo-cpp'
+            version = project.version.toString()
+            artifact(zipCppHeaders) { classifier = 'headers'; extension = 'zip' }
+            artifact(zipCppSources) { classifier = 'sources'; extension = 'zip' }
+            cppZipTasks.each { String cls, task ->
+                artifact(task) { classifier = cls; extension = 'zip' }
+            }
+            cppInboxZips.each { String cls, File f ->
+                if (cppZipTasks.containsKey(cls)) return
+                artifact(f) { classifier = cls; extension = 'zip' }
+            }
+        }
+        core(MavenPublication) {
+            groupId = 'com.tempo'
+            artifactId = 'tempo-core'
+            version = project.version.toString()
+            coreZipTasks.each { String cls, task ->
+                artifact(task) { classifier = cls; extension = 'zip' }
+            }
+            coreInboxZips.each { String cls, File f ->
+                if (coreZipTasks.containsKey(cls)) return
+                artifact(f) { classifier = cls; extension = 'zip' }
+            }
+        }
+    }
+}
+
+// Emit binaryPlatforms from the published artifact classifiers. Listing a
+// platform without its artifact causes a Maven 404 during dependency resolution.
+def publishedCppPlatforms = (cppZipTasks.keySet() + cppInboxZips.keySet())
+    .collect { it.replaceAll(/static(debug)?$/, '') }.toSet().toSorted()
+def publishedCorePlatforms = (coreZipTasks.keySet() + coreInboxZips.keySet())
+    .collect { it.replaceAll(/debug$/, '') }.findAll { it }.toSet().toSorted()
+
+// the headers artifact is self-contained.
+//
+// every Tempo include must resolve within the headers zip. The check rejects
+// references to deleted headers or unpublished files under cpp/src and runs
+// as part of `check` without requiring a C++ toolchain.
+def verifyCppHeaders = tasks.register('verifyCppHeaders') {
+    group = 'verification'
+    description = 'Assert every published C++ header only includes other published C++ headers.'
+    dependsOn zipCppHeaders
+    def headersZipFile = zipCppHeaders.flatMap { it.archiveFile }
+    doLast {
+        // Inspect the published artifact's include graph.
+        def entries = [] as Set
+        def texts = [:]
+        new java.util.zip.ZipFile(headersZipFile.get().asFile).withCloseable { zip ->
+            zip.entries().each { e ->
+                if (e.directory) return
+                entries << e.name
+                if (e.name.startsWith('tempo/')) {
+                    texts[e.name] = zip.getInputStream(e).getText('UTF-8')
+                }
+            }
+        }
+        def dangling = []
+        texts.each { String name, String text ->
+            def dir = name.contains('/') ? name.substring(0, name.lastIndexOf('/') + 1) : ''
+            text.readLines().eachWithIndex { String line, int i ->
+                // Quoted includes identify Tempo headers by relative path
+                // ("Aim.h", "../Aim.h", "detail/HeadingSpec.h") or full path
+                // ("tempo/Composer.h"). Also check <tempo/...> includes.
+                def m = line =~ /^\s*#\s*include\s*("([^"]+)"|<(tempo\/[^>]+)>)/
+                if (!m) return
+                def target = m[0][2] ?: m[0][3]
+                def resolved = java.nio.file.Paths.get(dir, target).normalize().toString()
+                if (entries.contains(target) || entries.contains(resolved)) return
+                dangling << "${name}:${i + 1}: #include \"${target}\""
+            }
+        }
+        if (dangling) {
+            throw new GradleException(
+                "[tempo] ${dangling.size()} published header(s) include a Tempo header that is " +
+                "NOT in the headers artifact. A team gets 'file not found' on their first " +
+                "build; this repo compiles because cpp/src is on disk here.\n  " +
+                dangling.join('\n  '))
+        }
+        logger.lifecycle("[tempo] headers artifact: ${texts.size()} headers, include graph closed")
+    }
+}
+
+// `check` verifies header closure; release tasks also verify platform coverage.
+tasks.named('check') { dependsOn verifyCppHeaders }
+
+// broken links, malformed tags and stray HTML fail the build; a member without a comment
+// does not. The FFI mirrors in com.tempo.internal carry fields whose meanings
+// are defined by the Rust records they mirror.
+tasks.named('javadoc', Javadoc) {
+    options.addBooleanOption('Xdoclint:all,-missing', true)
+    options.addBooleanOption('Werror', true)
+}
+tasks.named('check') { dependsOn javadoc }
+
+// the WPILib C++ adapter's compile gate.
+//
+// cpp/src/wpi/{TempoCommand,Setlist,TempoAutos,Pose}.cpp requires TEMPO_BUILD_WPILIB=ON.
+// the recorded core-suite configuration used that flag OFF for 313 tests,
+// excluding 1,098 lines of adapter code from compilation.
+//
+// `check` depends on the host buildCpp release task with TEMPO_BUILD_WPILIB=ON
+// and headers resolved through Maven for the selected year. `gradlew build`
+// compiles against 2026 headers on JDK 17 and 2027 headers on JDK 25, including
+// in CI. Recorded times: 7s from an empty C++ build tree, 2s up-to-date.
+// only the host desktop toolchain is required for this gate.
+// the packaged-consumer example also links the adapter and runs its
+// tests (23 GoogleTests in the recorded gate run).
+def checkWpiAdapter = tasks.register('checkWpiAdapter') {
+    group = 'verification'
+    description = 'Compile the WPILib C++ adapter (cpp/src/wpi) against real WPILib headers.'
+    def adapterSources = ['TempoCommand.cpp', 'Setlist.cpp', 'TempoAutos.cpp', 'Pose.cpp']
+    def skipRequested = project.hasProperty('skipCppAdapterCheck')
+    def buildTask = hostCppRelease.task
+    def buildDir = hostCppRelease.dir
+    if (buildTask != null && !skipRequested) {
+        dependsOn buildTask
+    }
+    doLast {
+        // a missing toolchain fails the gate unless -PskipCppAdapterCheck is set.
+        if (buildTask == null) {
+            def why = executableAvailable('cmake')
+                ? "no C++ toolchain for ${hostCppPlatform} was resolved"
+                : 'cmake is not on PATH'
+            def msg = "[tempo] the WPILib C++ adapter (cpp/src/wpi, ${adapterSources.size()} " +
+                "translation units) could NOT be compiled: ${why}. Nothing else in this repo " +
+                "compiles it -- the desktop ctest build sets TEMPO_BUILD_WPILIB=OFF -- so this " +
+                "is not a skippable step, it is the only gate on that tree.\n" +
+                "  Install cmake and a C++ compiler, or re-run with -PskipCppAdapterCheck to " +
+                "accept an unverified adapter."
+            if (skipRequested) {
+                logger.warn("WARNING -- ${msg}")
+                return
+            }
+            throw new GradleException(msg)
+        }
+        if (skipRequested) {
+            logger.warn('[tempo] WARNING: -PskipCppAdapterCheck given; the WPILib C++ adapter ' +
+                'was NOT compiled by this build.')
+            return
+        }
+        // check CMakeCache.txt to confirm the compiled archive includes the
+        // adapter, including when the build tree was configured manually.
+        def cache = new File(buildDir, 'CMakeCache.txt')
+        if (!cache.isFile()) {
+            throw new GradleException("[tempo] no CMakeCache.txt in ${buildDir}")
+        }
+        def cacheLines = cache.readLines()*.trim()
+        ['TEMPO_BUILD_WPILIB', 'TEMPO_WPILIB_IN_CORE'].each { String flag ->
+            if (!cacheLines.contains("${flag}:BOOL=ON".toString())) {
+                throw new GradleException(
+                    "[tempo] ${buildDir} was configured with ${flag} not ON, so cpp/src/wpi was " +
+                    "not part of this compile. The adapter is unbuilt and unverified.")
+            }
+        }
+        // MSVC is a multi-config generator and buries the archive in a
+        // per-configuration subdirectory, so walk rather than name a path.
+        def archives = []
+        buildDir.eachFileRecurse { File f ->
+            if (f.name == 'libtempo.a' || f.name == 'tempo.lib') archives << f
+        }
+        if (archives.isEmpty()) {
+            throw new GradleException("[tempo] no tempo archive under ${buildDir}")
+        }
+        logger.lifecycle("[tempo] WPILib C++ adapter compiled for ${hostCppPlatform} against " +
+            "WPILib ${wpilibVersion} headers: ${adapterSources.join(', ')}")
+    }
+}
+
+tasks.named('check') { dependsOn checkWpiAdapter }
+
+// check.py's strong-symbol rule, applied to every static archive built here. A
+// strong frc:: definition duplicates WPILib code and risks an ODR collision.
+//
+// check.py accepts STB_WEAK and inspects only STB_GLOBAL definitions.
+// the measured debug archive carries ~21 weak frc:: symbols from
+// inline Rotation2d and units:: constructors: -O2 folds them away,
+// while -O0 emits definitions that weak linkage deduplicates at final link.
+def checkCppFrcSymbols = tasks.register('checkCppFrcSymbols') {
+    group = 'verification'
+    description = 'Reject a locally built static archive that defines a WPILib (frc::) symbol.'
+    cppZipTasks.each { cls, t -> dependsOn t }
+    doLast {
+        cppLocalPlatforms.each { String platform, String cxx ->
+            def nm = cxx ? cxxFor(cxx).replaceAll(/g\+\+(\.exe)?$/, 'nm$1') : 'nm'
+            if (!executableAvailable(nm)) {
+                logger.info("[tempo] no ${nm}; skipping the frc-symbol check for ${platform}")
+                return
+            }
+            ['release', 'debug'].each { String buildType ->
+                def archive = new File(cppDistDir, "build/${platform}-${buildType}/libtempo.a")
+                if (!archive.isFile()) return
+                def proc = [nm, '--defined-only', archive.absolutePath].execute()
+                def out = new StringWriter()
+                proc.consumeProcessOutput(out, new StringWriter())
+                proc.waitForOrKill(120_000)
+                // nm prints "<addr> <type> <name>"; an uppercase type is a
+                // global binding, and W/V are the weak ones.
+                def offenders = out.toString().readLines().findAll { String l ->
+                    def m = l =~ /^\S*\s+(\S)\s+(\S+)$/
+                    if (!m) return false
+                    def (type, symbol) = [m[0][1], m[0][2]]
+                    if (!(type ==~ /[A-Z]/) || type in ['W', 'V', 'U']) return false
+                    symbol.startsWith('_ZN3frc') || symbol.startsWith('_ZNK3frc')
+                }
+                if (offenders) {
+                    throw new GradleException(
+                        "[tempo] ${archive.name} (${platform} ${buildType}) DEFINES " +
+                        "${offenders.size()} symbol(s) in namespace frc, e.g. " +
+                        "${offenders.first().trim()}. vendor-json-repo's check.py rejects that, " +
+                        "and a robot program linking it risks an ODR collision with its own " +
+                        "wpilibc. Something in the adapter started emitting a WPILib definition " +
+                        "instead of referencing one.")
+                }
+            }
+        }
+    }
+}
+
+// Verify C++ artifact layout and platform coverage before publication.
+def verifyCppPackaging = tasks.register('verifyCppPackaging') {
+    group = 'verification'
+    description = "Assert the C++ artifacts cover every platform a WPILib ${wpilibYear} team builds for."
+    dependsOn verifyCppHeaders
+    dependsOn checkCppFrcSymbols
+    cppZipTasks.each { cls, t -> dependsOn t }
+    coreZipTasks.each { cls, t -> dependsOn t }
+    def builtYear = wpilibYear
+    def robotPlatform = wpilibRobotPlatform
+    // label -> [the zip, the libType directory its library must sit under]
+    def binaryZips = [:]
+    cppZipTasks.each { String cls, t -> binaryZips["tempo-cpp:${cls}"] = [t.flatMap { it.archiveFile }, 'static'] }
+    coreZipTasks.each { String cls, t -> binaryZips["tempo-core:${cls}"] = [t.flatMap { it.archiveFile }, 'shared'] }
+    cppInboxZips.each { String cls, File f -> binaryZips["tempo-cpp:${cls}"] = [f, 'static'] }
+    coreInboxZips.each { String cls, File f -> binaryZips["tempo-core:${cls}"] = [f, 'shared'] }
+    doLast {
+        // match check.py's required [os, arch, shared|static, libfile] layout.
+        // this also rejects archives containing licenses without a library.
+        binaryZips.each { String label, List spec ->
+            def (zipRef, String libType) = spec
+            def zipFile = zipRef instanceof File ? zipRef : zipRef.get().asFile
+            def platform = label.substring(label.indexOf(':') + 1)
+                .replaceAll(/static(debug)?$/, '').replaceAll(/debug$/, '')
+            def missingLicenses = missingLicenseFiles(zipFile, '')
+            if (missingLicenses) {
+                throw new GradleException(
+                    "[tempo] ${label}: ${zipFile.name} lacks ${missingLicenses.join(', ')} at its root. " +
+                    "The library in it contains the CORE-MATH port, whose notice must ship with it. " +
+                    "Rebuild the archive (a stale zip in ${cppInboxDir} predates the notice).")
+            }
+            def expectedDir = cppPlatformDirs[platform]
+            if (!expectedDir) {
+                throw new GradleException(
+                    "[tempo] ${label}: '${platform}' is not a WPILib platform name.")
+            }
+            def wanted = "${expectedDir}/${libType}".toString()
+            def libs = []
+            new java.util.zip.ZipFile(zipFile).withCloseable { zip ->
+                zip.entries().each { e ->
+                    def parts = e.name.split('/')
+                    if (parts.length == 4 && parts[0..2].join('/') == wanted) libs << e.name
+                }
+            }
+            if (!libs) {
+                throw new GradleException(
+                    "[tempo] ${zipFile.name} carries no library at ${wanted}/. " +
+                    "vendor-json-repo's check.py resolves exactly that path and would " +
+                    "reject this artifact, and a team's build would link nothing out of it.")
+            }
+        }
+        logger.lifecycle("[tempo] ${binaryZips.size()} binary artifact(s) carry a library at the path check.py resolves")
+
+        logger.lifecycle("[tempo] tempo-cpp platforms: " +
+            (publishedCppPlatforms ? publishedCppPlatforms.join(', ') : 'NONE'))
+        logger.lifecycle("[tempo] tempo-core platforms: " +
+            (publishedCorePlatforms ? publishedCorePlatforms.join(', ') : 'NONE'))
+
+        def bypassFor = { String platform ->
+            'allowMissingCpp' + platform.split('-').collect { it.capitalize() }.join('')
+        }
+        requiredCppPlatforms.each { String platform ->
+            def missing = []
+            if (!publishedCppPlatforms.contains(platform)) missing << 'tempo-cpp'
+            if (!publishedCorePlatforms.contains(platform)) missing << 'tempo-core'
+            if (!missing) return
+            def how = platform == robotPlatform
+                ? "Install the WPILib ${builtYear} robot toolchain and rebuild"
+                : "Run `./gradlew publishToMavenLocal` on a ${platform} machine and drop its " +
+                  "zips into ${cppInboxDir} (or -PcppArtifactInbox=)"
+            def msg = "the WPILib ${builtYear} C++ release has no ${missing.join(' and ')} " +
+                "artifact for ${platform}. Teams on that platform cannot build at all, and " +
+                "${platform == robotPlatform ? 'that platform is the robot itself' : 'that platform is a desktop simulation target'}. " +
+                "${how}, or pass -P${bypassFor(platform)} for a partial build."
+            if (findProperty(bypassFor(platform)) != null) {
+                logger.warn("[tempo] ${msg} (bypassed by -P${bypassFor(platform)})")
+            } else {
+                throw new GradleException("[tempo] ${msg}")
+            }
+        }
+
+        // every published platform needs its debug half too, or the team's first
+        // `./gradlew build` (which builds both binaries) 404s on the classifier.
+        (publishedCppPlatforms + publishedCorePlatforms).toSet().each { String platform ->
+            def haveCpp = cppZipTasks.containsKey("${platform}static") ||
+                cppInboxZips.containsKey("${platform}static")
+            def haveCppDebug = cppZipTasks.containsKey("${platform}staticdebug") ||
+                cppInboxZips.containsKey("${platform}staticdebug")
+            if (haveCpp != haveCppDebug) {
+                throw new GradleException(
+                    "[tempo] tempo-cpp ${platform} has only its " +
+                    "${haveCpp ? 'release' : 'debug'} half. A GradleRIO project builds both.")
+            }
+        }
+    }
+}
+
+// Vendordep: the release output is a hostable directory, not an archive.
+//
+// `./gradlew vendordep` assembles one directory per WPILib line:
+//
+//   2026                 dist/vendordep/                      Tempo.json
+//   2027, bundle alphaN  dist/vendordep-wpilib2027-alphaN/    Tempo-wpilib2027-alphaN.json
+//
+// each holding
+//
+//   <descriptor>.json  GradleRIO vendordep descriptor (mavenUrls empty unless
+//                      -PpublicRelease)
+//   maven/             maven-layout repo holding com.tempo:tempo-java, -cpp, -core
+//   README.md          where each piece goes
+//
+// every line has its own artifact version, descriptor file name, name and
+// uuid, so the directories merge into one hosted repository without a clash.
+// a team copies the descriptor for its WPILib into the robot project's
+// vendordeps/ folder; Gradle resolves the artifacts from the maven repository.
+// A public release (-PpublicRelease) is served from https://maven.tempofrc.com:
+// each line's maven/ tree merges into the host's root and its descriptor sits
+// beside it, so the descriptor's mavenUrls entry and jsonUrl both resolve and
+// the one-click URL install works. The release tooling does that merge and
+// upload. The uuid, the artifact coordinates, and every team's build.gradle
+// are the same for hosted and offline installs.
+//
+// the release refuses to assemble without the full native matrix; a desk build
+// missing a cross toolchain needs the matching escape hatch, e.g.
+// -PallowMissingWindowsNative.
+
+// fixed for the lifetime of the project. GradleRIO identifies a vendordep by
+// uuid, not by filename: change this and every robot project that already has
+// Tempo installed gets a second, conflicting copy. Never regenerate it. The
+// 2026 line uses this one; each 2027 bundle row carries its own.
+def tempoVendordepUuid = '4f4207fb-0f71-4b90-a5e6-03e0fe2782f3'
+
+// the descriptor this build writes. A 2027 name carries the WPILib version, so
+// GradleRIO's year error ("Vendor Dependency <name> has invalid year ...") names
+// the alpha the installed file was built for.
+def vendordepUuids = [tempoVendordepUuid] + wpilib2027Bundles.values()*.vendordepUuid
+if (vendordepUuids.toSet().size() != vendordepUuids.size() || vendordepUuids.any { !it }) {
+    throw new GradleException("[tempo] every WPILib line needs its own vendordep uuid; got ${vendordepUuids}")
+}
+def vendordepLine = is2027
+    ? [fileName: tempoVendordepFile(wpilib2027BundleId),
+       name    : "Tempo (WPILib ${wpilib2027.wpilibVersion})".toString(),
+       uuid    : wpilib2027.vendordepUuid,
+       distDir : "vendordep-wpilib2027-${wpilib2027BundleId}".toString()]
+    : [fileName: tempoVendordepFile(null),
+       name    : 'Tempo',
+       uuid    : tempoVendordepUuid,
+       distDir : 'vendordep']
+
+// Public releases require nonempty mavenUrls and jsonUrl values for
+// vendor-json-repo's schema check and for the URL install. -PpublicRelease
+// fills both with the public host: the Maven repository at its root and each
+// descriptor beside it under its own file name,
+//   2026                 https://maven.tempofrc.com/Tempo.json
+//   2027, bundle alphaN  https://maven.tempofrc.com/Tempo-wpilib2027-alphaN.json
+// Without it both stay empty, which private and offline builds rely on.
+// -PvendordepMavenUrl and -PvendordepJsonUrl override either value.
+def publicMavenHost = 'https://maven.tempofrc.com'
+def publicRelease = findProperty('publicRelease') != null
+def vendordepMavenUrl = (findProperty('vendordepMavenUrl') as String) ?:
+    (publicRelease ? publicMavenHost : '')
+def vendordepJsonUrl = (findProperty('vendordepJsonUrl') as String) ?:
+    (publicRelease ? "${publicMavenHost}/${vendordepLine.fileName}".toString() : '')
+
+// two Maven repositories on disk. The stage (build/vendordep-stage/) is the
+// working repository the examples, CI and local consumers resolve from; each
+// publish adds to it and nothing clears it, so one publish never removes what
+// another left there. The release repository (build/vendordep-release/<line>/)
+// belongs to `vendordep` alone: cleared before each release publish so no old
+// version leaks into a release, and kept per WPILib line.
+def vendordepStageDir = layout.buildDirectory.dir('vendordep-stage').get().asFile
+def vendordepMavenDir = new File(vendordepStageDir, 'maven')
+def vendordepReleaseDir = layout.buildDirectory.dir("vendordep-release/${vendordepLine.distDir}").get().asFile
+def vendordepReleaseMavenDir = new File(vendordepReleaseDir, 'maven')
+def vendordepDistDir = new File(layout.projectDirectory.dir('dist').asFile, vendordepLine.distDir)
+
+publishing {
+    repositories {
+        maven {
+            name = 'tempoVendordep'
+            url = uri(vendordepMavenDir)
+        }
+        maven {
+            name = 'tempoVendordepRelease'
+            url = uri(vendordepReleaseMavenDir)
+        }
+    }
+}
+
+// the release also requires the Windows DLL for desktop simulation.
+// `publishToMavenLocal` permits builds without MinGW.
+def verifyWindowsNative = tasks.register('verifyWindowsNative') {
+    group = 'verification'
+    description = 'Assert the released JAR also carries the Windows simulation native.'
+    dependsOn tasks.named('jar')
+    doLast {
+        def jarFile = tasks.jar.archiveFile.get().asFile
+        if (packagedNatives(jarFile).any { it.startsWith("${windowsJnaPrefix}/") }) return
+        def msg = "${jarFile.name} contains NO Windows native (${windowsJnaPrefix}/tempo_core.dll). " +
+            "Teams on Windows get an UnsatisfiedLinkError the first time they run the " +
+            "simulator. Install the MinGW-w64 toolchain (x86_64-w64-mingw32-gcc) and rebuild, " +
+            "or pass -PallowMissingWindowsNative for a desk build."
+        if (findProperty('allowMissingWindowsNative') != null) {
+            logger.warn("[tempo] ${msg} (bypassed by -PallowMissingWindowsNative)")
+        } else {
+            throw new GradleException("[tempo] ${msg}")
+        }
+    }
+}
+
+// the release also requires the macOS dylib for desktop simulation, with both
+// CPU slices. A Mach-O universal file starts with the big-endian magic
+// 0xCAFEBABE and a count, then one 20-byte entry per slice whose first field
+// is the CPU type: 0x01000007 x86-64, 0x0100000C arm64.
+def verifyMacNative = tasks.register('verifyMacNative') {
+    group = 'verification'
+    description = 'Assert the released JAR also carries the macOS simulation native for both CPUs.'
+    dependsOn tasks.named('jar')
+    def entryName = "${macResourcePrefix}/libtempo_core.dylib".toString()
+    doLast {
+        def jarFile = tasks.jar.archiveFile.get().asFile
+        def problem = null
+        new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+            def entry = zip.getEntry(entryName)
+            if (entry == null) {
+                problem = "contains NO macOS native (${entryName})"
+                return
+            }
+            def header = new DataInputStream(zip.getInputStream(entry))
+            def cpus = [] as Set
+            try {
+                if (header.readInt() == (int) 0xCAFEBABE) {
+                    def slices = header.readInt()
+                    for (int i = 0; i < Math.min(slices, 8); i++) {
+                        cpus << header.readInt()
+                        header.skipBytes(16)
+                    }
+                }
+            } finally {
+                header.close()
+            }
+            if (!cpus.containsAll([0x01000007, 0x0100000C])) {
+                problem = "carries a ${entryName} that is not a universal dylib with x86-64 and arm64 slices"
+            }
+        }
+        if (problem == null) return
+        def msg = "${jarFile.name} ${problem}. Teams on a Mac get a TempoLoadException the first " +
+            "time they run the simulator. Put tempo-core-${project.version}-osxuniversal.zip from " +
+            "the release workflow's macOS job (artifact tempo-cpp-<line>-macos-latest) into " +
+            "cpp/dist-inbox and rebuild, or pass -PallowMissingMacNative for a desk build."
+        if (findProperty('allowMissingMacNative') != null) {
+            logger.warn("[tempo] ${msg} (bypassed by -PallowMissingMacNative)")
+        } else {
+            throw new GradleException("[tempo] ${msg}")
+        }
+    }
+}
+
+def prepareVendordepRelease = tasks.register('prepareVendordepRelease', Delete) {
+    group = 'distribution'
+    description = 'Clear this line\'s release repository so old versions never leak into a new release.'
+    delete vendordepReleaseDir
+}
+
+// a release publish lands in a freshly cleared directory, and inherits the
+// native-packaging gate from the withType() wiring above.
+tasks.withType(org.gradle.api.publish.maven.tasks.PublishToMavenRepository).configureEach {
+    if (name.endsWith('ToTempoVendordepReleaseRepository')) {
+        dependsOn prepareVendordepRelease
+    }
+}
+
+def generateVendordepJson = tasks.register('generateVendordepJson') {
+    group = 'distribution'
+    description = 'Write the GradleRIO vendordep descriptor into the stage.'
+    // the stage is never cleared, and the descriptor reads Gradle properties
+    // (the maven and json URLs) it declares no inputs for, so it is written
+    // on every run rather than kept from an earlier one.
+    outputs.upToDateWhen { false }
+    def outFile = new File(vendordepStageDir, vendordepLine.fileName)
+    def descriptorName = vendordepLine.name
+    def descriptorUuid = vendordepLine.uuid
+    def projectVersion = version.toString()
+    def buildingFor2027 = is2027
+    // GradleRIO 2027 reads `wpilibYear`; 2026 reads `frcYear`. The 2027 value
+    // is the year the bundle's GradleRIO expects ("2027_alpha5" for alpha-6),
+    // matching the vendor-json-repo folder and ~/wpilib install directory. The
+    // bundle table supplies this value alongside the compilation version.
+    //
+    // native-utils' WPIVendorDepsExtension.validateDependencies() uses
+    // String.equals against GradleRIO's convention and throws
+    // InvalidVendorDepYearException while the plugin applies on a mismatch.
+    // using `frcYear` in 2027 leaves JsonDependency.wpilibYear null and fails
+    // the comparison as "invalid year null".
+    def yearKey = buildingFor2027 ? 'wpilibYear' : 'frcYear'
+    def yearValue = buildingFor2027 ? wpilib2027.wpilibYear : '2026'
+    def mavenUrl = vendordepMavenUrl
+    def jsonUrlValue = vendordepJsonUrl
+    def cppPlatforms = publishedCppPlatforms
+    def corePlatforms = publishedCorePlatforms
+    outputs.file(outFile)
+    doLast {
+        def descriptor = [
+            fileName        : outFile.name,
+            name            : descriptorName,
+            version         : projectVersion,
+            uuid            : descriptorUuid,
+        ]
+        descriptor[yearKey] = yearValue
+        descriptor.putAll([
+            // without hosted URLs, artifacts resolve from the adjacent maven/
+            // directory. -PpublicRelease, -PvendordepMavenUrl and
+            // -PvendordepJsonUrl set the URLs.
+            mavenUrls       : mavenUrl ? [mavenUrl] : [],
+            jsonUrl         : jsonUrlValue,
+            javaDependencies: [[
+                groupId   : 'com.tempo',
+                artifactId: 'tempo-java',
+                version   : projectVersion,
+            ]],
+            // the Java native travels inside the JAR as a JNA classpath resource.
+            jniDependencies : [],
+            cppDependencies : [
+                [
+                    groupId             : 'com.tempo',
+                    artifactId          : 'tempo-cpp',
+                    version             : projectVersion,
+                    // the library file's base name, decorated per platform:
+                    // libtempo.a on Linux and macOS, tempo.lib on Windows.
+                    libName             : 'tempo',
+                    headerClassifier    : 'headers',
+                    sourcesClassifier   : 'sources',
+                    sharedLibrary       : false,
+                    // Permit configuration of unrelated coprocessor targets.
+                    // all 945 cppDependencies entries in the inspected
+                    // vendor-json-repo used true. verifyCppPackaging requires
+                    // artifacts for every supported robot and desktop platform.
+                    skipInvalidPlatforms: true,
+                    binaryPlatforms     : cppPlatforms,
+                ],
+                [
+                    groupId             : 'com.tempo',
+                    artifactId          : 'tempo-core',
+                    version             : projectVersion,
+                    libName             : 'tempo_core',
+                    // this C ABI binary has no headers. An absent headerClassifier
+                    // is INFO in check.py; one referencing a missing artifact is ERROR.
+                    sharedLibrary       : true,
+                    skipInvalidPlatforms: true,
+                    binaryPlatforms     : corePlatforms,
+                ],
+            ],
+        ])
+        outFile.parentFile.mkdirs()
+        // prettyPrint renders an empty list across three lines; collapse it so the
+        // file reads like every other vendordep JSON a team has in that folder.
+        outFile.text = groovy.json.JsonOutput.prettyPrint(
+            groovy.json.JsonOutput.toJson(descriptor)).replaceAll(/\[\s+\]/, '[]') + '\n'
+        logger.lifecycle("[tempo] wrote ${outFile}")
+    }
+}
+
+// the descriptor names this line's own artifacts, year and identity, so a team
+// that installs it gets the build for the WPILib it names and nothing else.
+def verifyVendordepDescriptor = tasks.register('verifyVendordepDescriptor') {
+    group = 'verification'
+    description = 'Assert the vendordep descriptor names this line\'s artifacts, wpilibYear and uuid.'
+    dependsOn generateVendordepJson
+    dependsOn 'publishMavenPublicationToTempoVendordepReleaseRepository',
+        'publishCppPublicationToTempoVendordepReleaseRepository',
+        'publishCorePublicationToTempoVendordepReleaseRepository'
+    def descriptorFile = new File(vendordepStageDir, vendordepLine.fileName)
+    def expectedVersion = version.toString()
+    def expectedYearKey = is2027 ? 'wpilibYear' : 'frcYear'
+    def expectedYear = is2027 ? wpilib2027.wpilibYear : '2026'
+    def expectedLine = vendordepLine
+    def mavenDir = vendordepReleaseMavenDir
+    doLast {
+        def json = new groovy.json.JsonSlurper().parse(descriptorFile)
+        def problems = []
+        if (json.fileName != descriptorFile.name) problems << "fileName is ${json.fileName}"
+        if (json.name != expectedLine.name) problems << "name is ${json.name}"
+        if (json.uuid != expectedLine.uuid) problems << "uuid is ${json.uuid}"
+        if (json.version != expectedVersion) problems << "version is ${json.version}"
+        if (json[expectedYearKey] != expectedYear) problems << "${expectedYearKey} is ${json[expectedYearKey]}"
+        def otherKey = expectedYearKey == 'wpilibYear' ? 'frcYear' : 'wpilibYear'
+        if (json.containsKey(otherKey)) problems << "it also carries ${otherKey}"
+        def deps = (json.javaDependencies ?: []) + (json.cppDependencies ?: [])
+        def expectedIds = ['tempo-java', 'tempo-cpp', 'tempo-core']
+        if (deps*.artifactId.sort() != expectedIds.sort()) problems << "artifacts are ${deps*.artifactId}"
+        deps.each { dep ->
+            if (dep.groupId != 'com.tempo' || dep.version != expectedVersion) {
+                problems << "${dep.groupId}:${dep.artifactId}:${dep.version}"
+            }
+            def pom = new File(mavenDir, "com/tempo/${dep.artifactId}/${dep.version}/${dep.artifactId}-${dep.version}.pom")
+            if (!pom.isFile()) problems << "no ${pom.name} in the release repository"
+        }
+        (json.javaDependencies ?: []).each { dep ->
+            ['sources', 'javadoc'].each { classifier ->
+                def jar = new File(mavenDir, "com/tempo/${dep.artifactId}/${dep.version}/" +
+                    "${dep.artifactId}-${dep.version}-${classifier}.jar")
+                if (!jar.isFile()) problems << "no ${jar.name} in the release repository"
+            }
+        }
+        if (problems) {
+            throw new GradleException("[tempo] ${descriptorFile.name} does not describe the " +
+                "${expectedVersion} line: ${problems.join('; ')}")
+        }
+        logger.lifecycle("[tempo] ${descriptorFile.name}: ${json.name}, ${expectedYearKey} " +
+            "${expectedYear}, com.tempo:{tempo-java,tempo-cpp,tempo-core}:${expectedVersion}")
+    }
+}
+
+def generateVendordepReadme = tasks.register('generateVendordepReadme') {
+    group = 'distribution'
+    description = 'Write the vendordep README into the stage.'
+    // one README.md serves every WPILib line, so it is written for the line
+    // of this run on every run.
+    outputs.upToDateWhen { false }
+    def outFile = new File(vendordepStageDir, 'README.md')
+    def projectVersion = version.toString()
+    def descriptorFile = vendordepLine.fileName
+    def cppPlatformsNote = publishedCppPlatforms ? publishedCppPlatforms.join(', ') : 'none in this build'
+    def otherLines = supportedWpilibLines.findAll { it.version != project.wpilibVersion }
+        .collect { "WPILib ${it.version}: `${it.vendordep}`" }.join('; ')
+    def lineNote = (is2027
+        ? "This vendordep is built for **WPILib ${wpilib2027.wpilibVersion}** on SystemCore. " +
+          "It is compiled against `org.wpilib:*:${wpilib2027.wpilibVersion}` for Java 25 and " +
+          "declares `wpilibYear: ${wpilib2027.wpilibYear}`, the year that version's " +
+          "GradleRIO requires. Another GradleRIO year fails configuration with " +
+          "`InvalidVendorDepYearException`. The matching WPILib install supplies a compatible " +
+          "JDK (`JAVA_HOME=~/wpilib/${wpilib2027.wpilibYear}/jdk`). WPILib 2027 does not " +
+          "run on a roboRIO; this artifact's robot native is SystemCore (aarch64, WPILib " +
+          "platform `linuxsystemcore`). A 2027 project that has the 2027 beta's `Tempo.json` " +
+          "(version `1.0.0-rc.1-wpilib2027`) must delete it before installing this " +
+          "descriptor.\n\n"
+        : "This vendordep is built for **WPILib 2026** (${wpilib2026Version} and later 2026 " +
+          "releases) on the roboRIO (armv7, WPILib platform `linuxathena`).\n\n") +
+        "Each WPILib version has its own Tempo vendordep and artifact version (${otherLines}). " +
+        "Install only the one for the robot project's WPILib. On another version, Tempo " +
+        "prints `[Tempo] This Tempo build targets WPILib ...` naming both versions and the " +
+        "vendordep to install, and refuses to run.\n\n"
+    outputs.file(outFile)
+    doLast {
+        outFile.parentFile.mkdirs()
+        outFile.text = """\
+# Tempo ${projectVersion} vendordep
+
+${lineNote}Install Tempo through its WPILib vendordep.
+
+- Copy `${descriptorFile}` into the robot project's `vendordeps/` folder.
+- `maven/` contains the repository Gradle resolves Tempo's artifacts from.
+  When `${descriptorFile}` has no hosted `mavenUrls`, make this repository reachable
+  and add it to the project's `repositories { }` block, e.g.
+  `maven { url = uri("<path-or-url>/maven") }`.
+  A hosted repository listed in `${descriptorFile}` under `mavenUrls` is resolved
+  through the descriptor. Hosting preserves the UUID and artifact coordinates.
+
+Run `./gradlew build`.
+
+## Java
+
+`import com.tempo.Tempo;` provides the Java API. The JAR carries native libraries
+for roboRIO, SystemCore, and Linux, Windows and macOS desktops. GradleRIO deploys them with
+`./gradlew deploy`. On a SystemCore image whose temp mount is read-only or
+`noexec`, extract the native and add
+`-Djava.library.path=/home/systemcore/tempo -Djna.library.path=/home/systemcore/tempo`.
+
+## C++
+
+`#include <tempo/Tempo.h>` provides the C++ API. `${descriptorFile}` declares two
+prebuilt artifacts that GradleRIO resolves for the robot project.
+
+- `com.tempo:tempo-cpp` is the wrapper, a static archive per platform. It links
+  into the robot program. Its headers and debugger sources come from the same
+  coordinate.
+- `com.tempo:tempo-core` is the Rust planner, a shared library. GradleRIO
+  installs it beside the simulation binary and deploys it to the robot.
+
+Platforms: ${cppPlatformsNote}. Both are published in release and debug, so
+`./gradlew build` and `./gradlew simulateNative` both resolve.
+
+nlohmann/json is a build-time dependency contained in the compiled wrapper
+archive. Robot projects consume the prebuilt archive without compiling it.
+"""
+        logger.lifecycle("[tempo] wrote ${outFile}")
+    }
+}
+
+tasks.register('vendordep', Sync) {
+    group = 'distribution'
+    description = 'Assemble the dist/vendordep*/ directory for this WPILib line: its descriptor plus the maven repository, hostable as-is.'
+
+    // the full native matrix, so the JAR in the release is the one a robot
+    // can actually run; verifyNativePackaging (reached through the publish)
+    // is what refuses to ship a JAR that is missing or stale.
+    dependsOn tasks.named('buildRust')
+    dependsOn tasks.named('buildRustRoboRio')
+    dependsOn tasks.named('buildRustSystemcore')
+    dependsOn tasks.named('buildRustWindows')
+    dependsOn tasks.named('jar')
+    dependsOn tasks.named('verifyNativePackaging')
+    dependsOn verifyWindowsNative
+    dependsOn verifyMacNative
+    dependsOn tasks.named('publishMavenPublicationToTempoVendordepReleaseRepository')
+    // the C++ line: its artifacts and the gate that refuses to ship a release
+    // missing a platform teams build for.
+    dependsOn tasks.named('publishCppPublicationToTempoVendordepReleaseRepository')
+    dependsOn tasks.named('publishCorePublicationToTempoVendordepReleaseRepository')
+    dependsOn verifyCppPackaging
+    dependsOn generateVendordepJson
+    dependsOn verifyVendordepDescriptor
+    dependsOn generateVendordepReadme
+
+    // the release repository, with this line's descriptor and README from
+    // the stage beside it.
+    from(vendordepReleaseMavenDir) { into 'maven' }
+    from(new File(vendordepStageDir, vendordepLine.fileName))
+    from(new File(vendordepStageDir, 'README.md'))
+    into vendordepDistDir
+
+    doLast {
+        logger.lifecycle("[tempo] vendordep release: ${vendordepDistDir}")
+    }
+}
+
+// Offline bundle: the same descriptor and repository as `vendordep`, zipped for
+// WPILib's offline install. Unzipped into a WPILib install folder
+// (~/wpilib/<year>, C:\Users\Public\wpilib\<year>), its maven/ merges into the
+// install's local repository, which GradleRIO always reads, and its vendordeps/
+// into the folder "Install new libraries (offline)" lists. Nothing else sits at
+// the root, since the root is the WPILib install folder itself.
+//
+// The name carries no version, so a release asset keeps one download URL:
+//   2026                 dist/Tempo-offline-2026.zip
+//   2027, bundle alphaN  dist/Tempo-offline-wpilib2027-alphaN.zip
+def offlineBundleName = is2027
+    ? "Tempo-offline-wpilib2027-${wpilib2027BundleId}.zip".toString()
+    : 'Tempo-offline-2026.zip'
+def offlineBundleFile = new File(layout.projectDirectory.dir('dist').asFile, offlineBundleName)
+
+// The tempo-java POM names third-party modules, and a team that installs offline
+// has only the WPILib install's maven folder and this zip to resolve them from.
+// Each one is therefore either a version that folder holds or a file of the zip.
+//
+// gson 2.13.1 is the version GradleRIO 2026.2.1, 2027.0.0-alpha-7 and
+// 2027.0.0-alpha-8 require themselves (their POMs name it), so an install that
+// can apply the plugin offline holds it, with its parent POM and its one
+// dependency, error_prone_annotations 2.38.0. GradleRIO 2027.0.0-alpha-6
+// requires gson 2.8.6, so that line's zip carries gson. No WPILib install
+// holds JNA, so every zip carries it.
+//
+// The copies are unmodified files from Maven Central. The zip names each with
+// its license in maven/com/tempo/THIRD-PARTY-NOTICES.txt, which also carries
+// the Apache License 2.0 text: the gson and error_prone_annotations jars
+// hold no copy of it.
+def offlineNoticesPath = 'maven/com/tempo/THIRD-PARTY-NOTICES.txt'
+def wpilibInstallHolds = (is2027 && wpilib2027BundleId == 'alpha6')
+    ? []
+    : ['com.google.code.gson:gson:2.13.1', 'com.google.errorprone:error_prone_annotations:2.38.0']
+def offlineThirdPartyDir = layout.buildDirectory.dir("offline-third-party/${vendordepLine.distDir}").get().asFile
+
+def stageOfflineThirdParty = tasks.register('stageOfflineThirdParty') {
+    group = 'distribution'
+    description = 'Stage the third-party jars and POMs the offline bundle carries, in maven layout.'
+    def held = wpilibInstallHolds
+    def outDir = offlineThirdPartyDir
+    def noticesPath = offlineNoticesPath
+    def apacheLicense = file('../LICENSE-APACHE')
+    inputs.file(apacheLicense)
+    outputs.dir(outDir)
+    outputs.upToDateWhen { false }
+    doLast {
+        project.delete(outDir)
+        def place = { String group, String name, String version, File file, String ext ->
+            def dir = new File(outDir, "maven/${group.replace('.', '/')}/${name}/${version}")
+            dir.mkdirs()
+            java.nio.file.Files.copy(file.toPath(), new File(dir, "${name}-${version}.${ext}").toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        }
+        // a module's POM, then each parent POM it inherits from; returns the
+        // licenses the nearest of them declares
+        def placePoms
+        placePoms = { String group, String name, String version ->
+            def pomFile = configurations.detachedConfiguration(
+                dependencies.create("${group}:${name}:${version}@pom")).singleFile
+            place(group, name, version, pomFile, 'pom')
+            def pom = new groovy.xml.XmlSlurper(false, false).parse(pomFile)
+            def licenses = pom.licenses.license.collect { "${it.name.text()} (${it.url.text()})".toString() }
+            def inherited = pom.parent.isEmpty() ? [] :
+                placePoms(pom.parent.groupId.text(), pom.parent.artifactId.text(), pom.parent.version.text())
+            licenses ?: inherited
+        }
+        // coordinate -> licenses, in coordinate order
+        def staged = new TreeMap<String, List<String>>()
+        configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.each { artifact ->
+            def id = artifact.moduleVersion.id
+            def coordinate = "${id.group}:${id.name}:${id.version}".toString()
+            if (!(artifact.id.componentIdentifier instanceof ModuleComponentIdentifier)) return
+            if (held.contains(coordinate)) return
+            place(id.group, id.name, id.version, artifact.file, artifact.extension)
+            def licenses = placePoms(id.group, id.name, id.version)
+            if (!licenses) {
+                throw new GradleException("[tempo] ${coordinate} declares no license in its POM or a " +
+                    "parent's; check that it may be redistributed before bundling it")
+            }
+            staged[coordinate] = licenses
+        }
+        def notices = new StringBuilder()
+        notices << 'Third-party libraries in this Tempo offline bundle\n\n'
+        notices << 'Tempo\'s Java library needs the libraries below. The bundle carries them, under\n'
+        notices << 'maven/, so a robot project builds on a computer with no internet. Each is an\n'
+        notices << 'unmodified copy of the file Maven Central serves under the same name.\n\n'
+        staged.each { coordinate, licenses ->
+            notices << coordinate << '\n'
+            licenses.each { notices << '    ' << it << '\n' }
+        }
+        notices << '\nJNA is offered under either of its two licenses, and its jar holds the text of\n'
+        notices << 'both under META-INF/. The text of the Apache License, Version 2.0 follows.\n\n'
+        notices << apacheLicense.getText('UTF-8')
+        def noticesFile = new File(outDir, noticesPath)
+        noticesFile.parentFile.mkdirs()
+        noticesFile.setText(notices.toString(), 'UTF-8')
+        logger.lifecycle("[tempo] offline bundle carries ${staged.keySet().join(', ')}")
+    }
+}
+
+def offlineBundleZip = tasks.register('offlineBundleZip', Zip) {
+    group = 'distribution'
+    description = 'Zip this WPILib line\'s vendordep as maven/ plus vendordeps/<descriptor>.json.'
+    dependsOn tasks.named('vendordep')
+    dependsOn stageOfflineThirdParty
+    from(new File(offlineThirdPartyDir, 'maven')) { into 'maven' }
+    archiveFileName = offlineBundleName
+    destinationDirectory = offlineBundleFile.parentFile
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from(new File(vendordepDistDir, 'maven')) { into 'maven' }
+    from(new File(vendordepDistDir, vendordepLine.fileName)) { into 'vendordeps' }
+}
+
+// every file the descriptor makes GradleRIO request, by native-utils' rules:
+//   javaDependencies  <artifact>-<version>.jar and .pom, plus the -sources and
+//                     -javadoc jars an IDE attaches for hover docs
+//   jniDependencies   .pom, then <platform> and <platform>debug, .jar or .zip
+//   cppDependencies   .pom, the header and sources zips, then per binary
+//                     platform <platform>[static][debug].zip, static unless
+//                     sharedLibrary
+// plus every file a Gradle .module names, and every module a POM in the zip
+// requires: a parent POM, and each compile or runtime dependency, in the zip
+// unless the WPILib install holds it (wpilibInstallHolds).
+// -PofflineBundlePath=<zip> checks another zip, such as a downloaded release asset.
+def offlineBundleProblems = { File zipFile ->
+    def problems = []
+    def zip = new java.util.zip.ZipFile(zipFile)
+    try {
+        def names = zip.entries().collect { it.name }.findAll { !it.endsWith('/') }
+        def present = names as Set
+        def stray = names.findAll { !it.startsWith('maven/') && !it.startsWith('vendordeps/') }
+        if (stray) problems << "outside maven/ and vendordeps/: ${stray.sort().join(', ')}"
+        def descriptors = names.findAll { it.startsWith('vendordeps/') }
+        if (descriptors.size() != 1 || !(descriptors[0] ==~ /vendordeps\/[^\/]+\.json/)) {
+            problems << "expected exactly one vendordeps/<name>.json, found ${descriptors}"
+            return [problems: problems]
+        }
+        def json = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry(descriptors[0])))
+        if (json.fileName != descriptors[0] - 'vendordeps/') {
+            problems << "${descriptors[0]} declares fileName ${json.fileName}"
+        }
+        def path = { Map dep, String classifier, String ext ->
+            "maven/${dep.groupId.replace('.', '/')}/${dep.artifactId}/${dep.version}/" +
+                "${dep.artifactId}-${dep.version}${classifier ? '-' + classifier : ''}.${ext}"
+        }
+        def needed = []
+        (json.javaDependencies ?: []).each { dep ->
+            needed << path(dep, null, 'jar') << path(dep, null, 'pom')
+            needed << path(dep, 'sources', 'jar') << path(dep, 'javadoc', 'jar')
+        }
+        (json.jniDependencies ?: []).each { dep ->
+            def ext = dep.isJar ? 'jar' : 'zip'
+            needed << path(dep, null, 'pom')
+            (dep.validPlatforms ?: []).each { p -> needed << path(dep, p, ext) << path(dep, "${p}debug", ext) }
+        }
+        (json.cppDependencies ?: []).each { dep ->
+            needed << path(dep, null, 'pom')
+            ['headerClassifier', 'sourcesClassifier'].each { if (dep[it]) needed << path(dep, dep[it], 'zip') }
+            def linkage = dep.sharedLibrary ? '' : 'static'
+            (dep.binaryPlatforms ?: []).each { p ->
+                needed << path(dep, "${p}${linkage}", 'zip') << path(dep, "${p}${linkage}debug", 'zip')
+            }
+        }
+        if (!needed) problems << "${descriptors[0]} declares no dependencies"
+        needed.findAll { !present.contains(it.toString()) }.each { problems << "missing ${it}" }
+        names.findAll { it.endsWith('.module') }.each { name ->
+            def module = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry(name)))
+            def dir = name.substring(0, name.lastIndexOf('/') + 1)
+            (module.variants ?: []).each { variant ->
+                (variant.files ?: []).each { file ->
+                    def target = java.nio.file.Paths.get(dir + file.url).normalize().toString().replace('\\', '/')
+                    if (!present.contains(target)) problems << "${name} names missing ${target}"
+                }
+            }
+        }
+        def thirdParty = [] as Set
+        names.findAll { it.endsWith('.pom') }.each { name ->
+            def pom = new groovy.xml.XmlSlurper(false, false).parse(zip.getInputStream(zip.getEntry(name)))
+            if (!name.startsWith('maven/com/tempo/')) thirdParty << name.split('/')[-3..-2].join(':')
+            def modulePath = { node, String ext ->
+                path([groupId: node.groupId.text(), artifactId: node.artifactId.text(),
+                      version: node.version.text()], null, ext)
+            }
+            if (!pom.parent.isEmpty() && !present.contains(modulePath(pom.parent, 'pom').toString())) {
+                problems << "${name} inherits from ${modulePath(pom.parent, 'pom')}, which is missing"
+            }
+            pom.dependencies.dependency.each { dep ->
+                def scope = dep.scope.text() ?: 'compile'
+                def version = dep.version.text()
+                // a version left to a parent's dependencyManagement or a property is test-scoped
+                // in every POM bundled so far; the offline build check resolves the rest
+                if (!(scope in ['compile', 'runtime']) || dep.optional.text() == 'true'
+                        || !version || version.contains('$')) return
+                def coordinate = "${dep.groupId.text()}:${dep.artifactId.text()}:${version}".toString()
+                if (wpilibInstallHolds.contains(coordinate)) return
+                ['pom', 'jar'].each { ext ->
+                    if (!present.contains(modulePath(dep, ext).toString())) {
+                        problems << "${name} requires ${coordinate}, and ${modulePath(dep, ext)} is missing"
+                    }
+                }
+            }
+        }
+        if (thirdParty && !present.contains(offlineNoticesPath)) {
+            problems << "it carries third-party libraries and no ${offlineNoticesPath}"
+        }
+        return [problems: problems, count: needed.size(), descriptor: descriptors[0],
+                thirdParty: thirdParty.sort()]
+    } finally {
+        zip.close()
+    }
+}
+
+tasks.register('offlineBundle') {
+    group = 'distribution'
+    description = 'Build the offline bundle and check it holds every artifact its descriptor names.'
+    def override = findProperty('offlineBundlePath') as String
+    def target = override ? file(override) : offlineBundleFile
+    if (!override) dependsOn offlineBundleZip
+    doLast {
+        def result = offlineBundleProblems(target)
+        if (result.problems) {
+            throw new GradleException("[tempo] ${target.name} cannot install offline:\n  " +
+                result.problems.join('\n  '))
+        }
+        logger.lifecycle("[tempo] offline bundle: ${target} holds ${result.descriptor}, all " +
+            "${result.count} artifacts it names, and third-party ${result.thirdParty ?: 'none'}; " +
+            "the WPILib install supplies ${wpilibInstallHolds ?: 'none'}")
+    }
+}

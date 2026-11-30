@@ -1,0 +1,736 @@
+{
+  "types": {
+    "missing_start": {
+      "java": "IllegalStateException",
+      "python": "ValueError",
+      "cpp": "std::logic_error"
+    },
+    "empty_route": {
+      "java": "IllegalStateException",
+      "python": "ValueError",
+      "cpp": "std::logic_error"
+    },
+    "missing_track_width": {
+      "java": "IllegalStateException",
+      "python": "ValueError",
+      "cpp": "std::logic_error"
+    },
+    "state": {
+      "java": "IllegalStateException",
+      "python": "RuntimeError",
+      "cpp": "std::logic_error"
+    },
+    "argument": {
+      "java": "IllegalArgumentException",
+      "python": "ValueError",
+      "cpp": "std::invalid_argument"
+    },
+    "pack": {
+      "java": "TempoException",
+      "python": "TempoException",
+      "cpp": "std::invalid_argument"
+    }
+  },
+  "pack": [
+    "[meta]",
+    "name = \"AuthoringRefusals\"",
+    "year = 2026",
+    "version = 1",
+    "tempoVersion = \"^1.0\"",
+    "[field]",
+    "lengthM = 20.0",
+    "widthM = 20.0",
+    "origin = \"alwaysBlue\"",
+    "symmetry = \"rotational\"",
+    "fieldCenterM = [10.0, 10.0]",
+    "[[obstacles]]",
+    "id = \"wall\"",
+    "shape = \"rectangle\"",
+    "minM = [6.0, 6.0]",
+    "maxM = [7.0, 7.0]",
+    "alliance = \"neutral\"",
+    "[[regions]]",
+    "id = \"zone\"",
+    "shape = \"rectangle\"",
+    "minM = [8.0, 8.0]",
+    "maxM = [9.0, 9.0]",
+    "alliance = \"neutral\"",
+    "effect = \"avoid\""
+  ],
+  "cases": [
+    {
+      "name": "missing start",
+      "request": {
+        "op": "route",
+        "start": null,
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": []
+          }
+        ]
+      },
+      "codes": [
+        "missing_start"
+      ],
+      "messages": {
+        "java": "Composer requires an authored start pose",
+        "python": "Composer requires start_at(pose) before first use",
+        "cpp": "Composer requires start_at(pose) before use"
+      }
+    },
+    {
+      "name": "empty route",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": []
+      },
+      "codes": [
+        "empty_route"
+      ],
+      "messages": {
+        "java": "Composer requires at least one completed segment",
+        "python": "Composer requires at least one completed segment before first use",
+        "cpp": "Composer requires at least one completed segment before use"
+      }
+    },
+    {
+      "name": "start before empty",
+      "request": {
+        "op": "route",
+        "start": null,
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": []
+      },
+      "codes": [
+        "missing_start",
+        "empty_route"
+      ],
+      "messages": {
+        "java": "Composer requires an authored start pose",
+        "python": "Composer requires start_at(pose) before first use",
+        "cpp": "Composer requires start_at(pose) before use"
+      }
+    },
+    {
+      "name": "live reset",
+      "request": {
+        "op": "route",
+        "start": null,
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": []
+          }
+        ],
+        "liveStart": true,
+        "reset": true
+      },
+      "codes": [
+        "state"
+      ],
+      "messages": {
+        "java": "[Tempo] a Composer with no start pose starts wherever the robot is and has no pose to reset odometry to; give it a start pose or stop resetting odometry",
+        "python": "[Tempo] a Composer with no start pose starts wherever the robot is and has no pose to reset odometry to; give it a start pose or stop resetting odometry",
+        "cpp": "[Tempo] a Composer with no start pose starts wherever the robot is and has no pose to reset odometry to; give it a start pose or stop resetting odometry"
+      }
+    },
+    {
+      "name": "missing track",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": [],
+            "differential": true
+          }
+        ]
+      },
+      "codes": [
+        "missing_track_width"
+      ],
+      "messages": {
+        "java": "Control.standard() needs a differential drivetrain configured with TempoConfig.withTank(...), or an explicit track width",
+        "python": "Control.standard() needs a differential drivetrain configured with TempoConfig.with_tank(...), or an explicit track width",
+        "cpp": "Control::standard() needs a differential drivetrain configured with TempoConfig::with_tank(...), or an explicit track width"
+      }
+    },
+    {
+      "name": "rotationRequested",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.6,
+            "crossings": [],
+            "differential": true,
+            "rotationRequested": true
+          }
+        ]
+      },
+      "codes": [
+        "state"
+      ],
+      "messages": {
+        "java": "[Tempo] leg 1: a differential drivetrain faces along its path and cannot turn to a rotation target; remove the rotation target from that leg",
+        "python": "[Tempo] leg 1: a differential drivetrain faces along its path and cannot turn to a rotation target; remove the rotation target from that leg",
+        "cpp": "[Tempo] leg 1: a differential drivetrain faces along its path and cannot turn to a rotation target; remove the rotation target from that leg"
+      }
+    },
+    {
+      "name": "aimRequested",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.6,
+            "crossings": [],
+            "differential": true,
+            "aimRequested": true
+          }
+        ]
+      },
+      "codes": [
+        "state"
+      ],
+      "messages": {
+        "java": "[Tempo] leg 1: a differential drivetrain faces along its path and cannot aim at a target; remove the aim target from that leg",
+        "python": "[Tempo] leg 1: a differential drivetrain faces along its path and cannot aim at a target; remove the aim target from that leg",
+        "cpp": "[Tempo] leg 1: a differential drivetrain faces along its path and cannot aim at a target; remove the aim target from that leg"
+      }
+    },
+    {
+      "name": "waypointHeading",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.6,
+            "crossings": [],
+            "differential": true,
+            "waypointHeading": true
+          },
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": [],
+            "incomingSpeed": 1.0
+          }
+        ]
+      },
+      "codes": [
+        "state"
+      ],
+      "messages": {
+        "java": "[Tempo] leg 1: a differential drivetrain accepts a waypoint heading only where it stops, since it faces along its path while it moves; stop at that waypoint or remove the heading",
+        "python": "[Tempo] leg 1: a differential drivetrain accepts a waypoint heading only where it stops, since it faces along its path while it moves; stop at that waypoint or remove the heading",
+        "cpp": "[Tempo] leg 1: a differential drivetrain accepts a waypoint heading only where it stops, since it faces along its path while it moves; stop at that waypoint or remove the heading"
+      }
+    },
+    {
+      "name": "cross missing",
+      "request": {
+        "op": "cross",
+        "id": "missing"
+      },
+      "codes": [
+        "pack"
+      ],
+      "messages": {
+        "java": "cross(Terrain.named(\"missing\")): no terrain in the game pack has that id. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.hasElement(id)",
+        "python": "cross(Terrain.named(\"missing\")): no terrain in the game pack has that id. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.has_element(id)",
+        "cpp": "cross(Terrain::named(\"missing\")): no terrain in the game pack has that id. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo::configure(...), or ask it with GamePack::has_element(id)"
+      }
+    },
+    {
+      "name": "cross wall",
+      "request": {
+        "op": "cross",
+        "id": "wall"
+      },
+      "codes": [
+        "pack"
+      ],
+      "messages": {
+        "java": "cross(Terrain.named(\"wall\")): the pack has an obstacle or region with that id, not a crossable terrain feature. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.hasElement(id)",
+        "python": "cross(Terrain.named(\"wall\")): the pack has an obstacle or region with that id, not a crossable terrain feature. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.has_element(id)",
+        "cpp": "cross(Terrain::named(\"wall\")): the pack has an obstacle or region with that id, not a crossable terrain feature. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo::configure(...), or ask it with GamePack::has_element(id)"
+      }
+    },
+    {
+      "name": "cross zone",
+      "request": {
+        "op": "cross",
+        "id": "zone"
+      },
+      "codes": [
+        "pack"
+      ],
+      "messages": {
+        "java": "cross(Terrain.named(\"zone\")): the pack has an avoid zone with that id, not a crossable terrain feature. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.hasElement(id)",
+        "python": "cross(Terrain.named(\"zone\")): the pack has an avoid zone with that id, not a crossable terrain feature. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.has_element(id)",
+        "cpp": "cross(Terrain::named(\"zone\")): the pack has an avoid zone with that id, not a crossable terrain feature. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo::configure(...), or ask it with GamePack::has_element(id)"
+      }
+    },
+    {
+      "name": "cross before next leg control",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": [
+              "missing"
+            ]
+          },
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": [],
+            "differential": true
+          }
+        ]
+      },
+      "codes": [
+        "pack",
+        "missing_track_width"
+      ],
+      "messages": {
+        "java": "cross(Terrain.named(\"missing\")): no terrain in the game pack has that id. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.hasElement(id)",
+        "python": "cross(Terrain.named(\"missing\")): no terrain in the game pack has that id. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo.configure(...), or ask it with GamePack.has_element(id)",
+        "cpp": "cross(Terrain::named(\"missing\")): no terrain in the game pack has that id. .cross() takes a [[terrain]] id; check it against the pack you load in Tempo::configure(...), or ask it with GamePack::has_element(id)"
+      }
+    },
+    {
+      "name": "bounds integer",
+      "request": {
+        "op": "bounds",
+        "point": [
+          25.0,
+          2.0
+        ],
+        "radius": 0.5,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "bounds scientific",
+      "request": {
+        "op": "bounds",
+        "point": [
+          10000000.0,
+          2.0
+        ],
+        "radius": 0.5,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = 1.0E7 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = 10000000.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = 10000000.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "bounds small",
+      "request": {
+        "op": "bounds",
+        "point": [
+          -1e-07,
+          2.0
+        ],
+        "radius": 0.0,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = -1.0E-7 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.000 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = -1e-07 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.000 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = -1e-7 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.000 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "bounds precision",
+      "request": {
+        "op": "bounds",
+        "point": [
+          -0.55,
+          2.0
+        ],
+        "radius": 0.5,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = -0.55 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = -0.55 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = -0.55 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "bounds infinity",
+      "request": {
+        "op": "bounds",
+        "point": [
+          "inf",
+          2.0
+        ],
+        "radius": 0.5,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = Infinity m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = inf m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = inf m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "bounds negative infinity",
+      "request": {
+        "op": "bounds",
+        "point": [
+          "-inf",
+          2.0
+        ],
+        "radius": 0.5,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = -Infinity m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = -inf m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = -inf m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "bounds nan",
+      "request": {
+        "op": "bounds",
+        "point": [
+          "nan",
+          2.0
+        ],
+        "radius": 0.5,
+        "what": "target"
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = NaN m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = nan m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = nan m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "freeze start before target",
+      "request": {
+        "op": "route",
+        "start": [
+          25.0,
+          25.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              26.0,
+              27.0
+            ],
+            "trackM": 0.0,
+            "crossings": []
+          }
+        ]
+      },
+      "codes": [
+        "argument",
+        "argument",
+        "argument",
+        "argument"
+      ],
+      "messages": {
+        "java": "route start pose x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route start pose x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route start pose x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "freeze fixed target",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              25.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": []
+          }
+        ]
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route target x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route target x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route target x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "existing control before bounds",
+      "request": {
+        "op": "route",
+        "start": [
+          25.0,
+          1.0
+        ],
+        "trackM": 0.0,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              2.0,
+              2.0
+            ],
+            "trackM": 0.0,
+            "crossings": [],
+            "differential": true
+          }
+        ]
+      },
+      "codes": [
+        "missing_track_width",
+        "argument"
+      ],
+      "messages": {
+        "java": "Control.standard() needs a differential drivetrain configured with TempoConfig.withTank(...), or an explicit track width",
+        "python": "Control.standard() needs a differential drivetrain configured with TempoConfig.with_tank(...), or an explicit track width",
+        "cpp": "Control::standard() needs a differential drivetrain configured with TempoConfig::with_tank(...), or an explicit track width"
+      }
+    },
+    {
+      "name": "connector start",
+      "request": {
+        "op": "connector",
+        "start": [
+          25.0,
+          1.0,
+          0.0
+        ],
+        "radius": 0.5
+      },
+      "codes": [
+        "argument"
+      ],
+      "messages": {
+        "java": "route start pose x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "python": "route start pose x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches",
+        "cpp": "route start pose x = 25.0 m is off the field; the pack is 20.000 x 20.000 m and a route coordinate may sit at most 0.500 m (one robot circumradius) outside it. Check for transposed x/y, centimetres, or inches"
+      }
+    },
+    {
+      "name": "differential start bias off its heading",
+      "request": {
+        "op": "route",
+        "start": [
+          1.0,
+          1.0
+        ],
+        "startBias": [
+          0.0,
+          0.8
+        ],
+        "trackM": 0.6,
+        "radius": 0.5,
+        "legs": [
+          {
+            "rotation": {
+              "startHeadingRad": 0.0,
+              "faceTravel": false,
+              "keyframes": []
+            },
+            "target": [
+              4.0,
+              2.0
+            ],
+            "trackM": 0.6,
+            "crossings": [],
+            "differential": true
+          }
+        ]
+      },
+      "codes": [
+        "state"
+      ],
+      "messages": {
+        "java": "[Tempo] leg 1: a differential drivetrain leaves its start along its heading, so a start bias must point along the start heading or straight back from it; turn the bias or remove it",
+        "python": "[Tempo] leg 1: a differential drivetrain leaves its start along its heading, so a start bias must point along the start heading or straight back from it; turn the bias or remove it",
+        "cpp": "[Tempo] leg 1: a differential drivetrain leaves its start along its heading, so a start bias must point along the start heading or straight back from it; turn the bias or remove it"
+      }
+    }
+  ]
+}

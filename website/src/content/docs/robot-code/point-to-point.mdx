@@ -1,0 +1,195 @@
+---
+title: Point to point
+description: Drive from wherever the robot is to a target, from a teleop button or as one step of an auto.
+compatibility: "Examples: WPILib 2026"
+---
+
+import CodeTabs from '../../../components/CodeTabs.astro';
+import LangOnly from '../../../components/LangOnly.astro';
+
+`Tempo.to(target)` (`tempo::Tempo::to` in C++) builds a route with no start pose. Every time
+it starts, it drives from wherever the robot is to the target, around the field's obstacles.
+
+## Bind a drive to a button
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.Tempo;
+
+driver.a().whileTrue(Tempo.to(BRANCH_G).command());
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+from tempo import Tempo
+
+driver.a().whileTrue(Tempo.to(BRANCH_G).command())
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <tempo/Tempo.h>
+#include <tempo/wpi/Setlist.h>
+
+driver_.A().WhileTrue(tempo::wpi::command(tempo::Tempo::to(BRANCH_G)));
+```
+  </Fragment>
+</CodeTabs>
+
+The robot drives to `BRANCH_G` while the button is held. Letting go cancels the command and
+the robot stops. `BRANCH_G` is a `Pose2d` from your robot code. It's written for the blue
+alliance like any other waypoint and is mirrored on red.
+
+`Tempo.to` returns a normal `Composer`, so the options and
+[hooks](/robot-code/hooks-and-triggers/) of any other [route](/robot-code/writing-routines/)
+work on it, and more `to(...)` calls add more waypoints. A `speed(...)` or `limits(...)`
+written right after `Tempo.to(target)` applies to the drive to that target too.
+
+A `Tempo.to` route has no name, so it isn't in [`TempoAutos`](/robot-code/auto-chooser/). If
+you want one there, write `Composer.named("Approach").to(target)` (`tempo::Composer::named`
+in C++).
+
+## Targets
+
+`to(...)` takes the same targets as any route, and it also takes a function that returns the
+target. The function is called once, when the route starts.
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.Tempo;
+
+driver.rightBumper().whileTrue(
+    Tempo.to(() -> Reef.nearestBranch(drive.getPose())).command());
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+from tempo import Tempo
+
+driver.rightBumper().whileTrue(
+    Tempo.to(lambda: reef.nearest_branch(drive.get_pose())).command())
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <tempo/Tempo.h>
+#include <tempo/wpi/Setlist.h>
+
+driver_.RightBumper().WhileTrue(tempo::wpi::command(tempo::Tempo::to([this] {
+    return reef_.NearestBranch(drive_.GetPose());
+})));
+```
+  </Fragment>
+</CodeTabs>
+
+`nearestBranch` stands in for a function in your own robot code. The target it returns is
+never mirrored, so return it for the alliance the robot is on.
+
+If the function returns no target (`null`, `None` or an empty optional) or throws, the drive
+fails without moving the robot. The leg's `runOnFailure` runs and Tempo prints a `[Tempo]`
+line to the console.
+
+## Ending the drive
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import static edu.wpi.first.units.Units.Degrees;
+import static edu.wpi.first.units.Units.Meters;
+import static edu.wpi.first.units.Units.Seconds;
+
+Tempo.to(BRANCH_G)
+    .arriveWithin(Meters.of(0.03), Degrees.of(2))
+    .giveUpAfter(Seconds.of(3));
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+import math
+
+(Tempo.to(BRANCH_G)
+    .arrive_within(0.03, math.radians(2))
+    .give_up_after(3.0))
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <numbers>
+
+tempo::Tempo::to(BRANCH_G)
+    .arrive_within(0.03, 2.0 * std::numbers::pi / 180.0)
+    .give_up_after(3.0);
+```
+  </Fragment>
+</CodeTabs>
+
+The drive ends when the robot is inside the target's arrival tolerance, or when `giveUpAfter`
+runs out. Without `arriveWithin`, the tolerance is the one set with
+`TempoConfig.withTolerance(...)`, 5 cm and 3 degrees unless changed. A robot that settles just
+outside it can still count as arrived
+([Missed arrivals](/robot-code/fail-cases/#missed-arrivals)).
+
+<LangOnly langs="python cpp">
+
+In Python and C++, `arrive_within` takes meters and radians.
+
+</LangOnly>
+
+## Inside an auto
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.Tempo;
+import com.tempo.wpi.Setlist;
+
+Setlist twoPiece = Setlist.named("Two Piece")
+    .drive(toReef)
+    .then(superstructure.scoreL4())
+    .drive(Tempo.to(CORAL_STATION))
+    .then(superstructure.intake());
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+from tempo import Tempo
+from tempo.wpi import Setlist
+
+two_piece = (Setlist.named("Two Piece")
+    .drive(to_reef)
+    .then(superstructure.score_l4())
+    .drive(Tempo.to(CORAL_STATION))
+    .then(superstructure.intake()))
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <tempo/wpi/Setlist.h>
+#include <tempo/Tempo.h>
+
+tempo::Setlist two_piece = tempo::Setlist::named("Two Piece")
+    .drive(to_reef)
+    .then(superstructure_.ScoreL4())
+    .drive(tempo::Tempo::to(CORAL_STATION))
+    .then(superstructure_.Intake());
+```
+  </Fragment>
+</CodeTabs>
+
+In a [Setlist](/robot-code/setlists/), a `Tempo.to` route starts wherever the step before it
+left the robot, so it can come right after one of your own drivetrain commands. For one target
+with no options, [`.to(CORAL_STATION)`](/robot-code/setlists/#drive-to-a-pose) on the Setlist
+is the same step.
+
+A route with no start pose can't reset odometry, and `resetOdometry(true)` on one throws. Set
+the pose with your drivetrain's own pose reset before the auto starts.
+
+The route is planned when it starts, and the robot holds still until the plan is ready. A
+[warmed](/robot-code/scheduling/#warm-up-while-disabled) auto can plan a `Tempo.to` route
+that runs first while the robot is disabled, from where the robot is sitting.
+
+In simulation, a route with no start pose needs `SimRun.of(route).startingAt(pose)`
+(`starting_at` in Python and C++) to say where the robot starts, and the run throws without it
+([Simulation](/reference/api/simulation/)).

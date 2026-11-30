@@ -1,0 +1,11 @@
+/* the details panel's footprint block: the robot from above with the extension, and the totals. */
+.binding-footprint { display: flex; flex-direction: column; min-width: 0; padding: 8px 16px 12px; border-top: 1px solid var(--tempo-line); }
+.binding-footprint h3 { margin: 6px 0 8px; color: var(--text-muted); font: var(--fw-semibold) var(--fs-small)/1.3 var(--font-ui); }
+.binding-footprint__canvas { position: relative; height: 200px; margin: 0 0 8px; overflow: hidden; }
+.binding-footprint__canvas > span { position: absolute; color: var(--text-muted); font: var(--fs-micro)/1 var(--font-mono); pointer-events: none; text-transform: lowercase; }
+.binding-footprint__front { top: 0; left: 50%; transform: translateX(-50%); }
+.binding-footprint__back { bottom: 0; left: 50%; transform: translateX(-50%); }
+.binding-footprint__left { left: 0; top: 50%; transform: translateY(-50%); }
+.binding-footprint__right { right: 0; top: 50%; transform: translateY(-50%); }
+.binding-footprint__dimensions { margin: 0; }
+.binding-footprint__dimensions dd { margin: 0; font: var(--fs-small)/1 var(--font-mono); font-variant-numeric: tabular-nums; }

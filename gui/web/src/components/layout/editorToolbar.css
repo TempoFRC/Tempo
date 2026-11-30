@@ -1,0 +1,15 @@
+/* Document actions follow the name; history, save and export align to the right. */
+.editor__header:has(> .editor-toolbar) {
+  display: flex; flex-wrap: nowrap; gap: 6px; padding: 0 12px;
+}
+.editor__header:has(> .editor-toolbar) .editor-header__identity { flex: 0 1 auto; flex-wrap: nowrap; min-width: 0; }
+.editor__header:has(> .editor-toolbar) .editor-header__title { flex: 0 1 auto; max-width: clamp(120px, 24vw, 360px); }
+.editor__header:has(> .editor-toolbar) :is(.editor-header__title, .editor-header__name-button) {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal;
+}
+.editor__header:has(> .editor-toolbar) .editor-header__name-button { display: block; max-width: 100%; }
+.editor__header:has(> .editor-toolbar) .editor-header__actions { flex-wrap: nowrap; margin-left: auto; }
+.editor__header:has(> .editor-toolbar) .editor-header__actions > button { min-height: 28px; }
+.editor-toolbar { display: flex; align-items: center; flex: 0 0 auto; }
+.editor-toolbar:empty { display: none; }
+.editor-toolbar__edit { display: flex; align-items: center; gap: 4px; }

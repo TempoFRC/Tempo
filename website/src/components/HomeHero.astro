@@ -1,0 +1,28 @@
+---
+// The Introduction's hero: the wordmark, the summary with the three language
+// names (each sets the site-wide language), the two actions, and the editor
+// screenshot. The screenshot is the page's largest paint, so it loads eagerly
+// at high priority.
+import { Picture } from 'astro:assets';
+import TempoIcon from './TempoIcon.astro';
+import editorShot from '../assets/home/editor.png';
+const languages = [['java', 'Java'], ['python', 'Python'], ['cpp', 'C++']];
+---
+<section class="hero">
+  <div class="hero-copy">
+    <h1 id="_top" class="hero-mark"><span class="hero-name">Tempo</span><TempoIcon size={78} /></h1>
+    <p class="hero-summary">
+      <span>Path planning for FRC, written in Rust.</span>
+      <span class="hero-langs">
+        {languages.map(([id, label], index) => <>{index > 0 && <>{' '}<span aria-hidden="true">·</span>{' '}</>}<button type="button" data-set-lang={id}>{label}</button></>)}
+      </span>
+    </p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="/getting-started/installation/">Installation</a>
+      <a class="btn" href="https://gui.tempofrc.com">Open Tempo's GUI ↗</a>
+    </div>
+  </div>
+  <Picture src={editorShot} formats={['avif', 'webp']} widths={[560, 840, 1120, 1680]}
+    sizes="(min-width: 1200px) 560px, calc(100vw - 40px)" loading="eager" fetchpriority="high" class="hero-shot"
+    alt="The Paths screen of Tempo's GUI with a path named New Path open on the REBUILT 2026 field: the planned path runs from the start near the depot, over the blue trench and down into the fuel at the center, with the waypoint list on the right and the bottom bar of screens." />
+</section>

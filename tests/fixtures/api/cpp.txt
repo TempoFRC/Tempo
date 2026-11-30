@@ -1,0 +1,2105 @@
+AimEvaluator.h :: class Replanner
+Alliance.h :: enum class Alliance : uint8_t
+Alliance.h :: inline bool is_opposite_of(Alliance a, Alliance b)
+Alliance.h :: inline uint8_t alliance_code(Alliance a)
+Angles.h :: inline double deg(double degrees)
+Angles.h :: inline double rad(double radians)
+Angles.h :: inline double turn_fraction(double fraction)
+Arrival.h :: const Junction& junction() const
+Arrival.h :: static Arrival Stop()
+Arrival.h :: static Arrival Through()
+Arrival.h :: static Arrival pause(double duration_s)
+Arrival.h :: static Arrival through(double fraction)
+Auto.h :: std::optional<P> get_end_pose() const
+Auto.h :: std::optional<P> get_start_pose() const
+Auto.h :: virtual bool is_finished() const = 0
+Auto.h :: virtual void cancel() = 0
+Auto.h :: virtual void schedule() = 0
+Auto.h :: virtual void start() = 0
+Auto.h :: virtual void warmup() = 0
+Auto.h :: virtual ~Auto() = default
+Bias.h :: bool operator==(const Bias&) const = default
+Bias.h :: double direction_rad() const
+Bias.h :: double dx_m() const
+Bias.h :: double dy_m() const
+Bias.h :: double reach_m() const
+Bias.h :: requires requires(const Rotation& r)
+Bias.h :: static Bias Toward(const Rotation& direction, double reach_m)
+Bias.h :: static Bias Toward(const Rotation& direction, meter_t reach)
+Bias.h :: static Bias Toward(double direction_rad, double reach_m)
+Bias.h :: static Bias Toward(double direction_rad, meter_t reach)
+Bias.h :: static Bias Toward(radian_t direction, double reach_m)
+Bias.h :: static Bias Toward(radian_t direction, meter_t reach)
+Bias.h :: static constexpr const char* kDirectionError = "Bias direction must be a finite angle."
+Bias.h :: static constexpr const char* kReachError = "Bias reach must be a positive, finite distance."
+Bias.h :: using meter_t = ::units::meter_t
+Bias.h :: using meter_t = ::wpi::units::meter_t
+Bias.h :: using radian_t = ::units::radian_t
+Bias.h :: using radian_t = ::wpi::units::radian_t
+BumperConfigs.h :: BumperConfigs& back_thickness(double meters) &
+BumperConfigs.h :: BumperConfigs& chamfer_corner(Corner corner, detail::config_units::meter_t size) &
+BumperConfigs.h :: BumperConfigs& chamfer_corner(Corner corner, double size) &
+BumperConfigs.h :: BumperConfigs& chamfer_corners(double size) &
+BumperConfigs.h :: BumperConfigs& front_thickness(double meters) &
+BumperConfigs.h :: BumperConfigs& left_thickness(double meters) &
+BumperConfigs.h :: BumperConfigs& right_thickness(double meters) &
+BumperConfigs.h :: BumperConfigs& round_corner(Corner corner, detail::config_units::meter_t radius) &
+BumperConfigs.h :: BumperConfigs& round_corner(Corner corner, double radius) &
+BumperConfigs.h :: BumperConfigs& round_corners(double radius) &
+BumperConfigs.h :: BumperConfigs& square_corner(Corner corner) &
+BumperConfigs.h :: BumperConfigs& thickness(double meters) &
+BumperConfigs.h :: BumperConfigs() = default
+BumperConfigs.h :: all_corners_ = chamfer_shape(size)
+BumperConfigs.h :: all_corners_ = round_shape(radius)
+BumperConfigs.h :: all_m_ = require_thickness(meters)
+BumperConfigs.h :: back_m_ = require_thickness(meters)
+BumperConfigs.h :: corners_[index(corner)] = chamfer_shape(size)
+BumperConfigs.h :: corners_[index(corner)] = detail::CornerShape
+BumperConfigs.h :: corners_[index(corner)] = round_shape(radius)
+BumperConfigs.h :: double back_m() const
+BumperConfigs.h :: double front_m() const
+BumperConfigs.h :: double left_m() const
+BumperConfigs.h :: double right_m() const
+BumperConfigs.h :: front_m_ = require_thickness(meters)
+BumperConfigs.h :: left_m_ = require_thickness(meters)
+BumperConfigs.h :: right_m_ = require_thickness(meters)
+CommandEffect.h :: Kind kind() const
+CommandEffect.h :: const std::optional<RobotExtension>& inline_extension() const
+CommandEffect.h :: const std::optional<std::string>& extension_name() const
+CommandEffect.h :: enum class Kind
+CommandEffect.h :: static CommandEffect clear()
+CommandEffect.h :: static CommandEffect none()
+CommandEffect.h :: static CommandEffect set(RobotExtension ext)
+CommandEffect.h :: static CommandEffect set(std::string name)
+CommandEffect.h :: static CommandEffect while_running(RobotExtension ext)
+CommandEffect.h :: static CommandEffect while_running(std::string name)
+CommandRegistry.h :: CommandHandle get(const std::string& id) const
+CommandRegistry.h :: CommandRegistry& bind(std::string id, CommandHandle command, CommandEffect effect)
+CommandRegistry.h :: CommandRegistry& bind(std::string id, Owner* command, CommandEffect effect) = delete
+CommandRegistry.h :: ExtensionRegistry& define(std::string name, RobotExtension ext)
+CommandRegistry.h :: explicit CommandRegistry(const ExtensionRegistry& extensions) : extensions_(extensions)
+CommandRegistry.h :: std::optional<ResolvedEffect> effect_for(CommandHandle command) const
+CommandRegistry.h :: std::optional<RobotExtension> get(const std::string& name) const
+CommandRegistry.h :: struct ResolvedEffect
+CommandRegistry.h :: void clear()
+Composer.h :: CommandHandle command = nullptr
+Composer.h :: Composer Tempo::composer(const P& start_pose)
+Composer.h :: Composer Tempo::to(Args&&... args)
+Composer.h :: Composer start_at(const P& pose) const
+Composer.h :: Composer start_at(const P& pose, const Bias& bias) const
+Composer.h :: Composer start_at(double x, double y, double heading_rad) const
+Composer.h :: Composer start_at(double x, double y, double heading_rad, const Bias& bias) const
+Composer.h :: Composer to(Args&&... args) const
+Composer.h :: Composer to(double x, double y) const
+Composer.h :: Composer to(double x, double y, const Bias& bias) const
+Composer.h :: Composer to(double x, double y, double heading_rad) const
+Composer.h :: Composer to(double x, double y, double heading_rad, const Bias& bias) const
+Composer.h :: Composer& aim_target(Args&&... args) &
+Composer.h :: Composer& aim_target(const Condition& condition, std::function<std::optional<double>()> heading_rad) &
+Composer.h :: Composer& aim_target(const Condition& condition, std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &
+Composer.h :: Composer& aim_target(double fraction, std::function<std::optional<double>()> heading_rad) &
+Composer.h :: Composer& aim_target(double fraction, std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &
+Composer.h :: Composer& aim_target(double from, double to, std::function<std::optional<double>()> heading_rad) &
+Composer.h :: Composer& aim_target(double from, double to, std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &
+Composer.h :: Composer& aim_target(std::function<std::optional<double>()> heading_rad) &
+Composer.h :: Composer& aim_target(std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &
+Composer.h :: Composer& allow(const Zone& zone) &
+Composer.h :: Composer& arrival(const Arrival& arrival) &
+Composer.h :: Composer& arrive_with(CommandHandle command) &
+Composer.h :: Composer& arrive_with(double fraction, CommandHandle command) &
+Composer.h :: Composer& arrive_within(double translation_m, double rotation_rad) &
+Composer.h :: Composer& avoid(const Region& region) &
+Composer.h :: Composer& control(const Control& mode) &
+Composer.h :: Composer& cross(const Terrain& terrain) &
+Composer.h :: Composer& curve(CurveStyle style) &
+Composer.h :: Composer& end_when(const Condition& check) &
+Composer.h :: Composer& end_when(std::function<bool()> trigger) &
+Composer.h :: Composer& extension(RobotExtension extension) &
+Composer.h :: Composer& facing_travel() &
+Composer.h :: Composer& finally_do(std::function<void()> action) &
+Composer.h :: Composer& gains(const FollowerGains& gains) &
+Composer.h :: Composer& gains(const PidConstants& translation, const PidConstants& rotation) &
+Composer.h :: Composer& gains(std::nullopt_t) &
+Composer.h :: Composer& give_up_after(double duration_s) &
+Composer.h :: Composer& ignore(const Zone& zone) &
+Composer.h :: Composer& limits(const TrajectoryConstraints& constraints) &
+Composer.h :: Composer& limits(double max_velocity_mps, double max_acceleration_mps2, double max_centripetal_mps2) &
+Composer.h :: Composer& limits(double max_velocity_mps, double max_acceleration_mps2, double max_centripetal_mps2, double max_angular_velocity_rad_s, double max_angular_acceleration_rad_s2) &
+Composer.h :: Composer& no_replanning() &
+Composer.h :: Composer& operator=(Composer&&)
+Composer.h :: Composer& operator=(const Composer&) = delete
+Composer.h :: Composer& origin_alliance(Alliance origin) &
+Composer.h :: Composer& preplan_ahead(int n) &
+Composer.h :: Composer& replanning(const ReplanSettings& settings) &
+Composer.h :: Composer& replanning(const ReplanningConfigs& config) &
+Composer.h :: Composer& replanning(std::nullopt_t) &
+Composer.h :: Composer& reset_odometry(bool reset = true) &
+Composer.h :: Composer& rotation_key(double position) &
+Composer.h :: Composer& rotation_lock(double position) &
+Composer.h :: Composer& rotation_target(double fraction, double heading_rad) &
+Composer.h :: Composer& rotation_target(double fraction, double heading_rad, double turn_rate_rad_s) &
+Composer.h :: Composer& run(const Condition& when, CommandHandle command) &
+Composer.h :: Composer& run(const Condition& when, F&& f) &
+Composer.h :: Composer& run(const Condition& when, const Setlist& setlist) &
+Composer.h :: Composer& run(double fraction, CommandHandle command) &
+Composer.h :: Composer& run(double fraction, F&& f) &
+Composer.h :: Composer& run(double fraction, const Setlist& setlist) &
+Composer.h :: Composer& run(double from, double to, CommandHandle command) &
+Composer.h :: Composer& run(double from, double to, F&& f) &
+Composer.h :: Composer& run(double from, double to, Start&& on_start, End&& on_end) &
+Composer.h :: Composer& run(double from, double to, Start&& on_start, std::nullptr_t) &
+Composer.h :: Composer& run(double from, double to, const Setlist& setlist) &
+Composer.h :: Composer& run_after(CommandHandle command) &
+Composer.h :: Composer& run_after(F&& f) &
+Composer.h :: Composer& run_after(const Setlist& setlist) &
+Composer.h :: Composer& run_before(CommandHandle command) &
+Composer.h :: Composer& run_before(F&& f) &
+Composer.h :: Composer& run_before(const Setlist& setlist) &
+Composer.h :: Composer& run_on_failure(CommandHandle fallback) &
+Composer.h :: Composer& run_on_failure(F&& f) &
+Composer.h :: Composer& run_while(const Condition& condition, CommandHandle command) &
+Composer.h :: Composer& run_while(const Condition& condition, Start&& on_start) &
+Composer.h :: Composer& run_while(const Condition& condition, Start&& on_start, End&& on_end) &
+Composer.h :: Composer& run_while(const Condition& condition, const Setlist& setlist) &
+Composer.h :: Composer& speed(Speed level) &
+Composer.h :: Composer& stay_within(const Region& region) &
+Composer.h :: Composer& stay_within(const Zone& zone) &
+Composer.h :: Composer& to(Args&&... args) &
+Composer.h :: Composer& to(double x, double y) &
+Composer.h :: Composer& to(double x, double y, const Bias& bias) &
+Composer.h :: Composer& to(double x, double y, double heading_rad) &
+Composer.h :: Composer& to(double x, double y, double heading_rad, const Bias& bias) &
+Composer.h :: Composer& wait_until(F&& check) &
+Composer.h :: Composer& wait_until(F&& check, const Duration& timeout) &
+Composer.h :: Composer&& aim_target(Args&&... args) &&
+Composer.h :: Composer&& aim_target(const Condition& condition, std::function<std::optional<double>()> heading_rad) &&
+Composer.h :: Composer&& aim_target(const Condition& condition, std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &&
+Composer.h :: Composer&& aim_target(double fraction, std::function<std::optional<double>()> heading_rad) &&
+Composer.h :: Composer&& aim_target(double fraction, std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &&
+Composer.h :: Composer&& aim_target(double from, double to, std::function<std::optional<double>()> heading_rad) &&
+Composer.h :: Composer&& aim_target(double from, double to, std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &&
+Composer.h :: Composer&& aim_target(std::function<std::optional<double>()> heading_rad) &&
+Composer.h :: Composer&& aim_target(std::function<std::optional<double>()> heading_rad, double turn_rate_rad_s) &&
+Composer.h :: Composer&& allow(const Zone& zone) &&
+Composer.h :: Composer&& arrival(const Arrival& arrival) &&
+Composer.h :: Composer&& arrive_with(CommandHandle command) &&
+Composer.h :: Composer&& arrive_with(double fraction, CommandHandle command) &&
+Composer.h :: Composer&& arrive_within(double translation_m, double rotation_rad) &&
+Composer.h :: Composer&& avoid(const Region& region) &&
+Composer.h :: Composer&& control(const Control& mode) &&
+Composer.h :: Composer&& cross(const Terrain& terrain) &&
+Composer.h :: Composer&& curve(CurveStyle style) &&
+Composer.h :: Composer&& end_when(const Condition& check) &&
+Composer.h :: Composer&& end_when(std::function<bool()> trigger) &&
+Composer.h :: Composer&& extension(RobotExtension extension) &&
+Composer.h :: Composer&& facing_travel() &&
+Composer.h :: Composer&& finally_do(std::function<void()> action) &&
+Composer.h :: Composer&& gains(const FollowerGains& gains) &&
+Composer.h :: Composer&& gains(const PidConstants& translation, const PidConstants& rotation) &&
+Composer.h :: Composer&& gains(std::nullopt_t) &&
+Composer.h :: Composer&& give_up_after(double duration_s) &&
+Composer.h :: Composer&& ignore(const Zone& zone) &&
+Composer.h :: Composer&& limits(const TrajectoryConstraints& constraints) &&
+Composer.h :: Composer&& limits(double max_velocity_mps, double max_acceleration_mps2, double max_centripetal_mps2) &&
+Composer.h :: Composer&& limits(double max_velocity_mps, double max_acceleration_mps2, double max_centripetal_mps2, double max_angular_velocity_rad_s, double max_angular_acceleration_rad_s2) &&
+Composer.h :: Composer&& no_replanning() &&
+Composer.h :: Composer&& origin_alliance(Alliance origin) &&
+Composer.h :: Composer&& preplan_ahead(int n) &&
+Composer.h :: Composer&& replanning(const ReplanSettings& settings) &&
+Composer.h :: Composer&& replanning(const ReplanningConfigs& config) &&
+Composer.h :: Composer&& replanning(std::nullopt_t) &&
+Composer.h :: Composer&& reset_odometry(bool reset = true) &&
+Composer.h :: Composer&& rotation_key(double position) &&
+Composer.h :: Composer&& rotation_lock(double position) &&
+Composer.h :: Composer&& rotation_target(double fraction, double heading_rad) &&
+Composer.h :: Composer&& rotation_target(double fraction, double heading_rad, double turn_rate_rad_s) &&
+Composer.h :: Composer&& run(const Condition& when, CommandHandle command) &&
+Composer.h :: Composer&& run(const Condition& when, F&& f) &&
+Composer.h :: Composer&& run(const Condition& when, const Setlist& setlist) &&
+Composer.h :: Composer&& run(double fraction, CommandHandle command) &&
+Composer.h :: Composer&& run(double fraction, F&& f) &&
+Composer.h :: Composer&& run(double fraction, const Setlist& setlist) &&
+Composer.h :: Composer&& run(double from, double to, CommandHandle command) &&
+Composer.h :: Composer&& run(double from, double to, F&& f) &&
+Composer.h :: Composer&& run(double from, double to, Start&& on_start, End&& on_end) &&
+Composer.h :: Composer&& run(double from, double to, Start&& on_start, std::nullptr_t) &&
+Composer.h :: Composer&& run(double from, double to, const Setlist& setlist) &&
+Composer.h :: Composer&& run_after(CommandHandle command) &&
+Composer.h :: Composer&& run_after(F&& f) &&
+Composer.h :: Composer&& run_after(const Setlist& setlist) &&
+Composer.h :: Composer&& run_before(CommandHandle command) &&
+Composer.h :: Composer&& run_before(F&& f) &&
+Composer.h :: Composer&& run_before(const Setlist& setlist) &&
+Composer.h :: Composer&& run_on_failure(CommandHandle fallback) &&
+Composer.h :: Composer&& run_on_failure(F&& f) &&
+Composer.h :: Composer&& run_while(const Condition& condition, CommandHandle command) &&
+Composer.h :: Composer&& run_while(const Condition& condition, Start&& on_start) &&
+Composer.h :: Composer&& run_while(const Condition& condition, Start&& on_start, End&& on_end) &&
+Composer.h :: Composer&& run_while(const Condition& condition, const Setlist& setlist) &&
+Composer.h :: Composer&& speed(Speed level) &&
+Composer.h :: Composer&& stay_within(const Region& region) &&
+Composer.h :: Composer&& stay_within(const Zone& zone) &&
+Composer.h :: Composer&& to(Args&&... args) &&
+Composer.h :: Composer&& to(double x, double y) &&
+Composer.h :: Composer&& to(double x, double y, const Bias& bias) &&
+Composer.h :: Composer&& to(double x, double y, double heading_rad) &&
+Composer.h :: Composer&& to(double x, double y, double heading_rad, const Bias& bias) &&
+Composer.h :: Composer&& wait_until(F&& check) &&
+Composer.h :: Composer&& wait_until(F&& check, const Duration& timeout) &&
+Composer.h :: Composer()
+Composer.h :: Composer(Composer&&)
+Composer.h :: Composer(const Composer&) = delete
+Composer.h :: Mode mode = Mode::Fraction
+Composer.h :: bool is_explicit() const
+Composer.h :: bool is_finished() const override
+Composer.h :: bool is_frozen() const
+Composer.h :: bool is_scheduled() const
+Composer.h :: class NamedBuilder
+Composer.h :: class Setlist
+Composer.h :: class TempoAuto
+Composer.h :: double value = 0.0
+Composer.h :: enum class Mode
+Composer.h :: static Composer start_at(const P& pose)
+Composer.h :: static Composer start_at(const P& pose, const Bias& bias)
+Composer.h :: static Composer start_at(double x, double y, double heading_rad)
+Composer.h :: static Composer start_at(double x, double y, double heading_rad, const Bias& bias)
+Composer.h :: static NamedBuilder named(std::string name)
+Composer.h :: static_assert(std::is_void_v<detail::HookResult<Start>>, "[Tempo] a run_while action returns void")
+Composer.h :: static_assert(std::is_void_v<detail::HookResult<Start>>, "[Tempo] a window action returns void")
+Composer.h :: static_cast<Composer&>(*this).run(fraction, setlist)
+Composer.h :: static_cast<Composer&>(*this).run(from, to, setlist)
+Composer.h :: static_cast<Composer&>(*this).run(from, to, std::forward<Start>(on_start), nullptr)
+Composer.h :: static_cast<Composer&>(*this).run(when, setlist)
+Composer.h :: static_cast<Composer&>(*this).run_after(setlist)
+Composer.h :: static_cast<Composer&>(*this).run_before(setlist)
+Composer.h :: static_cast<Composer&>(*this).run_while(condition, setlist)
+Composer.h :: static_cast<Composer&>(*this).run_while(condition, std::forward<Start>(on_start))
+Composer.h :: static_cast<Composer&>(*this).run_while(condition, std::forward<Start>(on_start), std::forward<End>(on_end))
+Composer.h :: static_cast<Composer&>(*this).wait_until(std::forward<F>(check))
+Composer.h :: static_cast<Composer&>(*this).wait_until(std::forward<F>(check), timeout)
+Composer.h :: std::optional<double> end_fraction
+Composer.h :: std::optional<tempo::Condition> condition
+Composer.h :: struct Step
+Composer.h :: struct TimedTrigger
+Composer.h :: uint32_t declaration_id = 0
+Composer.h :: void cancel() override
+Composer.h :: void schedule() override
+Composer.h :: void start() override
+Composer.h :: void warmup() override
+Composer.h :: ~Composer() override
+Condition.h :: " inside, matchTime, when and their combinations; got
+Condition.h :: " matchTime, when or a combination of them; got
+Condition.h :: "[Tempo] a near distance must be finite and positive; got
+Condition.h :: Condition and_(const Condition& other) const
+Condition.h :: Condition and_(std::function<bool()> check) const
+Condition.h :: Condition not_() const
+Condition.h :: Condition operator!() const
+Condition.h :: Condition operator&&(const Condition& other) const
+Condition.h :: Condition operator||(const Condition& other) const
+Condition.h :: Condition or_(const Condition& other) const
+Condition.h :: Condition or_(std::function<bool()> check) const
+Condition.h :: Condition watched() const
+Condition.h :: Kind kind
+Condition.h :: Kind kind() const
+Condition.h :: Kind refused_kind() const
+Condition.h :: bool arms_rotation() const
+Condition.h :: bool is_state() const
+Condition.h :: bool is_tree() const
+Condition.h :: bool is_while() const
+Condition.h :: bool needs_tree() const
+Condition.h :: bool resume = false
+Condition.h :: bool resumes() const
+Condition.h :: bool route_wide_tree() const
+Condition.h :: const Condition* resume_check() const
+Condition.h :: const std::function<bool()>& predicate() const
+Condition.h :: const std::string& event_name() const
+Condition.h :: const std::vector<Condition>& parts() const
+Condition.h :: const void* identity() const
+Condition.h :: double near_x_m() const
+Condition.h :: double near_y_m() const
+Condition.h :: double trigger_value() const
+Condition.h :: double value = 0.0
+Condition.h :: double x_m = 0.0
+Condition.h :: double y_m = 0.0
+Condition.h :: enum class Kind
+Condition.h :: inline Condition Condition::always()
+Condition.h :: inline Condition Condition::and_(const Condition& other) const
+Condition.h :: inline Condition Condition::entered(const std::string& zone_name)
+Condition.h :: inline Condition Condition::exited(const std::string& zone_name)
+Condition.h :: inline Condition Condition::inside(const std::string& zone_name)
+Condition.h :: inline Condition Condition::match_time(double seconds)
+Condition.h :: inline Condition Condition::near(double x_m, double y_m, double meters)
+Condition.h :: inline Condition Condition::not_() const
+Condition.h :: inline Condition Condition::or_(const Condition& other) const
+Condition.h :: inline Condition Condition::passed(const std::string& marker_name)
+Condition.h :: inline Condition Condition::progress(double fraction)
+Condition.h :: inline Condition Condition::remaining(double meters)
+Condition.h :: inline Condition Condition::resumed_while(const Condition& state, std::function<bool()> held)
+Condition.h :: inline Condition Condition::route_wide(const Condition& state)
+Condition.h :: inline Condition Condition::watched() const
+Condition.h :: inline Condition Condition::when(std::function<bool()> predicate)
+Condition.h :: inline Condition Condition::while_holds(const Condition& state)
+Condition.h :: inline Condition::Kind Condition::kind() const
+Condition.h :: inline Condition::Kind Condition::refused_kind() const
+Condition.h :: inline bool Condition::arms_rotation() const
+Condition.h :: inline bool Condition::is_state() const
+Condition.h :: inline bool Condition::is_tree() const
+Condition.h :: inline bool Condition::is_while() const
+Condition.h :: inline bool Condition::needs_tree() const
+Condition.h :: inline bool Condition::resumes() const
+Condition.h :: inline bool Condition::route_wide_tree() const
+Condition.h :: inline const Condition* Condition::resume_check() const
+Condition.h :: inline const std::function<bool()>& Condition::predicate() const
+Condition.h :: inline const std::string& Condition::event_name() const
+Condition.h :: inline const std::vector<Condition>& Condition::parts() const
+Condition.h :: inline double Condition::near_x_m() const
+Condition.h :: inline double Condition::near_y_m() const
+Condition.h :: inline double Condition::trigger_value() const
+Condition.h :: inline std::vector<Condition> Condition::leaves() const
+Condition.h :: static Condition always()
+Condition.h :: static Condition entered(const std::string& zone_name)
+Condition.h :: static Condition exited(const std::string& zone_name)
+Condition.h :: static Condition inside(const std::string& zone_name)
+Condition.h :: static Condition match_time(double seconds)
+Condition.h :: static Condition near(const P& point, Bias::meter_t distance)
+Condition.h :: static Condition near(const P& point, double meters)
+Condition.h :: static Condition near(const T& point, Bias::meter_t distance)
+Condition.h :: static Condition near(const T& point, double meters)
+Condition.h :: static Condition near(double x_m, double y_m, double meters)
+Condition.h :: static Condition passed(const std::string& marker_name)
+Condition.h :: static Condition progress(double fraction)
+Condition.h :: static Condition remaining(double meters)
+Condition.h :: static Condition resumed_while(const Condition& state, std::function<bool()> held)
+Condition.h :: static Condition route_wide(const Condition& state)
+Condition.h :: static Condition when(std::function<bool()> predicate)
+Condition.h :: static Condition while_holds(const Condition& state)
+Condition.h :: std::function<bool()> predicate
+Condition.h :: std::string name
+Condition.h :: std::vector<Condition> leaves() const
+Condition.h :: std::vector<Condition> parts
+Condition.h :: std::vector<Condition> resume_check
+Condition.h :: struct Condition::Node
+Control.h :: && detail::SpeedsLike<std::remove_cvref_t<std::invoke_result_t<F&, const ControlContext&>>>
+Control.h :: Base base() const
+Control.h :: Base resolved_base() const
+Control.h :: Control then_filter(F filter) const
+Control.h :: PathFollower hook() const
+Control.h :: PathFollower() = default
+Control.h :: PathFollower(F&& fn) : compute_(detail::lower_compute<ControlContext>(std::forward<F>(fn)))
+Control.h :: PathFollower(std::nullptr_t)
+Control.h :: Reset initialize
+Control.h :: Reset reset
+Control.h :: bool is_heading_coupled() const
+Control.h :: class Control
+Control.h :: compute_(detail::lower_compute<ControlContext>(std::move(compute_fn)))
+Control.h :: double dt_s = 0.0
+Control.h :: double elapsed_s = 0.0
+Control.h :: double scalar() const
+Control.h :: double setpoint_omega_rad_ps = 0.0
+Control.h :: double setpoint_vx_mps = 0.0
+Control.h :: double setpoint_vy_mps = 0.0
+Control.h :: double timestamp_s = 0.0
+Control.h :: double track_m() const
+Control.h :: enum class Base
+Control.h :: explicit operator bool() const
+Control.h :: static Control custom(PathFollower follower)
+Control.h :: static Control custom(std::function<PathFollower()> factory)
+Control.h :: static Control standard()
+Control.h :: std::function<void(bool)> end
+Control.h :: struct ControlContext
+Control.h :: struct PathFollower
+Control.h :: using Reset = std::function<void(const ControlContext&)>
+CurveStyle.h :: enum class CurveStyle : uint8_t
+DcMotor.h :: DcMotor with_reduction(double ratio) const
+DcMotor.h :: double free_current_a = 0.0
+DcMotor.h :: double free_speed_rad_per_s = 0.0
+DcMotor.h :: double kt() const
+DcMotor.h :: double nominal_voltage_v = 12.0
+DcMotor.h :: double stall_current_a = 1.0
+DcMotor.h :: double stall_torque_nm = 0.0
+DcMotor.h :: double torque(double current_a) const
+DcMotor.h :: static DcMotor cim()
+DcMotor.h :: static DcMotor falcon500()
+DcMotor.h :: static DcMotor falcon500_foc()
+DcMotor.h :: static DcMotor kraken_x60()
+DcMotor.h :: static DcMotor kraken_x60_foc()
+DcMotor.h :: static DcMotor mini_cim()
+DcMotor.h :: static DcMotor neo()
+DcMotor.h :: static DcMotor neo_vortex()
+DcMotor.h :: struct DcMotor
+DcMotor.h :: using WpilibDcMotor = ::frc::DCMotor
+DcMotor.h :: using WpilibDcMotor = ::wpi::math::DCMotor
+Distances.h :: inline double feet(double ft)
+Distances.h :: inline double inches(double in)
+Distances.h :: inline double meters(double m)
+ExtensionInference.h :: inline std::vector<CommandHandle> during_handles(const detail::SegmentSpec& spec)
+ExtensionInference.h :: inline void infer_segment_extensions(std::vector<detail::SegmentSpec>& specs, const CommandRegistry& registry)
+Facade.h :: Tempo() = delete
+Facade.h :: class Composer
+Facade.h :: class TempoAuto
+Facade.h :: static CommandRegistry& commands()
+Facade.h :: static Composer composer(const P& start_pose)
+Facade.h :: static Composer to(Args&&... args)
+Facade.h :: static Composer to(double x, double y)
+Facade.h :: static Composer to(double x, double y, const Bias& bias)
+Facade.h :: static Composer to(double x, double y, double heading_rad)
+Facade.h :: static Composer to(double x, double y, double heading_rad, const Bias& bias)
+Facade.h :: static ExtensionRegistry& extensions()
+Facade.h :: static GamePack bundled_game_pack()
+Facade.h :: static GamePack& pack()
+Facade.h :: static bool is_ready()
+Facade.h :: static const detail::RobotConfig& config()
+Facade.h :: static void configure(GetPose get_pose, ResetPose reset_pose, GetRobotRelativeSpeeds get_robot_relative_speeds, DriveRobotRelative drive_robot_relative, const TempoConfig& config)
+Facade.h :: static void configure(GetPose get_pose, ResetPose reset_pose, GetRobotRelativeSpeeds get_robot_relative_speeds, DriveRobotRelative drive_robot_relative, const TempoConfig& config, detail::AllianceCheck is_red_alliance)
+Facade.h :: static void configure(const TempoConfig& config)
+Facade.h :: static void configure(const TempoConfig& config, detail::AllianceCheck is_red_alliance)
+Facade.h :: static void reset_for_testing()
+Facade.h :: static void stop()
+Facade.h :: static void update()
+Facade.h :: static void use_game_pack_for_testing(GamePack pack)
+Field.h :: Field() = delete
+Field.h :: static T mirror(const T& value)
+Field.h :: static bool contains(const std::string& zone_id, const T& point)
+Field.h :: static double length()
+Field.h :: static double width()
+GamePack.h :: GamePack& operator=(GamePack&& other) noexcept
+GamePack.h :: GamePack& operator=(const GamePack&) = delete
+GamePack.h :: GamePack(GamePack&& other) noexcept
+GamePack.h :: GamePack(const GamePack&) = delete
+GamePack.h :: bool has_element(std::string_view id) const
+GamePack.h :: bool is_rotationally_symmetric() const
+GamePack.h :: bool point_in_obstacle(const T& point, Alliance alliance) const
+GamePack.h :: bool point_in_zone(const T& point, std::string_view zone_id) const
+GamePack.h :: double field_length_m() const
+GamePack.h :: double field_width_m() const
+GamePack.h :: enum class ElementKind
+GamePack.h :: int avoid_zone_count() const
+GamePack.h :: int symmetry_code() const
+GamePack.h :: static GamePack bundled(GamePacks::Id pack)
+GamePack.h :: static GamePack bundled(std::string_view id)
+GamePack.h :: static GamePack from_toml(std::string_view toml)
+GamePack.h :: static GamePack load(const std::filesystem::path& toml_path)
+GamePack.h :: std::optional<ElementKind> element_kind(std::string_view id) const
+GamePack.h :: std::string avoid_zone_id(int index) const
+GamePack.h :: void* handle() const
+GamePack.h :: ~GamePack()
+GamePacks.h :: GamePacks() = delete
+GamePacks.h :: class GamePack
+GamePacks.h :: enum Id
+GamePacks.h :: static GamePack CRESCENDO_2024()
+GamePacks.h :: static GamePack REBUILT_2026()
+GamePacks.h :: static GamePack REEFSCAPE_2025()
+GamePacks.h :: static Id from_id(std::string_view id)
+GamePacks.h :: static constexpr std::array<Entry, 3> all()
+GamePacks.h :: struct Entry
+Hooks.h :: CommandHandle once(F&& action)
+Hooks.h :: CommandHandle once(std::function<void()> action)
+Hooks.h :: CommandHandle until(std::function<bool()> condition)
+Hooks.h :: CommandHandle window(Start&& on_start)
+Hooks.h :: CommandHandle window(Start&& on_start, End&& on_end)
+Hooks.h :: CommandHandle window(std::function<void()> on_start, std::function<void()> on_end = {})
+Hooks.h :: using CommandHandle = void*
+Junction.h :: Kind kind = Kind::Smooth
+Junction.h :: double velocity_fraction = 0.7
+Junction.h :: double wait_s = 0.0
+Junction.h :: enum class Kind
+Junction.h :: static Junction smooth(double fraction = 0.7)
+Junction.h :: static Junction stop()
+Junction.h :: static Junction wait(double seconds)
+Junction.h :: struct Junction
+KeepIn.h :: KeepIn grown_by(double margin) const
+KeepIn.h :: Kind kind = Kind::Rect
+KeepIn.h :: double center_x = 0.0, center_y = 0.0, radius_m = 0.0
+KeepIn.h :: double min_x = 0.0, min_y = 0.0, max_x = 0.0, max_y = 0.0
+KeepIn.h :: enum class Kind
+KeepIn.h :: static KeepIn circle(double center_x, double center_y, double radius_m)
+KeepIn.h :: static KeepIn rectangle(double min_x, double min_y, double max_x, double max_y)
+KeepIn.h :: static Zone named(std::string id)
+KeepIn.h :: std::string id
+KeepIn.h :: struct KeepIn
+KeepIn.h :: struct Zone
+LimitsConfigs.h :: LimitsConfigs& max_acceleration(detail::NumberSupplier supplied) &
+LimitsConfigs.h :: LimitsConfigs& max_acceleration(double mps2) &
+LimitsConfigs.h :: LimitsConfigs& max_angular_acceleration(detail::NumberSupplier supplied) &
+LimitsConfigs.h :: LimitsConfigs& max_angular_acceleration(double rad_per_sec2) &
+LimitsConfigs.h :: LimitsConfigs& max_angular_velocity(detail::NumberSupplier supplied) &
+LimitsConfigs.h :: LimitsConfigs& max_angular_velocity(double rad_per_sec) &
+LimitsConfigs.h :: LimitsConfigs& max_centripetal(detail::NumberSupplier supplied) &
+LimitsConfigs.h :: LimitsConfigs& max_centripetal(double mps2) &
+LimitsConfigs.h :: LimitsConfigs& max_velocity(detail::NumberSupplier supplied) &
+LimitsConfigs.h :: LimitsConfigs& max_velocity(double mps) &
+LimitsConfigs.h :: LimitsConfigs() = default
+LimitsConfigs.h :: live_.clear("limits.max_acceleration")
+LimitsConfigs.h :: live_.clear("limits.max_angular_acceleration")
+LimitsConfigs.h :: live_.clear("limits.max_angular_velocity")
+LimitsConfigs.h :: live_.clear("limits.max_centripetal")
+LimitsConfigs.h :: live_.clear("limits.max_velocity")
+LimitsConfigs.h :: live_.tunable("limits.max_acceleration", std::move(mps2), [](double value)
+LimitsConfigs.h :: live_.tunable("limits.max_centripetal", std::move(mps2), [](double value)
+LimitsConfigs.h :: max_acceleration_mps2_ = [mps2]
+LimitsConfigs.h :: max_angular_acceleration_rad_s2_ = [rad_per_sec2]
+LimitsConfigs.h :: max_angular_acceleration_rad_s2_ = live_.tunable("limits.max_angular_acceleration", std::move(rad_per_sec2), require_angular_acceleration)
+LimitsConfigs.h :: max_angular_velocity_rad_s_ = [rad_per_sec]
+LimitsConfigs.h :: max_angular_velocity_rad_s_ = live_.tunable("limits.max_angular_velocity", std::move(rad_per_sec), require_angular_velocity)
+LimitsConfigs.h :: max_centripetal_mps2_ = [mps2]
+LimitsConfigs.h :: max_velocity_mps_ = [mps]
+LimitsConfigs.h :: max_velocity_mps_ = live_.tunable("limits.max_velocity", std::move(mps), [](double value)
+LimitsConfigs.h :: require_angular_acceleration(rad_per_sec2)
+LimitsConfigs.h :: require_angular_velocity(rad_per_sec)
+LimitsConfigs.h :: require_positive(mps, kVelocityRefusal)
+LimitsConfigs.h :: require_positive(mps2, kAccelerationRefusal)
+LimitsConfigs.h :: require_positive(mps2, kCentripetalRefusal)
+LimitsConfigs.h :: require_source(mps)
+LimitsConfigs.h :: require_source(mps2)
+LimitsConfigs.h :: require_source(rad_per_sec)
+LimitsConfigs.h :: require_source(rad_per_sec2)
+LimitsConfigs.h :: static LimitsConfigs of(const TrajectoryConstraints& constraints)
+LimitsConfigs.h :: std::function<double()> mps = std::move(supplied).take()
+LimitsConfigs.h :: std::function<double()> mps2 = std::move(supplied).take()
+LimitsConfigs.h :: std::function<double()> rad_per_sec = std::move(supplied).take()
+LimitsConfigs.h :: std::function<double()> rad_per_sec2 = std::move(supplied).take()
+MeasuredConfigs.h :: MeasuredConfigs& acceleration_at(detail::config_units::meters_per_second_t speed, detail::config_units::meters_per_second_squared_t acceleration) &
+MeasuredConfigs.h :: MeasuredConfigs& acceleration_at(double speed_mps, double acceleration_mps2) &
+MeasuredConfigs.h :: MeasuredConfigs& lag(double seconds) &
+MeasuredConfigs.h :: MeasuredConfigs& max_acceleration(double mps2) &
+MeasuredConfigs.h :: MeasuredConfigs& max_angular_acceleration(double rad_per_sec2) &
+MeasuredConfigs.h :: MeasuredConfigs& max_angular_velocity(double rad_per_sec) &
+MeasuredConfigs.h :: MeasuredConfigs& max_deceleration(double mps2) &
+MeasuredConfigs.h :: MeasuredConfigs& max_velocity(double mps) &
+MeasuredConfigs.h :: MeasuredConfigs& steering_lag(double seconds) &
+MeasuredConfigs.h :: MeasuredConfigs& turning_at(detail::config_units::meters_per_second_t speed, detail::config_units::radians_per_second_t rate, detail::config_units::radians_per_second_squared_t acceleration) &
+MeasuredConfigs.h :: MeasuredConfigs& turning_at(double speed_mps, double rate_rad_per_sec, double acceleration_rad_per_sec2) &
+MeasuredConfigs.h :: MeasuredConfigs() = default
+MeasuredConfigs.h :: bool is_empty() const
+MeasuredConfigs.h :: const std::vector<std::array<double, 2>>& acceleration() const
+MeasuredConfigs.h :: const std::vector<std::array<double, 3>>& turning() const
+MeasuredConfigs.h :: double lag_s() const
+MeasuredConfigs.h :: double max_acceleration_mps2() const
+MeasuredConfigs.h :: double max_angular_acceleration_rad_s2() const
+MeasuredConfigs.h :: double max_angular_velocity_rad_s() const
+MeasuredConfigs.h :: double max_deceleration_mps2() const
+MeasuredConfigs.h :: double max_velocity_mps() const
+MeasuredConfigs.h :: double planning_acceleration_mps2() const
+MeasuredConfigs.h :: double steering_lag_s() const
+MeasuredConfigs.h :: double wheel_radius_m() const
+MeasuredConfigs.h :: static MeasuredConfigs from_file(const std::filesystem::path& file)
+MeasuredConfigs.h :: static MeasuredConfigs from_json(std::string_view json)
+MeasuredConfigs.h :: static MeasuredConfigs saved()
+MeasuredConfigs.h :: static constexpr std::string_view kSavedFile = "tempo/calibration.json"
+MeasuredConfigs.h :: static std::filesystem::path saved_file()
+MeasuredConfigs.h :: static void saved_file_for_testing(std::optional<std::filesystem::path> file)
+MeasuredConfigs.h :: std::string to_json() const
+MecanumConfigs.h :: MecanumConfigs& margin(double value) &
+MecanumConfigs.h :: MecanumConfigs& strafe_efficiency(double value) &
+MecanumConfigs.h :: MecanumConfigs& wheel_offsets(const R& offsets) &
+MecanumConfigs.h :: MecanumConfigs& wheel_offsets(const T& front_left, const T& front_right, const T& back_left, const T& back_right) &
+MecanumConfigs.h :: MecanumConfigs& wheel_offsets(std::array<double, 2> front_left, std::array<double, 2> front_right, std::array<double, 2> back_left, std::array<double, 2> back_right) &
+MecanumConfigs.h :: MecanumConfigs& wheel_offsets(std::vector<std::array<double, 2>> offsets_m) &
+MecanumConfigs.h :: MecanumConfigs() = default
+MecanumConfigs.h :: detail::require_wheel_offsets(offsets_m)
+MecanumConfigs.h :: double mecanum_margin = 0.0
+MecanumConfigs.h :: double strafe_efficiency = 0.8
+MecanumConfigs.h :: settings_.mecanum_margin = detail::require_mecanum_margin(value)
+MecanumConfigs.h :: settings_.strafe_efficiency = detail::require_strafe_efficiency(value)
+MecanumConfigs.h :: settings_.wheel_offsets_m = std::move(offsets_m)
+MecanumConfigs.h :: static constexpr double kDefaultStrafeEfficiency = 0.8
+MecanumConfigs.h :: std::optional<double> turn_radius_m() const
+MecanumConfigs.h :: std::optional<std::vector<std::array<double, 2>>> wheel_offsets_m
+MecanumConfigs.h :: struct MecanumSettings
+Mirroring.h :: static P flip(const P& p, const C& center)
+Mirroring.h :: static P flip(const P& p, const C& center, int symmetry)
+Mirroring.h :: static T flip(const T& p, const C& center)
+Mirroring.h :: static T flip(const T& p, const C& center, int symmetry)
+Mirroring.h :: static double flip_heading(double rad)
+Mirroring.h :: static double flip_heading(double rad, int symmetry)
+Mirroring.h :: struct Mirroring
+ModuleConfigs.h :: DcMotor drive_motor() const
+ModuleConfigs.h :: ModuleConfigs& cof(detail::NumberSupplier supplied) &
+ModuleConfigs.h :: ModuleConfigs& cof(double value) &
+ModuleConfigs.h :: ModuleConfigs& motor(DcMotor base_motor) &
+ModuleConfigs.h :: ModuleConfigs& motor_count(int count) &
+ModuleConfigs.h :: ModuleConfigs& ratio(double value) &
+ModuleConfigs.h :: ModuleConfigs& stator_current_limit(detail::NumberSupplier supplied) &
+ModuleConfigs.h :: ModuleConfigs& stator_current_limit(double amps) &
+ModuleConfigs.h :: ModuleConfigs& supply_current_limit(detail::NumberSupplier supplied) &
+ModuleConfigs.h :: ModuleConfigs& supply_current_limit(double amps) &
+ModuleConfigs.h :: ModuleConfigs& top_speed(detail::NumberSupplier supplied) &
+ModuleConfigs.h :: ModuleConfigs& top_speed(double mps) &
+ModuleConfigs.h :: ModuleConfigs& wheel_radius(double meters) &
+ModuleConfigs.h :: ModuleConfigs() = default
+ModuleConfigs.h :: TrajectoryConstraints derive_constraints(double robot_mass_kg, int num_modules = 4) const
+ModuleConfigs.h :: class ModuleConfigs
+ModuleConfigs.h :: cof_.set(live_.tunable("module.cof", std::move(value), require_cof))
+ModuleConfigs.h :: cof_.set(require_cof(value))
+ModuleConfigs.h :: detail::ModuleModel::validate_ratio(value)
+ModuleConfigs.h :: double derive_feedforward_latency(double robot_mass_kg, int num_modules = 4) const
+ModuleConfigs.h :: double drive_current_limit_a() const
+ModuleConfigs.h :: double drive_wheel_torque_nm() const
+ModuleConfigs.h :: double max_drive_speed_mps() const
+ModuleConfigs.h :: double wheel_cof() const
+ModuleConfigs.h :: double wheel_radius_m() const
+ModuleConfigs.h :: inline detail::ModuleModel detail::module_model(const ModuleConfigs& module)
+ModuleConfigs.h :: int drive_motor_count() const
+ModuleConfigs.h :: live_.clear("module.cof")
+ModuleConfigs.h :: live_.clear("module.stator_current_limit")
+ModuleConfigs.h :: live_.clear("module.supply_current_limit")
+ModuleConfigs.h :: live_.clear("module.top_speed")
+ModuleConfigs.h :: motor_ = base_motor
+ModuleConfigs.h :: motor_count_ = count
+ModuleConfigs.h :: ratio_ = value
+ModuleConfigs.h :: require_source(amps)
+ModuleConfigs.h :: require_source(mps)
+ModuleConfigs.h :: require_source(value)
+ModuleConfigs.h :: stator_limit_a_.set( live_.tunable("module.stator_current_limit", std::move(amps), require_stator))
+ModuleConfigs.h :: stator_limit_a_.set(require_stator(amps))
+ModuleConfigs.h :: std::function<double()> amps = std::move(supplied).take()
+ModuleConfigs.h :: std::function<double()> mps = std::move(supplied).take()
+ModuleConfigs.h :: std::function<double()> value = std::move(supplied).take()
+ModuleConfigs.h :: std::optional<double> supply_current_limit_a() const
+ModuleConfigs.h :: supply_limit_a_.set( live_.tunable("module.supply_current_limit", std::move(amps), require_supply))
+ModuleConfigs.h :: supply_limit_a_.set(require_supply(amps))
+ModuleConfigs.h :: throw std::invalid_argument("wheel_radius_m must be finite and positive")
+ModuleConfigs.h :: top_speed_mps_.set(live_.tunable("module.top_speed", std::move(mps), require_top_speed))
+ModuleConfigs.h :: top_speed_mps_.set(require_top_speed(mps))
+ModuleConfigs.h :: wheel_radius_m_ = meters
+PlanningConfigs.h :: PlanningConfigs& in_background(bool background) &
+PlanningConfigs.h :: PlanningConfigs& preplan_ahead(int units) &
+PlanningConfigs.h :: PlanningConfigs& warm_while_disabled(bool warm) &
+PlanningConfigs.h :: PlanningConfigs() = default
+PlanningConfigs.h :: background_ = background
+PlanningConfigs.h :: preplan_ahead_ = units
+PlanningConfigs.h :: throw std::invalid_argument(kNegativePreplanAhead + std::to_string(units))
+PlanningConfigs.h :: warm_ = warm
+Rates.h :: inline double deg_per_sec(double degrees_per_second)
+Rates.h :: inline double rad_per_sec(double radians_per_second)
+Rates.h :: inline double rot_per_sec(double rotations_per_second)
+Region.h :: AvoidRegion as_avoid_region() const
+Region.h :: KeepIn as_keep_in() const
+Region.h :: Kind kind() const
+Region.h :: Region grown_by(double margin) const
+Region.h :: enum class Kind
+Region.h :: static Region circle(const T& center, double radius)
+Region.h :: static Region circle(double center_x, double center_y, double radius)
+Region.h :: static Region rectangle(const T& bottom_left, const T& top_right)
+Region.h :: static Region rectangle(double min_x, double min_y, double max_x, double max_y)
+Region.h :: static Region square(const T& center, double side_length)
+Region.h :: static Region square(double center_x, double center_y, double side_length)
+Region.h :: static Region zone(const Zone& zone)
+ReplanMode.h :: enum class ReplanMode : uint8_t
+Replanner.h :: Kind kind = Kind::Rect
+Replanner.h :: ReplanStats replan_stats() const
+Replanner.h :: Replanner& operator=(Replanner&& other) noexcept
+Replanner.h :: Replanner& operator=(const Replanner&) = delete
+Replanner.h :: Replanner(Replanner&& other) noexcept
+Replanner.h :: Replanner(const Replanner&) = delete
+Replanner.h :: bool crossings_traversed() const
+Replanner.h :: bool failed = false
+Replanner.h :: bool has_reactive_rotation() const
+Replanner.h :: bool is_complete(double now_s) const
+Replanner.h :: bool is_stalled() const
+Replanner.h :: const Control& follow_mode() const
+Replanner.h :: double center_x = 0.0, center_y = 0.0, radius_m = 0.0
+Replanner.h :: double last_replan_s = std::numeric_limits<double>::quiet_NaN()
+Replanner.h :: double leg_distance_fraction(const P& pose, double now_s)
+Replanner.h :: double min_x = 0.0, min_y = 0.0, max_x = 0.0, max_y = 0.0
+Replanner.h :: double tracking_error_m(const P& pose, double now_s) const
+Replanner.h :: enum class Kind
+Replanner.h :: int via_points_passed(double now_s) const
+Replanner.h :: static AvoidRegion circle(double center_x, double center_y, double radius_m)
+Replanner.h :: static AvoidRegion rectangle(double min_x, double min_y, double max_x, double max_y)
+Replanner.h :: static Replanner build(const GamePack& pack, const TempoConfig& config, Alliance alliance, std::optional<double> end_heading_rad, const P& start_pose, const T& end_position, double start_time_s)
+Replanner.h :: static Replanner build(const GamePack& pack, const detail::RobotConfig& config, Alliance alliance, std::optional<double> end_heading_rad, const P& start_pose, const T& end_position, double start_time_s)
+Replanner.h :: std::vector<double> sampled_rotation_headings(int count) const
+Replanner.h :: struct AvoidRegion
+Replanner.h :: struct ReplanStats
+Replanner.h :: uint32_t completed = 0
+Replanner.h :: void rebase(double now_s)
+Replanner.h :: void set_gains(const FollowerGains& gains)
+Replanner.h :: ~Replanner()
+Replanning.h :: Replanning() = delete
+Replanning.h :: static ReplanSettings background()
+Replanning.h :: static ReplanSettings off()
+Replanning.h :: static ReplanSettings on_drift(double threshold_m)
+Replanning.h :: static ReplanSettings standard()
+ReplanningConfigs.h :: ReplanMode mode() const
+ReplanningConfigs.h :: ReplanSettings resolve_against(const ReplanSettings& robot) const
+ReplanningConfigs.h :: ReplanSettings settings() const
+ReplanningConfigs.h :: ReplanningConfigs& blend(detail::NumberSupplier supplied) &
+ReplanningConfigs.h :: ReplanningConfigs& blend(double seconds) &
+ReplanningConfigs.h :: ReplanningConfigs& drift(Sensitivity sensitivity) &
+ReplanningConfigs.h :: ReplanningConfigs& drift(detail::NumberSupplier supplied) &
+ReplanningConfigs.h :: ReplanningConfigs& drift(double meters) &
+ReplanningConfigs.h :: ReplanningConfigs& mode(ReplanMode replan_mode) &
+ReplanningConfigs.h :: ReplanningConfigs& opening_first(bool enabled) &
+ReplanningConfigs.h :: ReplanningConfigs& rate(detail::NumberSupplier supplied) &
+ReplanningConfigs.h :: ReplanningConfigs& rate(double hz) &
+ReplanningConfigs.h :: ReplanningConfigs() = default
+ReplanningConfigs.h :: blend_source_ = live_.tunable("replanning.blend", std::move(seconds), require_blend)
+ReplanningConfigs.h :: blend_source_ = nullptr
+ReplanningConfigs.h :: bool opening_first() const
+ReplanningConfigs.h :: class Composer
+ReplanningConfigs.h :: drift_source_ = live_.tunable("replanning.drift", std::move(meters), require_drift)
+ReplanningConfigs.h :: drift_source_ = nullptr
+ReplanningConfigs.h :: live_.clear("replanning.blend")
+ReplanningConfigs.h :: live_.clear("replanning.drift")
+ReplanningConfigs.h :: live_.clear("replanning.rate")
+ReplanningConfigs.h :: named_ &= ~kNamedThreshold
+ReplanningConfigs.h :: named_ |= kNamedAsync
+ReplanningConfigs.h :: named_ |= kNamedBlend
+ReplanningConfigs.h :: named_ |= kNamedMode
+ReplanningConfigs.h :: named_ |= kNamedRate
+ReplanningConfigs.h :: named_ |= kNamedThreshold
+ReplanningConfigs.h :: rate_source_ = live_.tunable("replanning.rate", std::move(hz), require_rate)
+ReplanningConfigs.h :: rate_source_ = nullptr
+ReplanningConfigs.h :: require_blend(seconds)
+ReplanningConfigs.h :: require_drift(meters)
+ReplanningConfigs.h :: require_rate(hz)
+ReplanningConfigs.h :: require_source(hz)
+ReplanningConfigs.h :: require_source(meters)
+ReplanningConfigs.h :: require_source(seconds)
+ReplanningConfigs.h :: scale_ = sensitivity_scale(sensitivity)
+ReplanningConfigs.h :: scale_ = std::nullopt
+ReplanningConfigs.h :: settings_.async_replan = enabled
+ReplanningConfigs.h :: settings_.blend_duration_s = seconds
+ReplanningConfigs.h :: settings_.min_interval_s = 1.0 / hz
+ReplanningConfigs.h :: settings_.mode = replan_mode
+ReplanningConfigs.h :: settings_.tracking_error_threshold_m = meters
+ReplanningConfigs.h :: static ReplanningConfigs off()
+ReplanningConfigs.h :: std::function<double()> hz = std::move(supplied).take()
+ReplanningConfigs.h :: std::function<double()> meters = std::move(supplied).take()
+ReplanningConfigs.h :: std::function<double()> seconds = std::move(supplied).take()
+RobotExtension.h :: RobotExtension united_with(const RobotExtension& other) const
+RobotExtension.h :: RobotExtension() = default
+RobotExtension.h :: RobotExtension(double front, double back, double left, double right)
+RobotExtension.h :: bool is_none() const
+RobotExtension.h :: double back_m = 0.0
+RobotExtension.h :: double front_m = 0.0
+RobotExtension.h :: double left_m = 0.0
+RobotExtension.h :: double right_m = 0.0
+RobotExtension.h :: friend bool operator==(const RobotExtension&, const RobotExtension&) = default
+RobotExtension.h :: static RobotExtension back(double meters)
+RobotExtension.h :: static RobotExtension front(double meters)
+RobotExtension.h :: static RobotExtension left(double meters)
+RobotExtension.h :: static RobotExtension none()
+RobotExtension.h :: static RobotExtension rect(double front_m, double back_m, double left_m, double right_m)
+RobotExtension.h :: static RobotExtension right(double meters)
+RobotExtension.h :: struct RobotExtension
+RobotFootprint.h :: double circumradius_m() const
+RobotFootprint.h :: enum class Corner
+RobotFootprint.h :: static RobotFootprint circle(detail::config_units::meter_t radius)
+RobotFootprint.h :: static RobotFootprint circle(double radius_m)
+RobotFootprint.h :: static RobotFootprint hexagon(detail::config_units::meter_t inradius)
+RobotFootprint.h :: static RobotFootprint hexagon(double inradius_m)
+RobotFootprint.h :: static RobotFootprint polygon(const std::vector<T>& vertices)
+RobotFootprint.h :: static RobotFootprint polygon(std::initializer_list<T> vertices)
+RobotFootprint.h :: static RobotFootprint rectangle(detail::config_units::meter_t width, detail::config_units::meter_t length)
+RobotFootprint.h :: static RobotFootprint rectangle(double width_m, double length_m)
+RobotFootprint.h :: static RobotFootprint square(detail::config_units::meter_t side)
+RobotFootprint.h :: static RobotFootprint square(double side_m)
+Sensitivity.h :: enum class Sensitivity
+Sensitivity.h :: inline double sensitivity_scale(Sensitivity s)
+Setlist.h :: DriveStep at(int n) &&
+Setlist.h :: DriveStep end_when(const Condition& check) &&
+Setlist.h :: DriveStep end_when(std::function<bool()> check) &&
+Setlist.h :: DriveStep give_up_after(double seconds) &&
+Setlist.h :: DriveStep run(const Condition& when, CommandHandle command) &&
+Setlist.h :: DriveStep run(const Condition& when, F&& f) &&
+Setlist.h :: DriveStep run(const Condition& when, const Setlist& setlist) &&
+Setlist.h :: DriveStep run(double fraction, CommandHandle command) &&
+Setlist.h :: DriveStep run(double fraction, F&& f) &&
+Setlist.h :: DriveStep run(double fraction, const Setlist& setlist) &&
+Setlist.h :: DriveStep run(double from, double to, CommandHandle command) &&
+Setlist.h :: DriveStep run(double from, double to, F&& f) &&
+Setlist.h :: DriveStep run(double from, double to, Start&& on_start, End&& on_end) &&
+Setlist.h :: DriveStep run(double from, double to, Start&& on_start, std::nullptr_t) &&
+Setlist.h :: DriveStep run(double from, double to, const Setlist& setlist) &&
+Setlist.h :: DriveStep run_after(CommandHandle command) &&
+Setlist.h :: DriveStep run_after(F&& f) &&
+Setlist.h :: DriveStep run_after(const Setlist& setlist) &&
+Setlist.h :: DriveStep run_before(CommandHandle command) &&
+Setlist.h :: DriveStep run_before(F&& f) &&
+Setlist.h :: DriveStep run_before(const Setlist& setlist) &&
+Setlist.h :: DriveStep run_on_failure(CommandHandle command) &&
+Setlist.h :: DriveStep run_on_failure(F&& f) &&
+Setlist.h :: DriveStep run_while(const Condition& condition, CommandHandle command) &&
+Setlist.h :: DriveStep run_while(const Condition& condition, Start&& on_start) &&
+Setlist.h :: DriveStep run_while(const Condition& condition, Start&& on_start, End&& on_end) &&
+Setlist.h :: DriveStep run_while(const Condition& condition, const Setlist& setlist) &&
+Setlist.h :: DriveStep& at(int n) &
+Setlist.h :: DriveStep& end_when(const Condition& check) &
+Setlist.h :: DriveStep& end_when(std::function<bool()> check) &
+Setlist.h :: DriveStep& give_up_after(double seconds) &
+Setlist.h :: DriveStep& run(const Condition& when, CommandHandle command) &
+Setlist.h :: DriveStep& run(const Condition& when, F&& f) &
+Setlist.h :: DriveStep& run(const Condition& when, const Setlist& setlist) &
+Setlist.h :: DriveStep& run(double fraction, CommandHandle command) &
+Setlist.h :: DriveStep& run(double fraction, F&& f) &
+Setlist.h :: DriveStep& run(double fraction, const Setlist& setlist) &
+Setlist.h :: DriveStep& run(double from, double to, CommandHandle command) &
+Setlist.h :: DriveStep& run(double from, double to, F&& f) &
+Setlist.h :: DriveStep& run(double from, double to, Start&& on_start, End&& on_end) &
+Setlist.h :: DriveStep& run(double from, double to, Start&& on_start, std::nullptr_t) &
+Setlist.h :: DriveStep& run(double from, double to, const Setlist& setlist) &
+Setlist.h :: DriveStep& run_after(CommandHandle command) &
+Setlist.h :: DriveStep& run_after(F&& f) &
+Setlist.h :: DriveStep& run_after(const Setlist& setlist) &
+Setlist.h :: DriveStep& run_before(CommandHandle command) &
+Setlist.h :: DriveStep& run_before(F&& f) &
+Setlist.h :: DriveStep& run_before(const Setlist& setlist) &
+Setlist.h :: DriveStep& run_on_failure(CommandHandle command) &
+Setlist.h :: DriveStep& run_on_failure(F&& f) &
+Setlist.h :: DriveStep& run_while(const Condition& condition, CommandHandle command) &
+Setlist.h :: DriveStep& run_while(const Condition& condition, Start&& on_start) &
+Setlist.h :: DriveStep& run_while(const Condition& condition, Start&& on_start, End&& on_end) &
+Setlist.h :: DriveStep& run_while(const Condition& condition, const Setlist& setlist) &
+Setlist.h :: Setlist at(int n) &&
+Setlist.h :: Setlist deadline(Leader&& leader, Companions&&... companions) &&
+Setlist.h :: Setlist drive(Composer& path) &&
+Setlist.h :: Setlist drive(Composer&& path) &&
+Setlist.h :: Setlist end_when(const Condition& check) &&
+Setlist.h :: Setlist end_when(std::function<bool()> check) &&
+Setlist.h :: Setlist finally_do(std::function<void()> action) &&
+Setlist.h :: Setlist give_up_after(double seconds) &&
+Setlist.h :: Setlist otherwise(Member&& step) &&
+Setlist.h :: Setlist parallel(Steps&&... steps) &&
+Setlist.h :: Setlist race(Steps&&... steps) &&
+Setlist.h :: Setlist run(const Condition& when, CommandHandle command) &&
+Setlist.h :: Setlist run(const Condition& when, F&& f) &&
+Setlist.h :: Setlist run(const Condition& when, const Setlist& setlist) &&
+Setlist.h :: Setlist run(double fraction, CommandHandle command) &&
+Setlist.h :: Setlist run(double fraction, F&& f) &&
+Setlist.h :: Setlist run(double fraction, const Setlist& setlist) &&
+Setlist.h :: Setlist run(double from, double to, CommandHandle command) &&
+Setlist.h :: Setlist run(double from, double to, F&& f) &&
+Setlist.h :: Setlist run(double from, double to, Start&& on_start, End&& on_end) &&
+Setlist.h :: Setlist run(double from, double to, Start&& on_start, std::nullptr_t) &&
+Setlist.h :: Setlist run(double from, double to, const Setlist& setlist) &&
+Setlist.h :: Setlist run_after(CommandHandle command) &&
+Setlist.h :: Setlist run_after(F&& f) &&
+Setlist.h :: Setlist run_after(const Setlist& setlist) &&
+Setlist.h :: Setlist run_before(CommandHandle command) &&
+Setlist.h :: Setlist run_before(F&& f) &&
+Setlist.h :: Setlist run_before(const Setlist& setlist) &&
+Setlist.h :: Setlist run_on_failure(CommandHandle command) &&
+Setlist.h :: Setlist run_on_failure(F&& f) &&
+Setlist.h :: Setlist run_while(const Condition& condition, CommandHandle command) &&
+Setlist.h :: Setlist run_while(const Condition& condition, Start&& on_start) &&
+Setlist.h :: Setlist run_while(const Condition& condition, Start&& on_start, End&& on_end) &&
+Setlist.h :: Setlist run_while(const Condition& condition, const Setlist& setlist) &&
+Setlist.h :: Setlist sequence(Steps&&... steps) &&
+Setlist.h :: Setlist then(Command&& command) &&
+Setlist.h :: Setlist then(Setlist& nested) &&
+Setlist.h :: Setlist then(Setlist&& nested) &&
+Setlist.h :: Setlist to(Args&&... args) &&
+Setlist.h :: Setlist to(double x, double y) &&
+Setlist.h :: Setlist to(double x, double y, const Bias& bias) &&
+Setlist.h :: Setlist to(double x, double y, double heading_rad) &&
+Setlist.h :: Setlist to(double x, double y, double heading_rad, const Bias& bias) &&
+Setlist.h :: Setlist wait(Number number) &&
+Setlist.h :: Setlist wait(const Duration& duration) &&
+Setlist.h :: Setlist wait_until(F&& check) &&
+Setlist.h :: Setlist wait_until(F&& check, const Duration& timeout) &&
+Setlist.h :: Setlist when(const Condition& check, Member&& step) &&
+Setlist.h :: Setlist when(std::function<bool()> check, Member&& step) &&
+Setlist.h :: Setlist& at(int n) &
+Setlist.h :: Setlist& deadline(Leader&& leader, Companions&&... companions) &
+Setlist.h :: Setlist& drive(Composer& path) &
+Setlist.h :: Setlist& drive(Composer&& path) &
+Setlist.h :: Setlist& end_when(const Condition& check) &
+Setlist.h :: Setlist& end_when(std::function<bool()> check) &
+Setlist.h :: Setlist& finally_do(std::function<void()> action) &
+Setlist.h :: Setlist& give_up_after(double seconds) &
+Setlist.h :: Setlist& operator=(Setlist&&) noexcept
+Setlist.h :: Setlist& operator=(const Setlist&) = delete
+Setlist.h :: Setlist& otherwise(Member&& step) &
+Setlist.h :: Setlist& parallel(Steps&&... steps) &
+Setlist.h :: Setlist& race(Steps&&... steps) &
+Setlist.h :: Setlist& run(const Condition& when, CommandHandle command) &
+Setlist.h :: Setlist& run(const Condition& when, F&& f) &
+Setlist.h :: Setlist& run(const Condition& when, const Setlist& setlist) &
+Setlist.h :: Setlist& run(double fraction, CommandHandle command) &
+Setlist.h :: Setlist& run(double fraction, F&& f) &
+Setlist.h :: Setlist& run(double fraction, const Setlist& setlist) &
+Setlist.h :: Setlist& run(double from, double to, CommandHandle command) &
+Setlist.h :: Setlist& run(double from, double to, F&& f) &
+Setlist.h :: Setlist& run(double from, double to, Start&& on_start, End&& on_end) &
+Setlist.h :: Setlist& run(double from, double to, Start&& on_start, std::nullptr_t) &
+Setlist.h :: Setlist& run(double from, double to, const Setlist& setlist) &
+Setlist.h :: Setlist& run_after(CommandHandle command) &
+Setlist.h :: Setlist& run_after(F&& f) &
+Setlist.h :: Setlist& run_after(const Setlist& setlist) &
+Setlist.h :: Setlist& run_before(CommandHandle command) &
+Setlist.h :: Setlist& run_before(F&& f) &
+Setlist.h :: Setlist& run_before(const Setlist& setlist) &
+Setlist.h :: Setlist& run_on_failure(CommandHandle command) &
+Setlist.h :: Setlist& run_on_failure(F&& f) &
+Setlist.h :: Setlist& run_while(const Condition& condition, CommandHandle command) &
+Setlist.h :: Setlist& run_while(const Condition& condition, Start&& on_start) &
+Setlist.h :: Setlist& run_while(const Condition& condition, Start&& on_start, End&& on_end) &
+Setlist.h :: Setlist& run_while(const Condition& condition, const Setlist& setlist) &
+Setlist.h :: Setlist& sequence(Steps&&... steps) &
+Setlist.h :: Setlist& then(Command&& command) &
+Setlist.h :: Setlist& then(Setlist& nested) &
+Setlist.h :: Setlist& then(Setlist&& nested) &
+Setlist.h :: Setlist& to(Args&&... args) &
+Setlist.h :: Setlist& to(double x, double y) &
+Setlist.h :: Setlist& to(double x, double y, const Bias& bias) &
+Setlist.h :: Setlist& to(double x, double y, double heading_rad) &
+Setlist.h :: Setlist& to(double x, double y, double heading_rad, const Bias& bias) &
+Setlist.h :: Setlist& wait(Number) &
+Setlist.h :: Setlist& wait(const Duration& duration) &
+Setlist.h :: Setlist& wait_until(F&& check) &
+Setlist.h :: Setlist& wait_until(F&& check, const Duration& timeout) &
+Setlist.h :: Setlist& when(const Condition& check, Member&& step) &
+Setlist.h :: Setlist& when(std::function<bool()> check, Member&& step) &
+Setlist.h :: Setlist()
+Setlist.h :: Setlist(Setlist&&) noexcept
+Setlist.h :: Setlist(const Setlist&) = delete
+Setlist.h :: append_when(std::move(check), std::nullopt, make_node(std::forward<Member>(step)))
+Setlist.h :: append_when(std::move(predicate), match_time_s, make_node(std::forward<Member>(step)))
+Setlist.h :: auto [predicate, match_time_s] = branch_check(check)
+Setlist.h :: bool is_finished() const override
+Setlist.h :: bool is_scheduled() const
+Setlist.h :: class DriveStep
+Setlist.h :: class Setlist
+Setlist.h :: complete_when(make_node(std::forward<Member>(step)))
+Setlist.h :: ensure_authorable()
+Setlist.h :: lock_taken<Member>(step)
+Setlist.h :: require_check(check)
+Setlist.h :: require_open_when()
+Setlist.h :: require_step(step)
+Setlist.h :: static DriveStep drive(Composer& path)
+Setlist.h :: static DriveStep drive(Composer&& path)
+Setlist.h :: static DriveStep to(Args&&... args)
+Setlist.h :: static DriveStep to(double x, double y)
+Setlist.h :: static DriveStep to(double x, double y, const Bias& bias)
+Setlist.h :: static DriveStep to(double x, double y, double heading_rad)
+Setlist.h :: static DriveStep to(double x, double y, double heading_rad, const Bias& bias)
+Setlist.h :: static Setlist named(std::string name)
+Setlist.h :: static_assert(detail::kRefused<Number>, "`Setlist::wait` takes a time: `units::second_t
+Setlist.h :: static_assert(detail::kRefused<Number>, "`Setlist::wait` takes a time: `wpi::units::second_t
+Setlist.h :: static_assert(std::is_void_v<detail::HookResult<Start>>, "[Tempo] a run_while action returns void")
+Setlist.h :: static_assert(std::is_void_v<detail::HookResult<Start>>, "[Tempo] a window action returns void")
+Setlist.h :: static_cast<DriveStep&>(*this).run(fraction, setlist)
+Setlist.h :: static_cast<DriveStep&>(*this).run(from, to, setlist)
+Setlist.h :: static_cast<DriveStep&>(*this).run(from, to, std::forward<Start>(on_start), nullptr)
+Setlist.h :: static_cast<DriveStep&>(*this).run(when, setlist)
+Setlist.h :: static_cast<DriveStep&>(*this).run_after(setlist)
+Setlist.h :: static_cast<DriveStep&>(*this).run_before(setlist)
+Setlist.h :: static_cast<DriveStep&>(*this).run_while(condition, setlist)
+Setlist.h :: static_cast<DriveStep&>(*this).run_while(condition, std::forward<Start>(on_start))
+Setlist.h :: static_cast<DriveStep&>(*this).run_while(condition, std::forward<Start>(on_start), std::forward<End>(on_end))
+Setlist.h :: static_cast<Setlist&>(*this).deadline( std::forward<Leader>(leader), std::forward<Companions>(companions)...)
+Setlist.h :: static_cast<Setlist&>(*this).otherwise(std::forward<Member>(step))
+Setlist.h :: static_cast<Setlist&>(*this).parallel(std::forward<Steps>(steps)...)
+Setlist.h :: static_cast<Setlist&>(*this).race(std::forward<Steps>(steps)...)
+Setlist.h :: static_cast<Setlist&>(*this).run(fraction, setlist)
+Setlist.h :: static_cast<Setlist&>(*this).run(from, to, setlist)
+Setlist.h :: static_cast<Setlist&>(*this).run(from, to, std::forward<Start>(on_start), nullptr)
+Setlist.h :: static_cast<Setlist&>(*this).run(when, setlist)
+Setlist.h :: static_cast<Setlist&>(*this).run_after(setlist)
+Setlist.h :: static_cast<Setlist&>(*this).run_before(setlist)
+Setlist.h :: static_cast<Setlist&>(*this).run_while(condition, setlist)
+Setlist.h :: static_cast<Setlist&>(*this).run_while(condition, std::forward<Start>(on_start))
+Setlist.h :: static_cast<Setlist&>(*this).run_while(condition, std::forward<Start>(on_start), std::forward<End>(on_end))
+Setlist.h :: static_cast<Setlist&>(*this).sequence(std::forward<Steps>(steps)...)
+Setlist.h :: static_cast<Setlist&>(*this).then(std::forward<Command>(command))
+Setlist.h :: static_cast<Setlist&>(*this).to(std::forward<Args>(args)...)
+Setlist.h :: static_cast<Setlist&>(*this).wait(duration)
+Setlist.h :: static_cast<Setlist&>(*this).wait(number)
+Setlist.h :: static_cast<Setlist&>(*this).wait_until(std::forward<F>(check))
+Setlist.h :: static_cast<Setlist&>(*this).wait_until(std::forward<F>(check), timeout)
+Setlist.h :: static_cast<Setlist&>(*this).when(check, std::forward<Member>(step))
+Setlist.h :: static_cast<Setlist&>(*this).when(std::move(check), std::forward<Member>(step))
+Setlist.h :: struct Step
+Setlist.h :: void cancel() override
+Setlist.h :: void schedule() override
+Setlist.h :: void start() override
+Setlist.h :: void warmup() override
+Setlist.h :: ~Setlist() override
+Speed.h :: TrajectoryConstraints speed_of(Speed level, const TrajectoryConstraints& ceiling)
+Speed.h :: double acceleration
+Speed.h :: double centripetal
+Speed.h :: double velocity
+Speed.h :: enum class Speed
+Speed.h :: inline SpeedFractions speed_fractions(Speed level)
+Speed.h :: inline double speed_share_of_full(Speed level)
+Speed.h :: struct SpeedFractions
+SwerveModules.h :: SwerveModules() = delete
+SwerveModules.h :: enum class RevMaxSwerveGear
+SwerveModules.h :: enum class SdsMk4Gear
+SwerveModules.h :: enum class SdsMk4cGear
+SwerveModules.h :: enum class SdsMk4iGear
+SwerveModules.h :: enum class SdsMk4nGear
+SwerveModules.h :: enum class SdsMk5Gear
+SwerveModules.h :: enum class ThriftySwerveGear
+SwerveModules.h :: enum class WcpSwerveX2Gear
+SwerveModules.h :: enum class WcpSwerveX2sGear
+SwerveModules.h :: enum class WcpSwerveXFlippedBeltGear
+SwerveModules.h :: enum class WcpSwerveXFlippedGear
+SwerveModules.h :: enum class WcpSwerveXGear
+SwerveModules.h :: enum class WcpSwerveXsGear
+SwerveModules.h :: static ModuleConfigs MK4(SdsMk4Gear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs MK4c(SdsMk4cGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs MK4i(SdsMk4iGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs MK4n(SdsMk4nGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs MK5i(SdsMk5Gear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs MK5n(SdsMk5Gear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs MaxSwerve(RevMaxSwerveGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs SwerveX(WcpSwerveXGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs SwerveX2(WcpSwerveX2Gear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs SwerveX2s(WcpSwerveX2sGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs SwerveXFlipped(WcpSwerveXFlippedGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs SwerveXFlippedBelt(WcpSwerveXFlippedBeltGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs SwerveXs(WcpSwerveXsGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: static ModuleConfigs ThriftySwerve(ThriftySwerveGear gear, DcMotor motor, double current_limit_a, std::optional<double> supply_limit_a = std::nullopt)
+SwerveModules.h :: struct REV
+SwerveModules.h :: struct SDS
+SwerveModules.h :: struct TTB
+SwerveModules.h :: struct WCP
+TankConfigs.h :: TankConfigs& cof(double value) &
+TankConfigs.h :: TankConfigs& left(const TankSideConfigs& side) &
+TankConfigs.h :: TankConfigs& right(const TankSideConfigs& side) &
+TankConfigs.h :: TankConfigs& top_speed(double mps) &
+TankConfigs.h :: TankConfigs& track_width(double meters) &
+TankConfigs.h :: TankConfigs() = default
+TankConfigs.h :: TankSideConfigs& motor(DcMotor base_motor) &
+TankConfigs.h :: TankSideConfigs& motor_count(int count) &
+TankConfigs.h :: TankSideConfigs& ratio(double value) &
+TankConfigs.h :: TankSideConfigs& stator_current_limit(double amps) &
+TankConfigs.h :: TankSideConfigs& wheel_radius(double meters) &
+TankConfigs.h :: TankSideConfigs() = default
+TankConfigs.h :: cof_ = value
+TankConfigs.h :: detail::ModuleModel::validate_ratio(value)
+TankConfigs.h :: left_ = side
+TankConfigs.h :: motor_ = base_motor
+TankConfigs.h :: motor_count_ = count
+TankConfigs.h :: ratio_ = value
+TankConfigs.h :: right_ = side
+TankConfigs.h :: stator_limit_a_ = amps
+TankConfigs.h :: throw std::invalid_argument("drive_current_limit_a must be finite and positive")
+TankConfigs.h :: throw std::invalid_argument("max_drive_speed_mps must be finite and positive")
+TankConfigs.h :: throw std::invalid_argument("track_width_m must be finite and positive")
+TankConfigs.h :: throw std::invalid_argument("wheel_cof must be finite and positive")
+TankConfigs.h :: throw std::invalid_argument("wheel_radius_m must be finite and positive")
+TankConfigs.h :: top_speed_mps_ = mps
+TankConfigs.h :: track_width_m_ = meters
+TankConfigs.h :: wheel_radius_m_ = meters
+TempoAuto.h :: Alliance alliance() const
+TempoAuto.h :: CommandHandle take_arrival()
+TempoAuto.h :: Phase phase() const
+TempoAuto.h :: Progress progress(double now_s) const
+TempoAuto.h :: TempoAuto& operator=(const TempoAuto&) = delete
+TempoAuto.h :: TempoAuto(const TempoAuto&) = delete
+TempoAuto.h :: bool arrived_by_tolerance(const P& robot_pose, double translation_tolerance_m, double rotation_tolerance_rad) const
+TempoAuto.h :: bool is_complete(double now_s) const
+TempoAuto.h :: bool is_flipped() const
+TempoAuto.h :: bool replan_failed() const
+TempoAuto.h :: bool reset_odometry() const
+TempoAuto.h :: bool warm_consistent() const
+TempoAuto.h :: bool wedged() const
+TempoAuto.h :: const char* first_plan_label(int code)
+TempoAuto.h :: const detail::SegmentSpec* current_segment_spec() const
+TempoAuto.h :: const std::optional<std::string>& tick_fault() const
+TempoAuto.h :: const std::vector<detail::SegmentSpec>& segments_view() const
+TempoAuto.h :: double auto_elapsed_s(double now_s) const
+TempoAuto.h :: double current_segment_elapsed_s(double now_s) const
+TempoAuto.h :: double elapsed_s = 0.0
+TempoAuto.h :: enum class Phase
+TempoAuto.h :: int current_segment() const
+TempoAuto.h :: int first_plan_source() const
+TempoAuto.h :: int leg = 0
+TempoAuto.h :: int missed_segments() const
+TempoAuto.h :: int of = 0
+TempoAuto.h :: int preplan_ahead() const
+TempoAuto.h :: int replans() const
+TempoAuto.h :: int segment_count() const
+TempoAuto.h :: int skipped_segments() const
+TempoAuto.h :: static CommandHandle take_arrival(TempoAuto& auto_ref)
+TempoAuto.h :: static bool native_engaged(const TempoAuto& auto_ref)
+TempoAuto.h :: static std::optional<std::string> route_json(const TempoAuto& auto_ref)
+TempoAuto.h :: static std::vector<CommandHandle> resolve_fired(TempoAuto& auto_ref, const std::vector<uint32_t>& triples)
+TempoAuto.h :: static uint64_t plan_key(const TempoAuto& auto_ref)
+TempoAuto.h :: static void fault_next_tick(TempoAuto& auto_ref)
+TempoAuto.h :: static void* native_handle(const TempoAuto& auto_ref)
+TempoAuto.h :: std::optional<Alliance> runtime_alliance() const
+TempoAuto.h :: std::optional<double> current_target_heading_rad() const
+TempoAuto.h :: std::optional<double> last_replan_at() const
+TempoAuto.h :: std::unique_ptr<TempoAuto> with_extension(RobotExtension extension) const
+TempoAuto.h :: std::vector<CommandHandle> drain_pending_blocking_commands()
+TempoAuto.h :: std::vector<CommandHandle> drain_pending_schedule_commands()
+TempoAuto.h :: std::vector<HookEvent> drain_hook_events()
+TempoAuto.h :: std::vector<int> failed_segment_indices() const
+TempoAuto.h :: std::vector<int> missed_segment_indices() const
+TempoAuto.h :: std::vector<int> skipped_segment_indices() const
+TempoAuto.h :: struct HookEvent
+TempoAuto.h :: struct Progress
+TempoAuto.h :: struct TempoAutoTestAccess
+TempoAuto.h :: void apply_gains(const FollowerGains& gains)
+TempoAuto.h :: void cancel()
+TempoAuto.h :: void notify_blocking_done(double now_s)
+TempoAuto.h :: void notify_handoff_done(double now_s)
+TempoAuto.h :: void notify_handoff_refused(double now_s)
+TempoAuto.h :: void notify_segment_arrived_by_tolerance(double now_s)
+TempoAuto.h :: void notify_segment_failed(double now_s)
+TempoAuto.h :: void set_preplan_ahead(int n)
+TempoAuto.h :: void warm()
+TempoAuto.h :: ~TempoAuto()
+TempoAutos.h :: Filter composers() const
+TempoAutos.h :: Filter named(const std::string& regex) const
+TempoAutos.h :: Filter setlists() const
+TempoAutos.h :: static Auto* get(std::string_view name)
+TempoAutos.h :: static Auto* selected()
+TempoAutos.h :: static std::vector<Auto*> all()
+TempoAutos.h :: static std::vector<std::string> names()
+TempoAutos.h :: static void auto_register(bool enabled)
+TempoAutos.h :: static void pre_plan(std::function<Auto*()> pick)
+TempoAutos.h :: static void register_auto(Auto& routine)
+TempoAutos.h :: static void register_auto(const std::string& name, Auto& routine)
+TempoAutos.h :: static void reset_for_testing()
+TempoCalibration.h :: Routine module_positions(Positions positions) &&
+TempoCalibration.h :: Routine respect_limits(bool enabled = true) &&
+TempoCalibration.h :: Routine save_to_robot(bool enabled = true) &&
+TempoCalibration.h :: Routine turning_fractions(std::vector<double> fractions) &&
+TempoCalibration.h :: Routine wheel_distances(std::function<std::vector<double>()> meters) &&
+TempoCalibration.h :: Routine wheel_positions(std::function<std::vector<double>()> radians) &&
+TempoCalibration.h :: Routine& module_positions(Positions positions) &
+TempoCalibration.h :: Routine& operator=(Routine&& other) noexcept
+TempoCalibration.h :: Routine& operator=(const Routine&) = delete
+TempoCalibration.h :: Routine& respect_limits(bool enabled = true) &
+TempoCalibration.h :: Routine& save_to_robot(bool enabled = true) &
+TempoCalibration.h :: Routine& space(double meters) &
+TempoCalibration.h :: Routine& turning_fractions(std::vector<double> fractions) &
+TempoCalibration.h :: Routine& wheel_distances(std::function<std::vector<double>()> meters) &
+TempoCalibration.h :: Routine& wheel_positions(std::function<std::vector<double>()> radians) &
+TempoCalibration.h :: Routine(Routine&& other) noexcept
+TempoCalibration.h :: Routine(const Routine&) = delete
+TempoCalibration.h :: TempoCalibration() = delete
+TempoCalibration.h :: bool is_finished() const override
+TempoCalibration.h :: const std::string& name() const
+TempoCalibration.h :: static Routine all()
+TempoCalibration.h :: static Routine lag()
+TempoCalibration.h :: static Routine rotation()
+TempoCalibration.h :: static Routine top_speed()
+TempoCalibration.h :: static Routine translation()
+TempoCalibration.h :: static Routine turning()
+TempoCalibration.h :: static Routine wheel_radius()
+TempoCalibration.h :: static constexpr double kDefaultSpaceM = 3.0
+TempoCalibration.h :: std::optional<TempoCalibrationResult> result() const
+TempoCalibration.h :: void cancel() override
+TempoCalibration.h :: void schedule() override
+TempoCalibration.h :: void start() override
+TempoCalibration.h :: ~Routine() override
+TempoCalibrationResult.h :: MeasuredConfigs limits() const
+TempoCalibrationResult.h :: bool finished = false
+TempoCalibrationResult.h :: double extrapolated_above_mps = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double lag_s = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double max_acceleration_mps2 = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double max_angular_acceleration_rad_s2 = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double max_angular_velocity_rad_s = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double max_deceleration_mps2 = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double max_velocity_mps = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double steering_lag_s = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: double wheel_radius_m = std::numeric_limits<double>::quiet_NaN()
+TempoCalibrationResult.h :: std::string json
+TempoCalibrationResult.h :: std::string report
+TempoCalibrationResult.h :: std::string routine
+TempoCalibrationResult.h :: std::vector<std::array<double, 2>> acceleration
+TempoCalibrationResult.h :: std::vector<std::array<double, 3>> turning
+TempoCalibrationResult.h :: std::vector<std::string> capped
+TempoCalibrationResult.h :: struct TempoCalibrationResult
+TempoConfig.h :: FollowerGains gains
+TempoConfig.h :: TempoConfig& with_bumpers(const BumperConfigs& bumpers) &
+TempoConfig.h :: TempoConfig& with_footprint(const RobotFootprint& outline) &
+TempoConfig.h :: TempoConfig& with_frame(detail::config_units::meter_t width, detail::config_units::meter_t length) &
+TempoConfig.h :: TempoConfig& with_frame(double width, double length) &
+TempoConfig.h :: TempoConfig& with_game_pack(GamePack&& pack) &
+TempoConfig.h :: TempoConfig& with_game_pack(GamePacks::Id pack) &
+TempoConfig.h :: TempoConfig& with_lag(detail::NumberSupplier supplied) &
+TempoConfig.h :: TempoConfig& with_lag(double seconds) &
+TempoConfig.h :: TempoConfig& with_limits(const LimitsConfigs& limits) &
+TempoConfig.h :: TempoConfig& with_mass(double kilograms) &
+TempoConfig.h :: TempoConfig& with_measured(const MeasuredConfigs& measured) &
+TempoConfig.h :: TempoConfig& with_mecanum(const MecanumConfigs& mecanum) &
+TempoConfig.h :: TempoConfig& with_module(const ModuleConfigs& module) &
+TempoConfig.h :: TempoConfig& with_module_offsets(const R& offsets) &
+TempoConfig.h :: TempoConfig& with_module_offsets(const T& front_left, const T& front_right, const T& back_left, const T& back_right) &
+TempoConfig.h :: TempoConfig& with_module_offsets(std::array<double, 2> front_left, std::array<double, 2> front_right, std::array<double, 2> back_left, std::array<double, 2> back_right) &
+TempoConfig.h :: TempoConfig& with_module_offsets(std::vector<std::array<double, 2>> offsets_m) &
+TempoConfig.h :: TempoConfig& with_obstacle_margin(detail::NumberSupplier supplied) &
+TempoConfig.h :: TempoConfig& with_obstacle_margin(double meters) &
+TempoConfig.h :: TempoConfig& with_pid(const PidConstants& translation, const PidConstants& rotation) &
+TempoConfig.h :: TempoConfig& with_pid(detail::NumberSupplier translation_supplied, detail::NumberSupplier rotation_supplied) &
+TempoConfig.h :: TempoConfig& with_pid(double translation_kp, double rotation_kp) &
+TempoConfig.h :: TempoConfig& with_planning(const PlanningConfigs& planning) &
+TempoConfig.h :: TempoConfig& with_replanning(const ReplanningConfigs& replanning) &
+TempoConfig.h :: TempoConfig& with_tank(const TankConfigs& tank) &
+TempoConfig.h :: TempoConfig& with_terrain(const TerrainConfigs& terrain) &
+TempoConfig.h :: TempoConfig& with_tolerance(detail::NumberSupplier translation_supplied, detail::NumberSupplier rotation_supplied) &
+TempoConfig.h :: TempoConfig& with_tolerance(detail::config_units::meter_t translation, detail::config_units::radian_t rotation) &
+TempoConfig.h :: TempoConfig& with_tolerance(double translation_m, detail::config_units::radian_t rotation) &
+TempoConfig.h :: TempoConfig& with_tolerance(double translation_m, double rotation_rad) &
+TempoConfig.h :: TempoConfig& with_tunable_pid(std::function<PidConstants()> translation, std::function<PidConstants()> rotation) &
+TempoConfig.h :: TempoConfig() = default
+TempoConfig.h :: TrajectoryConstraints speed_of(Speed level, const TempoConfig& config)
+TempoConfig.h :: bumpers_ = bumpers
+TempoConfig.h :: bundled_pack_ = pack
+TempoConfig.h :: clear_live_gains()
+TempoConfig.h :: footprint_ = outline
+TempoConfig.h :: frame_m_ = std::array<double, 2>
+TempoConfig.h :: gains.rotation = PidConstants
+TempoConfig.h :: gains.rotation = rotation
+TempoConfig.h :: gains.rotation = rotation_pid()
+TempoConfig.h :: gains.translation = PidConstants
+TempoConfig.h :: gains.translation = translation
+TempoConfig.h :: gains.translation = translation_pid()
+TempoConfig.h :: gains_ = [gains]
+TempoConfig.h :: lag_s_ = [seconds]
+TempoConfig.h :: lag_s_ = live_.tunable("lag", std::move(seconds), require_lag)
+TempoConfig.h :: limits_ = limits
+TempoConfig.h :: live_.clear("lag")
+TempoConfig.h :: live_.clear("obstacle_margin")
+TempoConfig.h :: live_.clear("rotation_tolerance")
+TempoConfig.h :: live_.clear("translation_tolerance")
+TempoConfig.h :: loaded_pack_.reset()
+TempoConfig.h :: mass_kg_ = kilograms
+TempoConfig.h :: measured_ = measured
+TempoConfig.h :: mecanum_ = mecanum
+TempoConfig.h :: module_ = module
+TempoConfig.h :: module_offsets_m_ = std::move(offsets_m)
+TempoConfig.h :: obstacle_margin_ = [meters]
+TempoConfig.h :: obstacle_margin_ = live_.tunable("obstacle_margin", std::move(meters), require_margin)
+TempoConfig.h :: planning_ = planning
+TempoConfig.h :: replanning_ = replanning
+TempoConfig.h :: require_finite_gains(gains)
+TempoConfig.h :: require_lag(seconds)
+TempoConfig.h :: require_margin(meters)
+TempoConfig.h :: require_tolerances(translation_m, rotation_rad)
+TempoConfig.h :: rotation = live_.tunable("gains.rotation_kp", std::move(rotation_kp), require_finite_gain)]
+TempoConfig.h :: rotation_pid = live_pid("gains.rotation", std::move(rotation))]
+TempoConfig.h :: rotation_tolerance_ = [rotation_rad]
+TempoConfig.h :: rotation_tolerance_ = live_.tunable("rotation_tolerance", std::move(rotation_rad), require_rotation_tolerance)
+TempoConfig.h :: std::function<double()> meters = std::move(supplied).take()
+TempoConfig.h :: std::function<double()> rotation_kp = std::move(rotation_supplied).take()
+TempoConfig.h :: std::function<double()> rotation_rad = std::move(rotation_supplied).take()
+TempoConfig.h :: std::function<double()> seconds = std::move(supplied).take()
+TempoConfig.h :: std::function<double()> translation_kp = std::move(translation_supplied).take()
+TempoConfig.h :: std::function<double()> translation_m = std::move(translation_supplied).take()
+TempoConfig.h :: tank_ = tank
+TempoConfig.h :: terrain_ = terrain
+TempoConfig.h :: throw std::invalid_argument("frame dimensions must be finite and positive")
+TempoConfig.h :: throw std::invalid_argument("live gains need a supplier for each axis")
+TempoConfig.h :: throw std::invalid_argument("live tolerances need a supplier for each")
+TempoConfig.h :: throw std::invalid_argument("module_offsets needs at least one offset")
+TempoConfig.h :: translation_tolerance_ = [translation_m]
+TempoConfig.h :: translation_tolerance_ = live_.tunable("translation_tolerance", std::move(translation_m), require_translation_tolerance)
+TempoLogging.h :: Builder& arrivals(std::function<void(const TempoArrival&)> consumer)
+TempoLogging.h :: Builder& calibration(std::function<void(const TempoCalibrationResult&)> consumer)
+TempoLogging.h :: Builder& commands(std::function<void(const TempoCommandEvent&)> consumer)
+TempoLogging.h :: Builder& connects(std::function<void(const TempoConnect&)> consumer)
+TempoLogging.h :: Builder& error(std::function<void(const Transform2d&)> consumer)
+TempoLogging.h :: Builder& except(std::initializer_list<Item> items)
+TempoLogging.h :: Builder& give_ups(std::function<void(const TempoGiveUp&)> consumer)
+TempoLogging.h :: Builder& path(F consumer)
+TempoLogging.h :: Builder& planned_pose(F consumer)
+TempoLogging.h :: Builder& planned_speeds(F consumer)
+TempoLogging.h :: Builder& pose(F consumer)
+TempoLogging.h :: Builder& pre_plan(std::function<void(const TempoPrePlan&)> consumer)
+TempoLogging.h :: Builder& replans(std::function<void(const TempoReplan&)> consumer)
+TempoLogging.h :: Builder& rotation_events(std::function<void(const TempoRotationEvent&)> consumer)
+TempoLogging.h :: Builder& speeds(F consumer)
+TempoLogging.h :: Builder& state(std::function<void(const TempoState&)> consumer)
+TempoLogging.h :: Builder& target(F consumer)
+TempoLogging.h :: Builder& timing(std::function<void(const TempoTiming&)> consumer)
+TempoLogging.h :: Builder& warnings(std::function<void(const TempoWarning&)> consumer)
+TempoLogging.h :: Builder& zones(std::function<void(const std::vector<TempoZone>&)> consumer)
+TempoLogging.h :: Cause cause = Cause::Timeout
+TempoLogging.h :: Code code = Code::NarrowTurn
+TempoLogging.h :: Kind kind = Kind::Aim
+TempoLogging.h :: Kind kind = Kind::Obstacle
+TempoLogging.h :: Reason reason = Reason::OffPath
+TempoLogging.h :: TempoAuto::Phase phase = TempoAuto::Phase::NotStarted
+TempoLogging.h :: TempoLogging() = delete
+TempoLogging.h :: bool installed = false
+TempoLogging.h :: bool operator==(const TempoCommandEvent&) const = default
+TempoLogging.h :: bool operator==(const TempoPrePlan&) const = default
+TempoLogging.h :: bool operator==(const TempoReplan&) const = default
+TempoLogging.h :: bool operator==(const TempoState&) const = default
+TempoLogging.h :: bool operator==(const Transform2d&) const = default
+TempoLogging.h :: bool reached = false
+TempoLogging.h :: bool ready = false
+TempoLogging.h :: double core_tick_s = 0.0
+TempoLogging.h :: double held_for_plan_s = 0.0
+TempoLogging.h :: double rotation_error_rad = 0.0
+TempoLogging.h :: double rotation_rad = 0.0
+TempoLogging.h :: double route_tick_s = 0.0
+TempoLogging.h :: double tracking_error_m = 0.0
+TempoLogging.h :: double translation_error_m = 0.0
+TempoLogging.h :: double x_m = 0.0
+TempoLogging.h :: double y_m = 0.0
+TempoLogging.h :: enum class Cause
+TempoLogging.h :: enum class Code
+TempoLogging.h :: enum class Item
+TempoLogging.h :: enum class Kind
+TempoLogging.h :: enum class Reason
+TempoLogging.h :: int index = 0
+TempoLogging.h :: int leg = 0
+TempoLogging.h :: int plans_queued = 0
+TempoLogging.h :: int plans_ready = 0
+TempoLogging.h :: int plans_total = 0
+TempoLogging.h :: int step = 0
+TempoLogging.h :: int waypoint = 0
+TempoLogging.h :: long long dropped_events = 0
+TempoLogging.h :: static Builder arrivals(std::function<void(const TempoArrival&)> consumer)
+TempoLogging.h :: static Builder calibration(std::function<void(const TempoCalibrationResult&)> consumer)
+TempoLogging.h :: static Builder commands(std::function<void(const TempoCommandEvent&)> consumer)
+TempoLogging.h :: static Builder connects(std::function<void(const TempoConnect&)> consumer)
+TempoLogging.h :: static Builder error(std::function<void(const Transform2d&)> consumer)
+TempoLogging.h :: static Builder everything(std::string prefix, std::shared_ptr<TempoLogSink> sink)
+TempoLogging.h :: static Builder give_ups(std::function<void(const TempoGiveUp&)> consumer)
+TempoLogging.h :: static Builder path(F consumer)
+TempoLogging.h :: static Builder planned_pose(F consumer)
+TempoLogging.h :: static Builder planned_speeds(F consumer)
+TempoLogging.h :: static Builder pose(F consumer)
+TempoLogging.h :: static Builder pre_plan(std::function<void(const TempoPrePlan&)> consumer)
+TempoLogging.h :: static Builder replans(std::function<void(const TempoReplan&)> consumer)
+TempoLogging.h :: static Builder rotation_events(std::function<void(const TempoRotationEvent&)> consumer)
+TempoLogging.h :: static Builder speeds(F consumer)
+TempoLogging.h :: static Builder state(std::function<void(const TempoState&)> consumer)
+TempoLogging.h :: static Builder target(F consumer)
+TempoLogging.h :: static Builder timing(std::function<void(const TempoTiming&)> consumer)
+TempoLogging.h :: static Builder warnings(std::function<void(const TempoWarning&)> consumer)
+TempoLogging.h :: static Builder zones(std::function<void(const std::vector<TempoZone>&)> consumer)
+TempoLogging.h :: static constexpr int kItems = 19
+TempoLogging.h :: static void off()
+TempoLogging.h :: static void silence(TempoWarning::Code code, bool silence)
+TempoLogging.h :: static void silence_console(bool silence)
+TempoLogging.h :: std::optional<double> heading_rad
+TempoLogging.h :: std::string auto_name
+TempoLogging.h :: std::string message
+TempoLogging.h :: std::string name
+TempoLogging.h :: std::string_view to_string(TempoAuto::Phase phase)
+TempoLogging.h :: std::string_view to_string(TempoGiveUp::Cause cause)
+TempoLogging.h :: std::string_view to_string(TempoReplan::Reason reason)
+TempoLogging.h :: std::string_view to_string(TempoRotationEvent::Kind kind)
+TempoLogging.h :: std::string_view to_string(TempoWarning::Code code)
+TempoLogging.h :: std::string_view to_string(TempoZone::Kind kind)
+TempoLogging.h :: struct TempoArrival
+TempoLogging.h :: struct TempoCommandEvent
+TempoLogging.h :: struct TempoConnect
+TempoLogging.h :: struct TempoGiveUp
+TempoLogging.h :: struct TempoPrePlan
+TempoLogging.h :: struct TempoReplan
+TempoLogging.h :: struct TempoRotationEvent
+TempoLogging.h :: struct TempoState
+TempoLogging.h :: struct TempoTiming
+TempoLogging.h :: struct TempoWarning
+TempoLogging.h :: struct TempoZone
+TempoLogging.h :: struct Transform2d
+TempoLogging.h :: virtual void flag(const std::string& key, bool value) = 0
+TempoLogging.h :: virtual void number(const std::string& key, double value) = 0
+TempoLogging.h :: virtual void text(const std::string& key, const std::string& value) = 0
+TempoLogging.h :: virtual ~TempoLogSink() = default
+TempoLogging.h :: void apply() const
+Terrain.h :: Terrain crossing_depth(double depth_m) const
+Terrain.h :: Terrain target(const P& pose) const
+Terrain.h :: Terrain target(const P& pose, double heading_rad) const
+Terrain.h :: Terrain target(const T& point) const
+Terrain.h :: Terrain target(const T& point, double heading_rad) const
+Terrain.h :: Terrain target(double x_m, double y_m) const
+Terrain.h :: Terrain target(double x_m, double y_m, double heading_rad) const
+Terrain.h :: const std::optional<double>& heading_rad() const
+Terrain.h :: const std::string& id() const
+Terrain.h :: static Terrain named(std::string id)
+TerrainConfigs.h :: TerrainConfigs& cap(const std::string& terrain_id, detail::NumberSupplier supplied) &
+TerrainConfigs.h :: TerrainConfigs& cap(const std::string& terrain_id, detail::config_units::meters_per_second_t speed) &
+TerrainConfigs.h :: TerrainConfigs& cap(const std::string& terrain_id, double mps) &
+TerrainConfigs.h :: TerrainConfigs& default_cap(detail::NumberSupplier supplied) &
+TerrainConfigs.h :: TerrainConfigs& default_cap(double mps) &
+TerrainConfigs.h :: TerrainConfigs() = default
+TerrainConfigs.h :: bool empty() const
+TerrainConfigs.h :: default_cap_ = usable_cap(mps)
+TerrainConfigs.h :: default_cap_.reset()
+TerrainConfigs.h :: default_cap_source_ = live_.tunable("terrain.default_cap", std::move(mps), [](double value)
+TerrainConfigs.h :: default_cap_source_ = nullptr
+TerrainConfigs.h :: live_.clear("terrain.cap." + terrain_id)
+TerrainConfigs.h :: live_.clear("terrain.default_cap")
+TerrainConfigs.h :: live_.tunable("terrain.cap." + terrain_id, std::move(mps), [terrain_id](double value)
+TerrainConfigs.h :: per_id_.erase(terrain_id)
+TerrainConfigs.h :: per_id_[terrain_id] = mps
+TerrainConfigs.h :: per_id_sources_.erase(terrain_id)
+TerrainConfigs.h :: require_source(mps)
+TerrainConfigs.h :: std::function<double()> mps = std::move(supplied).take()
+TerrainConfigs.h :: std::optional<double> cap_for(const std::string& terrain_id) const
+TerrainConfigs.h :: std::optional<double> default_cap() const
+Types.h :: PidConstants rotation
+Types.h :: PidConstants translation
+Types.h :: ReplanMode mode = ReplanMode::RejoinPath
+Types.h :: ReplanSettings disabled() const
+Types.h :: ReplanSettings with_mode(ReplanMode replan_mode) const
+Types.h :: bool async_replan = false
+Types.h :: bool enabled = true
+Types.h :: bool operator!=(const TrajectoryConstraints& o) const
+Types.h :: bool operator==(const ReplanSettings&) const = default
+Types.h :: bool operator==(const TrajectoryConstraints& o) const
+Types.h :: double blend_duration_s = 0.25
+Types.h :: double end_velocity_mps = 0.0
+Types.h :: double kd = 0.0
+Types.h :: double ki = 0.0
+Types.h :: double kp = 0.0
+Types.h :: double max_acceleration_mps2 = 6.0
+Types.h :: double max_angular_acceleration_rad_s2 = 0.0
+Types.h :: double max_angular_velocity_rad_s = 0.0
+Types.h :: double max_centripetal_mps2 = 8.1
+Types.h :: double max_steer_rate_radps = 0.0
+Types.h :: double max_velocity_mps = 5.0
+Types.h :: double min_interval_s = 0.1
+Types.h :: double start_velocity_mps = 0.0
+Types.h :: double tracking_error_threshold_m = 0.25
+Types.h :: static FollowerGains defaults()
+Types.h :: static ReplanSettings defaults()
+Types.h :: static TrajectoryConstraints defaults()
+Types.h :: struct FollowerGains
+Types.h :: struct PidConstants
+Types.h :: struct ReplanSettings
+Types.h :: struct TrajectoryConstraints
+WheelTread.h :: constexpr double wheel_tread_cof(WheelTread tread)
+WheelTread.h :: enum class WheelTread
+detail/Aim.h :: class TempoAuto
+detail/ConfigAssembler.h :: RobotConfig assemble() const
+detail/ConfigAssembler.h :: bundled_pack_.reset()
+detail/ConfigAssembler.h :: explicit ConfigAssembler(const TempoConfig& config)
+detail/ConfigAssembler.h :: inline RobotConfig resolve(const TempoConfig& config)
+detail/ConfigAssembler.h :: inline RobotConfig::operator TempoConfig() const
+detail/ConfigAssembler.h :: inline TempoConfig& TempoConfig::with_game_pack(GamePack&& pack) &
+detail/ConfigAssembler.h :: loaded_pack_ = std::make_shared<GamePack>(std::move(pack))
+detail/ConfigAssembler.h :: throw std::invalid_argument("with_game_pack got an empty GamePack, one that was moved from")
+detail/ConfigUnits.h :: NumberSupplier(F&& source) : source_(std::forward<F>(source))
+detail/ConfigUnits.h :: inline std::string join_unset( std::initializer_list<std::pair<const char*, bool>> settings)
+detail/ConfigUnits.h :: using ampere_t = season::ampere_t
+detail/ConfigUnits.h :: using hertz_t = season::hertz_t
+detail/ConfigUnits.h :: using kilogram_t = season::kilogram_t
+detail/ConfigUnits.h :: using meter_t = season::meter_t
+detail/ConfigUnits.h :: using meters_per_second_squared_t = season::meters_per_second_squared_t
+detail/ConfigUnits.h :: using meters_per_second_t = season::meters_per_second_t
+detail/ConfigUnits.h :: using radian_t = season::radian_t
+detail/ConfigUnits.h :: using radians_per_second_squared_t = season::radians_per_second_squared_t
+detail/ConfigUnits.h :: using radians_per_second_t = season::radians_per_second_t
+detail/ConfigUnits.h :: using second_t = season::second_t
+detail/Console.h :: inline bool console_quiet()
+detail/Console.h :: inline std::atomic<bool>& console_quiet_flag()
+detail/DriveModels.h :: DcMotor drive_motor
+detail/DriveModels.h :: ModuleModel supply_current_limit(double supply_current_limit_a) const
+detail/DriveModels.h :: TrajectoryConstraints derive_constraints(double robot_mass_kg) const
+detail/DriveModels.h :: TrajectoryConstraints derive_constraints(double robot_mass_kg, int num_modules = 4) const
+detail/DriveModels.h :: const DcMotor& drive_motor() const
+detail/DriveModels.h :: const DifferentialSideModel& left() const
+detail/DriveModels.h :: const DifferentialSideModel& right() const
+detail/DriveModels.h :: double derive_feedforward_latency(double robot_mass_kg) const
+detail/DriveModels.h :: double derive_feedforward_latency(double robot_mass_kg, int num_modules = 4) const
+detail/DriveModels.h :: double drive_current_limit_a = 60.0
+detail/DriveModels.h :: double drive_current_limit_a() const
+detail/DriveModels.h :: double drive_wheel_torque_nm() const
+detail/DriveModels.h :: double max_drive_speed_mps() const
+detail/DriveModels.h :: double track_width_m() const
+detail/DriveModels.h :: double tractive_force_n() const
+detail/DriveModels.h :: double wheel_cof() const
+detail/DriveModels.h :: double wheel_radius_m = 0.0762
+detail/DriveModels.h :: double wheel_radius_m() const
+detail/DriveModels.h :: drive_motor_count_(drive_motor_count)
+detail/DriveModels.h :: int drive_motor_count() const
+detail/DriveModels.h :: int motor_count = 1
+detail/DriveModels.h :: static ModuleModel from_estimated_gearing(double wheel_radius_m, double wheel_cof, DcMotor base_motor, double drive_ratio, double drive_current_limit_a, int drive_motor_count = 1)
+detail/DriveModels.h :: static ModuleModel from_gearing(double wheel_radius_m, double max_drive_speed_mps, double wheel_cof, DcMotor base_motor, double gear_reduction, double drive_current_limit_a, int drive_motor_count = 1)
+detail/DriveModels.h :: static void validate_ratio(double drive_ratio)
+detail/DriveModels.h :: std::optional<double> supply_current_limit_a() const
+detail/DriveModels.h :: struct DifferentialSideModel
+detail/DriveModels.h :: void validate(const char* label) const
+detail/DriveModels.h :: wheel_cof_(wheel_cof)
+detail/LiveValues.h :: : settings_(settings), answers_(answers), outer_(slot())
+detail/LiveValues.h :: Check check
+detail/LiveValues.h :: LiveAnswers& operator=(const LiveAnswers&) = delete
+detail/LiveValues.h :: LiveAnswers(const LiveAnswers&) = delete
+detail/LiveValues.h :: LiveWarningScope& operator=(const LiveWarningScope&) = delete
+detail/LiveValues.h :: LiveWarningScope(const LiveWarningScope&) = delete
+detail/LiveValues.h :: Reader read
+detail/LiveValues.h :: bool empty() const
+detail/LiveValues.h :: bool is_set() const
+detail/LiveValues.h :: class LiveAnswers
+detail/LiveValues.h :: const double* of(const std::string& setting) const
+detail/LiveValues.h :: explicit LiveWarningScope(std::set<std::string>& said)
+detail/LiveValues.h :: static bool same_sample(const std::vector<double>& a, const std::vector<double>& b)
+detail/LiveValues.h :: static const LiveAnswers* current()
+detail/LiveValues.h :: static constexpr std::size_t kMaxCount = 3
+detail/LiveValues.h :: std::function<double()> LiveValues::tunable(const std::string& setting, std::function<double()> source, CheckNumber check)
+detail/LiveValues.h :: std::function<double()> tunable(const std::string& setting, std::function<double()> source, CheckNumber check)
+detail/LiveValues.h :: std::optional<double> read(Check&& check) const
+detail/LiveValues.h :: std::size_t count
+detail/LiveValues.h :: std::size_t settings() const
+detail/LiveValues.h :: std::size_t values() const
+detail/LiveValues.h :: std::string name
+detail/LiveValues.h :: std::vector<Entry> entries_
+detail/LiveValues.h :: std::vector<char> by_value
+detail/LiveValues.h :: std::vector<char> gain_slots() const
+detail/LiveValues.h :: std::vector<double> refused
+detail/LiveValues.h :: std::vector<double> sample() const
+detail/LiveValues.h :: std::vector<std::string> said
+detail/LiveValues.h :: struct Entry
+detail/LiveValues.h :: struct LiveFailures
+detail/LiveValues.h :: using Check = std::function<void(const double*)>
+detail/LiveValues.h :: using Reader = std::function<void(double*)>
+detail/LiveValues.h :: void add_all(const LiveValues& other)
+detail/LiveValues.h :: void check_with(const std::string& setting, Check check)
+detail/LiveValues.h :: void clear(const std::string& setting)
+detail/LiveValues.h :: void read_into(const std::vector<double>& last_good, std::vector<double>& wanted, LiveFailures& failures, Say&& say) const
+detail/LiveValues.h :: void say_live_value_ignored(const char* reason)
+detail/LiveValues.h :: void set(const std::string& setting, std::size_t count, Reader reader, Check check)
+detail/LiveValues.h :: void set(double value)
+detail/LiveValues.h :: void set(std::function<double()> source)
+detail/LiveValues.h :: ~LiveAnswers()
+detail/LiveValues.h :: ~LiveWarningScope()
+detail/Native.h :: CFollowerGains gains
+detail/Native.h :: CPoint2d end_position
+detail/Native.h :: CPose2d start_pose
+detail/Native.h :: CReplanSettings settings
+detail/Native.h :: CRobotExtension extension
+detail/Native.h :: CTrajectoryConstraints constraints
+detail/Native.h :: aim_limited_step_fn aim_limited_step
+detail/Native.h :: auto_apply_gains_fn auto_apply_gains
+detail/Native.h :: auto_await_start_reset_v1_fn auto_await_start_reset_v1
+detail/Native.h :: auto_cancel_fn auto_cancel
+detail/Native.h :: auto_current_segment_fn auto_current_segment
+detail/Native.h :: auto_current_target_fn auto_current_target
+detail/Native.h :: auto_current_target_heading_fn auto_current_target_heading
+detail/Native.h :: auto_drain_fired_fn auto_drain_fired
+detail/Native.h :: auto_expect_entry_v1_fn auto_expect_entry_v1
+detail/Native.h :: auto_expected_pose_fn auto_expected_pose
+detail/Native.h :: auto_failed_segments_fn auto_failed_segments
+detail/Native.h :: auto_first_plan_source_fn auto_first_plan_source
+detail/Native.h :: auto_flow_in_v1_fn auto_flow_in_v1
+detail/Native.h :: auto_flow_into_v1_fn auto_flow_into_v1
+detail/Native.h :: auto_flowed_out_v1_fn auto_flowed_out_v1
+detail/Native.h :: auto_free_fn auto_free
+detail/Native.h :: auto_is_complete_fn auto_is_complete
+detail/Native.h :: auto_log_fn auto_log
+detail/Native.h :: auto_log_zones_fn auto_log_zones
+detail/Native.h :: auto_missed_segments_fn auto_missed_segments
+detail/Native.h :: auto_new_fn auto_new
+detail/Native.h :: auto_notify_arrived_fn auto_notify_arrived
+detail/Native.h :: auto_notify_blocking_done_fn auto_notify_blocking_done
+detail/Native.h :: auto_notify_failed_fn auto_notify_failed
+detail/Native.h :: auto_notify_handoff_done_fn auto_notify_handoff_done
+detail/Native.h :: auto_notify_handoff_refused_fn auto_notify_handoff_refused
+detail/Native.h :: auto_passed_on_arrival_lines_fn auto_passed_on_arrival_lines
+detail/Native.h :: auto_phase_fn auto_phase
+detail/Native.h :: auto_planned_exit_v1_fn auto_planned_exit_v1
+detail/Native.h :: auto_planned_poses_ahead_fn auto_planned_poses_ahead
+detail/Native.h :: auto_planned_poses_fn auto_planned_poses
+detail/Native.h :: auto_prebake_field_fn auto_prebake_field
+detail/Native.h :: auto_progress_fn auto_progress
+detail/Native.h :: auto_record_output_v1_fn auto_record_output_v1
+detail/Native.h :: auto_replan_stats_fn auto_replan_stats
+detail/Native.h :: auto_runtime_start_pose_fn auto_runtime_start_pose
+detail/Native.h :: auto_segment_elapsed_fn auto_segment_elapsed
+detail/Native.h :: auto_set_auto_start_fn auto_set_auto_start
+detail/Native.h :: auto_set_log_mask_fn auto_set_log_mask
+detail/Native.h :: auto_set_measured_motion_v1_fn auto_set_measured_motion_v1
+detail/Native.h :: auto_skipped_segments_fn auto_skipped_segments
+detail/Native.h :: auto_status_fn auto_status
+detail/Native.h :: auto_target_state_fn auto_target_state
+detail/Native.h :: auto_tick_fn auto_tick
+detail/Native.h :: auto_tick_status_fn auto_tick_status
+detail/Native.h :: auto_warm_fn auto_warm
+detail/Native.h :: auto_warm_from_fn auto_warm_from
+detail/Native.h :: auto_warm_later_legs_fn auto_warm_later_legs
+detail/Native.h :: auto_warm_no_route_fn auto_warm_no_route
+detail/Native.h :: auto_warm_progress_fn auto_warm_progress
+detail/Native.h :: auto_wedged_fn auto_wedged
+detail/Native.h :: bool async_replan
+detail/Native.h :: bool enabled
+detail/Native.h :: bool face_travel
+detail/Native.h :: brake_output_v1_fn brake_output_v1
+detail/Native.h :: calibration_free_v1_fn calibration_free
+detail/Native.h :: calibration_merged_v1_fn calibration_merged
+detail/Native.h :: calibration_new_v1_fn calibration_new
+detail/Native.h :: calibration_saved_v1_fn calibration_saved
+detail/Native.h :: calibration_stop_v1_fn calibration_stop
+detail/Native.h :: calibration_text_v1_fn calibration_text
+detail/Native.h :: calibration_tick_v1_fn calibration_tick
+detail/Native.h :: char* (*authoring_query)(const void*, const uint8_t*, uint32_t)
+detail/Native.h :: config_measured_warning_v1_fn config_measured_warning
+detail/Native.h :: const CCrossing* cross_order_ptr
+detail/Native.h :: const CExtraCircle* extra_circles_ptr
+detail/Native.h :: const CExtraCircle* keep_in_circles_ptr
+detail/Native.h :: const CExtraRect* extra_rects_ptr
+detail/Native.h :: const CExtraRect* keep_in_rects_ptr
+detail/Native.h :: const CPoint2d* footprint_vertices_ptr
+detail/Native.h :: const CRotationKeyframe* rotation_keyframes_ptr
+detail/Native.h :: const CalibrationSymbols& calibration_symbols()
+detail/Native.h :: const Symbols& symbols()
+detail/Native.h :: const double* terrain_cross_speed_ptr
+detail/Native.h :: control_reference_fn auto_control_reference
+detail/Native.h :: control_reference_fn replanner_control_reference
+detail/Native.h :: double allowance_m
+detail/Native.h :: double angle_rad
+detail/Native.h :: double at_fraction
+detail/Native.h :: double blend_duration_s
+detail/Native.h :: double center_x, center_y, radius_m
+detail/Native.h :: double follower_latency_s
+detail/Native.h :: double front_m, back_m, left_m, right_m
+detail/Native.h :: double heading_rad
+detail/Native.h :: double kp_theta, ki_theta, kd_theta
+detail/Native.h :: double kp_xy, ki_xy, kd_xy
+detail/Native.h :: double lookahead_m
+detail/Native.h :: double max_angular_velocity_rad_s
+detail/Native.h :: double max_steer_rate_radps
+detail/Native.h :: double max_turn_rate_rad_s
+detail/Native.h :: double max_velocity_mps, max_acceleration_mps2, max_centripetal_mps2
+detail/Native.h :: double min_interval_s
+detail/Native.h :: double min_x, min_y, max_x, max_y
+detail/Native.h :: double robot_radius_m
+detail/Native.h :: double start_heading_rad
+detail/Native.h :: double start_time_s
+detail/Native.h :: double start_velocity_mps, end_velocity_mps
+detail/Native.h :: double target_x_m
+detail/Native.h :: double target_y_m
+detail/Native.h :: double track_m
+detail/Native.h :: double tracking_error_threshold_m
+detail/Native.h :: double vx_mps, vy_mps, arc_length_m
+detail/Native.h :: double vx_mps, vy_mps, omega_rad_ps
+detail/Native.h :: double x_m, y_m
+detail/Native.h :: double x_m, y_m, heading_rad
+detail/Native.h :: extern "C"
+detail/Native.h :: free_pack_fn free_pack
+detail/Native.h :: last_error_fn last_error
+detail/Native.h :: load_pack_fn load_pack
+detail/Native.h :: measured_lag_forget_fn measured_lag_forget
+detail/Native.h :: mecanum_limit_command_fn mecanum_limit_command
+detail/Native.h :: pack_avoid_zone_count_fn pack_avoid_zone_count
+detail/Native.h :: pack_avoid_zone_id_fn pack_avoid_zone_id
+detail/Native.h :: pack_avoid_zone_mask_fn pack_avoid_zone_mask
+detail/Native.h :: pack_default_avoid_mask_fn pack_default_avoid_mask
+detail/Native.h :: pack_element_bounds_fn pack_element_bounds
+detail/Native.h :: pack_element_kind_fn pack_element_kind
+detail/Native.h :: pack_field_center_fn pack_field_center
+detail/Native.h :: pack_field_dimensions_fn pack_field_dimensions
+detail/Native.h :: pack_is_field_center_fn pack_is_field_center
+detail/Native.h :: pack_point_in_obstacle_fn pack_point_in_obstacle
+detail/Native.h :: pack_point_in_zone_fn pack_point_in_zone
+detail/Native.h :: pack_symmetry_fn pack_symmetry
+detail/Native.h :: pack_terrain_count_fn pack_terrain_count
+detail/Native.h :: pack_terrain_index_fn pack_terrain_index
+detail/Native.h :: pool_start_v1_fn pool_start_v1
+detail/Native.h :: pool_urgent_nice_v1_fn pool_urgent_nice_v1
+detail/Native.h :: replanner_aim_turn_limit_fn replanner_aim_turn_limit
+detail/Native.h :: replanner_compute_fn replanner_compute
+detail/Native.h :: replanner_crossings_traversed_fn replanner_crossings_traversed
+detail/Native.h :: replanner_free_fn replanner_free
+detail/Native.h :: replanner_is_complete_fn replanner_is_complete
+detail/Native.h :: replanner_is_stalled_fn replanner_is_stalled
+detail/Native.h :: replanner_leg_distance_fraction_fn replanner_leg_distance_fraction
+detail/Native.h :: replanner_new_fn replanner_new
+detail/Native.h :: replanner_new_mecanum_fn replanner_new_mecanum
+detail/Native.h :: replanner_new_targeted_fn replanner_new_targeted
+detail/Native.h :: replanner_new_via_capped_fn replanner_new_via_capped
+detail/Native.h :: replanner_new_via_fn replanner_new_via
+detail/Native.h :: replanner_new_with_angular_acceleration_fn replanner_new_with_angular_acceleration
+detail/Native.h :: replanner_new_with_margin_fn replanner_new_with_margin
+detail/Native.h :: replanner_planned_poses_fn replanner_planned_poses
+detail/Native.h :: replanner_rebase_time_fn replanner_rebase_time
+detail/Native.h :: replanner_replan_stats_fn replanner_replan_stats
+detail/Native.h :: replanner_sample_headings_fn replanner_sample_headings
+detail/Native.h :: replanner_set_gains_fn replanner_set_gains
+detail/Native.h :: replanner_target_angular_velocity_fn replanner_target_angular_velocity
+detail/Native.h :: replanner_target_state_fn replanner_target_state
+detail/Native.h :: replanner_tick_fn replanner_tick
+detail/Native.h :: replanner_tracking_error_fn replanner_tracking_error
+detail/Native.h :: replanner_vias_passed_fn replanner_vias_passed
+detail/Native.h :: run_below_the_loop_fn run_below_the_loop
+detail/Native.h :: run_beside_the_loop_fn run_beside_the_loop
+detail/Native.h :: sim_physics_free_fn sim_physics_free
+detail/Native.h :: sim_physics_new_fn sim_physics_new
+detail/Native.h :: sim_physics_reported_fn sim_physics_reported
+detail/Native.h :: sim_physics_step_fn sim_physics_step
+detail/Native.h :: static_assert(offsetof(CCrossingTarget, heading_rad) == 24)
+detail/Native.h :: static_assert(offsetof(CCrossingTarget, target_x_m) == 8)
+detail/Native.h :: static_assert(offsetof(CCrossingTarget, target_y_m) == 16)
+detail/Native.h :: static_assert(offsetof(CReplanSettings, async_replan) == 32)
+detail/Native.h :: static_assert(offsetof(CReplanSettings, mode) == 33)
+detail/Native.h :: static_assert(sizeof(CCrossing) == 16, "CCrossing layout mismatch")
+detail/Native.h :: static_assert(sizeof(CCrossingTarget) == 32, "CCrossingTarget layout mismatch")
+detail/Native.h :: static_assert(sizeof(CExtraCircle) == 24, "CExtraCircle layout mismatch")
+detail/Native.h :: static_assert(sizeof(CExtraRect) == 32, "CExtraRect layout mismatch")
+detail/Native.h :: static_assert(sizeof(CFollowerGains) == 48, "CFollowerGains layout mismatch")
+detail/Native.h :: static_assert(sizeof(CPoint2d) == 16, "CPoint2d layout mismatch")
+detail/Native.h :: static_assert(sizeof(CPose2d) == 24, "CPose2d layout mismatch")
+detail/Native.h :: static_assert(sizeof(CReplanSettings) == 40, "CReplanSettings layout mismatch; do NOT pack")
+detail/Native.h :: static_assert(sizeof(CRobotExtension) == 32, "CRobotExtension layout mismatch")
+detail/Native.h :: static_assert(sizeof(CRobotSpeeds) == 24, "CRobotSpeeds layout mismatch")
+detail/Native.h :: static_assert(sizeof(CRotationKeyframe) == 24, "CRotationKeyframe layout mismatch")
+detail/Native.h :: static_assert(sizeof(CTargetState) == 48, "CTargetState layout mismatch")
+detail/Native.h :: static_assert(sizeof(CTrajectoryConstraints) == 48, "CTrajectoryConstraints layout mismatch")
+detail/Native.h :: static_assert(sizeof(void*) != 4 || offsetof(CReplannerConfig, follower_latency_s) == 360, "CReplannerConfig.follower_latency_s 32-bit offset mismatch")
+detail/Native.h :: static_assert(sizeof(void*) != 4 || offsetof(CReplannerConfig, settings) == 192, "CReplannerConfig.settings 32-bit offset mismatch")
+detail/Native.h :: static_assert(sizeof(void*) != 4 || sizeof(CReplannerConfig) == 368, "CReplannerConfig 32-bit layout mismatch")
+detail/Native.h :: static_assert(sizeof(void*) != 8 || sizeof(CReplannerConfig) == 432, "CReplannerConfig 64-bit layout mismatch")
+detail/Native.h :: struct CCrossing
+detail/Native.h :: struct CCrossingTarget
+detail/Native.h :: struct CExtraCircle
+detail/Native.h :: struct CExtraRect
+detail/Native.h :: struct CFollowerGains
+detail/Native.h :: struct CPoint2d
+detail/Native.h :: struct CPose2d
+detail/Native.h :: struct CReplanSettings
+detail/Native.h :: struct CReplannerConfig
+detail/Native.h :: struct CRobotExtension
+detail/Native.h :: struct CRobotSpeeds
+detail/Native.h :: struct CRotationKeyframe
+detail/Native.h :: struct CTargetState
+detail/Native.h :: struct CTrajectoryConstraints
+detail/Native.h :: struct CalibrationSymbols
+detail/Native.h :: struct Symbols
+detail/Native.h :: test_plan_gate_v1_fn test_plan_gate_v1
+detail/Native.h :: uint32_t cross_order_count
+detail/Native.h :: uint32_t crossing_index
+detail/Native.h :: uint32_t extra_circle_count
+detail/Native.h :: uint32_t extra_rect_count
+detail/Native.h :: uint32_t footprint_vertex_count
+detail/Native.h :: uint32_t keep_in_circle_count
+detail/Native.h :: uint32_t keep_in_rect_count
+detail/Native.h :: uint32_t rotation_keyframe_count
+detail/Native.h :: uint32_t terrain_cross_speed_count
+detail/Native.h :: uint32_t terrain_index
+detail/Native.h :: uint64_t avoid_zone_mask
+detail/Native.h :: uint8_t alliance
+detail/Native.h :: uint8_t curve_mode
+detail/Native.h :: uint8_t follower_kind
+detail/Native.h :: uint8_t mode
+detail/Native.h :: using aim_limited_step_fn = uint8_t (*)(double, double, double, double, double, double, double*)
+detail/Native.h :: using auto_apply_gains_fn = void (*)(void*, double, double, double, double, double, double)
+detail/Native.h :: using auto_await_start_reset_v1_fn = int32_t (*)(void*, double, double, double)
+detail/Native.h :: using auto_cancel_fn = void (*)(void*)
+detail/Native.h :: using auto_current_segment_fn = uint32_t (*)(void*)
+detail/Native.h :: using auto_current_target_fn = uint8_t (*)(void*, double*)
+detail/Native.h :: using auto_current_target_heading_fn = uint8_t (*)(void*, double*)
+detail/Native.h :: using auto_drain_fired_fn = int32_t (*)(void*, uint32_t*, uint32_t)
+detail/Native.h :: using auto_expect_entry_v1_fn = int32_t (*)(void*, const double*)
+detail/Native.h :: using auto_expected_pose_fn = uint8_t (*)(void*, double, double*)
+detail/Native.h :: using auto_failed_segments_fn = int32_t (*)(void*, uint32_t*, int32_t)
+detail/Native.h :: using auto_first_plan_source_fn = int32_t (*)(const void*)
+detail/Native.h :: using auto_flow_in_v1_fn = int32_t (*)(void*, double, double, double)
+detail/Native.h :: using auto_flow_into_v1_fn = int32_t (*)(void*, const uint8_t*, uint32_t)
+detail/Native.h :: using auto_flowed_out_v1_fn = int32_t (*)(void*, double*)
+detail/Native.h :: using auto_free_fn = void (*)(void*)
+detail/Native.h :: using auto_is_complete_fn = uint8_t (*)(void*)
+detail/Native.h :: using auto_log_fn = int32_t (*)(void*, double, double*, uint32_t, double*, uint32_t, uint8_t*, uint32_t)
+detail/Native.h :: using auto_log_zones_fn = int32_t (*)(void*, double*, uint32_t, uint8_t*, uint32_t, uint32_t*)
+detail/Native.h :: using auto_missed_segments_fn = int32_t (*)(void*, uint32_t*, int32_t)
+detail/Native.h :: using auto_new_fn = void* (*)(void*, const uint8_t*, uint32_t, uint8_t)
+detail/Native.h :: using auto_notify_arrived_fn = void (*)(void*, double)
+detail/Native.h :: using auto_notify_blocking_done_fn = void (*)(void*, double)
+detail/Native.h :: using auto_notify_failed_fn = void (*)(void*, double)
+detail/Native.h :: using auto_notify_handoff_done_fn = void (*)(void*, double)
+detail/Native.h :: using auto_notify_handoff_refused_fn = void (*)(void*, double)
+detail/Native.h :: using auto_passed_on_arrival_lines_fn = int32_t (*)(void*, uint8_t*, uint32_t)
+detail/Native.h :: using auto_phase_fn = uint32_t (*)(void*)
+detail/Native.h :: using auto_planned_exit_v1_fn = int32_t (*)(void*, double*)
+detail/Native.h :: using auto_planned_poses_ahead_fn = uint32_t (*)(void*, uint32_t, double*, uint32_t)
+detail/Native.h :: using auto_planned_poses_fn = uint32_t (*)(void*, uint32_t, double*)
+detail/Native.h :: using auto_prebake_field_fn = int32_t (*)(void*, uint8_t, double, const double*, uint32_t, uint8_t, uint64_t)
+detail/Native.h :: using auto_progress_fn = uint8_t (*)(void*, double, double*)
+detail/Native.h :: using auto_record_output_v1_fn = int32_t (*)(void*, double, double, double, double)
+detail/Native.h :: using auto_replan_stats_fn = void (*)(void*, uint32_t*, double*, bool*)
+detail/Native.h :: using auto_runtime_start_pose_fn = uint8_t (*)(void*, double*)
+detail/Native.h :: using auto_segment_elapsed_fn = double (*)(void*, double)
+detail/Native.h :: using auto_set_auto_start_fn = int32_t (*)(void*, double)
+detail/Native.h :: using auto_set_log_mask_fn = int32_t (*)(void*, uint32_t)
+detail/Native.h :: using auto_set_measured_motion_v1_fn = int32_t (*)(void*, double, double, double)
+detail/Native.h :: using auto_skipped_segments_fn = int32_t (*)(void*, uint32_t*, int32_t)
+detail/Native.h :: using auto_status_fn = int32_t (*)(void*, double, double*, uint32_t)
+detail/Native.h :: using auto_target_state_fn = uint8_t (*)(void*, double, double*)
+detail/Native.h :: using auto_tick_fn = int32_t (*)(void*, double, double, double, double, uint8_t, uint64_t, uint64_t, const double*, uint32_t, double*, uint32_t*, uint32_t)
+detail/Native.h :: using auto_tick_status_fn = int32_t (*)(void*, double, double, double, double, uint8_t, uint64_t, uint64_t, const double*, uint32_t, double*, uint32_t*, uint32_t, double*, uint32_t)
+detail/Native.h :: using auto_warm_fn = int32_t (*)(void*)
+detail/Native.h :: using auto_warm_from_fn = int32_t (*)(void*, double, double, double, double)
+detail/Native.h :: using auto_warm_later_legs_fn = int32_t (*)(void*)
+detail/Native.h :: using auto_warm_no_route_fn = int32_t (*)(void*, uint32_t*, int32_t)
+detail/Native.h :: using auto_warm_progress_fn = int32_t (*)(void*, uint32_t*)
+detail/Native.h :: using auto_wedged_fn = uint8_t (*)(void*)
+detail/Native.h :: using brake_output_v1_fn = int32_t (*)(double, double, const double*, const double*, double*, double*)
+detail/Native.h :: using calibration_free_v1_fn = void (*)(void*)
+detail/Native.h :: using calibration_merged_v1_fn = int32_t (*)(const void*, const uint8_t*, uint32_t, uint8_t*, uint32_t)
+detail/Native.h :: using calibration_new_v1_fn = void* (*)(const uint8_t*, uint32_t)
+detail/Native.h :: using calibration_saved_v1_fn = int32_t (*)(void*, uint8_t, const uint8_t*, uint32_t)
+detail/Native.h :: using calibration_stop_v1_fn = int32_t (*)(void*, const uint8_t*, uint32_t)
+detail/Native.h :: using calibration_text_v1_fn = int32_t (*)(const void*, uint8_t, uint8_t, uint8_t*, uint32_t)
+detail/Native.h :: using calibration_tick_v1_fn = int32_t (*)(void*, double, const double*, const double*, const double*, uint32_t, double*)
+detail/Native.h :: using config_measured_warning_v1_fn = int32_t (*)(const void*, uint8_t*, uint32_t)
+detail/Native.h :: using control_reference_fn = int32_t (*)(const void*, double, double*)
+detail/Native.h :: using free_pack_fn = void (*)(void*)
+detail/Native.h :: using last_error_fn = const char* (*)()
+detail/Native.h :: using load_pack_fn = void* (*)(const uint8_t*, uint32_t)
+detail/Native.h :: using measured_lag_forget_fn = void (*)()
+detail/Native.h :: using mecanum_limit_command_fn = uint8_t (*)(double, double, double, double, double, double, const double*, const double*, double*)
+detail/Native.h :: using pack_avoid_zone_count_fn = uint32_t (*)(const void*)
+detail/Native.h :: using pack_avoid_zone_id_fn = uint32_t (*)(const void*, uint32_t, uint8_t*, uint32_t)
+detail/Native.h :: using pack_avoid_zone_mask_fn = uint64_t (*)(const void*, const uint8_t*, uint32_t)
+detail/Native.h :: using pack_default_avoid_mask_fn = uint64_t (*)(const void*)
+detail/Native.h :: using pack_element_bounds_fn = uint8_t (*)(const void*, const uint8_t*, uint32_t, double*)
+detail/Native.h :: using pack_element_kind_fn = uint8_t (*)(const void*, const uint8_t*, uint32_t)
+detail/Native.h :: using pack_field_center_fn = uint8_t (*)(const void*, double*)
+detail/Native.h :: using pack_field_dimensions_fn = uint8_t (*)(const void*, double*)
+detail/Native.h :: using pack_is_field_center_fn = uint8_t (*)(const void*)
+detail/Native.h :: using pack_point_in_obstacle_fn = uint8_t (*)(const void*, CPoint2d, uint8_t)
+detail/Native.h :: using pack_point_in_zone_fn = uint8_t (*)(const void*, CPoint2d, const uint8_t*, uint32_t)
+detail/Native.h :: using pack_symmetry_fn = uint8_t (*)(const void*)
+detail/Native.h :: using pack_terrain_count_fn = uint32_t (*)(const void*)
+detail/Native.h :: using pack_terrain_index_fn = int32_t (*)(const void*, const uint8_t*, uint32_t)
+detail/Native.h :: using pool_start_v1_fn = uint32_t (*)()
+detail/Native.h :: using pool_urgent_nice_v1_fn = int32_t (*)()
+detail/Native.h :: using replanner_aim_turn_limit_fn = uint8_t (*)(const void*, double, double*)
+detail/Native.h :: using replanner_compute_fn = CRobotSpeeds (*)(void*, CPose2d, double, double)
+detail/Native.h :: using replanner_crossings_traversed_fn = uint8_t (*)(void*)
+detail/Native.h :: using replanner_free_fn = void (*)(void*)
+detail/Native.h :: using replanner_is_complete_fn = uint8_t (*)(void*, double)
+detail/Native.h :: using replanner_is_stalled_fn = uint8_t (*)(void*)
+detail/Native.h :: using replanner_leg_distance_fraction_fn = double (*)(void*, double, double, double)
+detail/Native.h :: using replanner_new_fn = void* (*)(const void*)
+detail/Native.h :: using replanner_new_mecanum_fn = void* (*)(const CReplannerConfig*, const CPoint2d*, const double*, uint32_t, const CCrossingTarget*, uint32_t, double, double, double, double, uint8_t, double, const double*, uint32_t)
+detail/Native.h :: using replanner_new_targeted_fn = void* (*)(const CReplannerConfig*, const CPoint2d*, const double*, uint32_t, const CCrossingTarget*, uint32_t)
+detail/Native.h :: using replanner_new_via_capped_fn = void* (*)(const CReplannerConfig*, const CPoint2d*, const double*, uint32_t)
+detail/Native.h :: using replanner_new_via_fn = void* (*)(const CReplannerConfig*, const CPoint2d*, uint32_t)
+detail/Native.h :: using replanner_new_with_angular_acceleration_fn = void* (*)(const CReplannerConfig*, const CPoint2d*, const double*, uint32_t, const CCrossingTarget*, uint32_t, double)
+detail/Native.h :: using replanner_new_with_margin_fn = void* (*)(const CReplannerConfig*, const CPoint2d*, const double*, uint32_t, const CCrossingTarget*, uint32_t, double, double)
+detail/Native.h :: using replanner_planned_poses_fn = uint32_t (*)(void*, uint32_t, double*)
+detail/Native.h :: using replanner_rebase_time_fn = void (*)(void*, double)
+detail/Native.h :: using replanner_replan_stats_fn = void (*)(void*, uint32_t*, double*, bool*)
+detail/Native.h :: using replanner_sample_headings_fn = uint32_t (*)(const void*, uint32_t, double*)
+detail/Native.h :: using replanner_set_gains_fn = void (*)(void*, const void*)
+detail/Native.h :: using replanner_target_angular_velocity_fn = double (*)(const void*, double)
+detail/Native.h :: using replanner_target_state_fn = uint8_t (*)(const void*, double, CTargetState*)
+detail/Native.h :: using replanner_tick_fn = CRobotSpeeds (*)(void*, CPose2d, double, double)
+detail/Native.h :: using replanner_tracking_error_fn = double (*)(void*, CPose2d, double)
+detail/Native.h :: using replanner_vias_passed_fn = uint32_t (*)(void*, double)
+detail/Native.h :: using run_below_the_loop_fn = uint8_t (*)()
+detail/Native.h :: using run_beside_the_loop_fn = uint8_t (*)()
+detail/Native.h :: using sim_physics_free_fn = void (*)(void*)
+detail/Native.h :: using sim_physics_new_fn = void* (*)(double, double, double, double, double, double, double, double, double, uint64_t)
+detail/Native.h :: using sim_physics_reported_fn = uint8_t (*)(void*, double*)
+detail/Native.h :: using sim_physics_step_fn = uint8_t (*)(void*, double, double, double, double*)
+detail/Native.h :: using test_plan_gate_v1_fn = uint32_t (*)(uint32_t)
+detail/Native.h :: void (*authoring_free)(char*)
+detail/Native.h :: void* pack
+detail/Offsets.h :: std::ranges::input_range<R> && TranslationLike<std::ranges::range_value_t<R>>
+detail/Offsets.h :: std::vector<std::array<double, 2>> offsets_of(const R& translations)
+detail/RobotConfig.h :: class GamePack
+detail/RobotConfig.h :: class TempoConfig
+detail/RobotConfig.h :: enum class DrivetrainType
+detail/RobotConfig.h :: inline bool is_holonomic(DrivetrainType t)
+packs/Crescendo2024.h :: "]\n"
+packs/Rebuilt2026.h :: "maxM = [4.0218, 8.0693]\n"
+packs/Reefscape2025.h :: "rotationDeg = 0\n"
+sim/SimRun.h :: CommandHandle command = nullptr
+sim/SimRun.h :: SimAssert& ends_within(double meters)
+sim/SimRun.h :: SimAssert& finishes_within(double seconds)
+sim/SimRun.h :: SimAssert& fires(std::string command_name)
+sim/SimRun.h :: SimAssert& fires_in_order(std::vector<std::string> command_names)
+sim/SimRun.h :: SimAssert& never_fires(std::string command_name)
+sim/SimRun.h :: SimAssert& stays_within(double meters)
+sim/SimRun.h :: SimAssert& with_realism(const Realism& realism)
+sim/SimRun.h :: SimRun check()
+sim/SimRun.h :: SimRun& go()
+sim/SimRun.h :: SimRun& starting_at(const P& pose)
+sim/SimRun.h :: SimRun& with_realism(const Realism& realism)
+sim/SimRun.h :: TempoAuto::Phase phase = TempoAuto::Phase::NotStarted
+sim/SimRun.h :: bool fired_any(const std::string& name) const
+sim/SimRun.h :: const std::vector<Fired>& fired() const
+sim/SimRun.h :: const std::vector<Frame>& frames() const
+sim/SimRun.h :: double duration_s() const
+sim/SimRun.h :: double error_m = 0.0
+sim/SimRun.h :: double first_fired_at(const std::string& name) const
+sim/SimRun.h :: double max_error_m() const
+sim/SimRun.h :: double time_s = 0.0
+sim/SimRun.h :: int segment_index = -1
+sim/SimRun.h :: static SimAssert that(Composer route)
+sim/SimRun.h :: static SimRun of(Composer route)
+sim/SimRun.h :: std::string name
+sim/SimRun.h :: struct Fired
+sim/SimRun.h :: struct Frame
+sim/SimRun.h :: void write_csv(const std::string& path) const
+sim/TempoSimulator.h :: Realism accel_limit(double mps2) const
+sim/TempoSimulator.h :: Realism loop_jitter(double sigma_s) const
+sim/TempoSimulator.h :: Realism motor_lag_tau(double tau_s) const
+sim/TempoSimulator.h :: Realism odometry_noise(double sigma_xy_m, double sigma_theta_rad) const
+sim/TempoSimulator.h :: Realism with_seed(long long s) const
+sim/TempoSimulator.h :: double accel_limit_mps2 = 0.0
+sim/TempoSimulator.h :: double loop_jitter_sigma_s = 0.0
+sim/TempoSimulator.h :: double motor_lag_tau_s = 0.0
+sim/TempoSimulator.h :: double odom_sigma_theta_rad = 0.0
+sim/TempoSimulator.h :: double odom_sigma_xy_m = 0.0
+sim/TempoSimulator.h :: long long seed = 42
+sim/TempoSimulator.h :: static Realism none()
+sim/TempoSimulator.h :: static Realism typical()
+sim/TempoSimulator.h :: struct Realism
+wpi/Geometry.h :: inline std::optional<wpilib::Pose2d> expected_pose(const TempoAuto& route, double now_s)
+wpi/Geometry.h :: inline std::optional<wpilib::Pose2d> pose(const TempoGiveUp& event)
+wpi/Geometry.h :: inline std::optional<wpilib::Pose2d> target_pose(const Replanner& replanner, double now_s)
+wpi/Geometry.h :: inline std::optional<wpilib::Translation2d> current_segment_target(const TempoAuto& route)
+wpi/Geometry.h :: inline std::optional<wpilib::Translation2d> last_target(const SimRun& run)
+wpi/Geometry.h :: inline std::optional<wpilib::Translation2d> target_point(const Terrain& terrain)
+wpi/Geometry.h :: inline std::vector<wpilib::Pose2d> planned_path(const TempoAuto& route)
+wpi/Geometry.h :: inline std::vector<wpilib::Pose2d> planned_poses(const Replanner& replanner, int count = 50)
+wpi/Geometry.h :: inline std::vector<wpilib::Pose2d> planned_poses(const TempoAuto& route, int count)
+wpi/Geometry.h :: inline std::vector<wpilib::Pose2d> planned_poses_ahead(const TempoAuto& route, int count_per_unit)
+wpi/Geometry.h :: inline std::vector<wpilib::Translation2d> outline(const TempoZone& zone)
+wpi/Geometry.h :: inline std::vector<wpilib::Translation2d> vertices(const RobotFootprint& footprint)
+wpi/Geometry.h :: inline wpilib::ChassisSpeeds command(const SimRun::Frame& frame)
+wpi/Geometry.h :: inline wpilib::ChassisSpeeds suggested(const ControlContext& ctx)
+wpi/Geometry.h :: inline wpilib::ChassisSpeeds tick(Replanner& replanner, const wpilib::Pose2d& pose, double now_s)
+wpi/Geometry.h :: inline wpilib::ChassisSpeeds tick(TempoAuto& route, const wpilib::Pose2d& pose, double now_s)
+wpi/Geometry.h :: inline wpilib::Pose2d final_pose(const SimRun& run)
+wpi/Geometry.h :: inline wpilib::Pose2d from(const TempoConnect& event)
+wpi/Geometry.h :: inline wpilib::Pose2d pose(const SimRun::Frame& frame)
+wpi/Geometry.h :: inline wpilib::Pose2d robot_pose(const ControlContext& ctx)
+wpi/Geometry.h :: inline wpilib::Pose2d runtime_start_pose(TempoAuto& route)
+wpi/Geometry.h :: inline wpilib::Pose2d setpoint_pose(const ControlContext& ctx)
+wpi/Geometry.h :: inline wpilib::Pose2d start_pose(const TempoAuto& route)
+wpi/Geometry.h :: inline wpilib::Pose2d to(const TempoConnect& event)
+wpi/Geometry.h :: inline wpilib::Translation2d field_center()
+wpi/Geometry.h :: inline wpilib::Translation2d field_center(const GamePack& pack)
+wpi/Pose.h :: Pose Facing(const Pose& other) const
+wpi/Pose.h :: Pose Heading(double rad) const
+wpi/Pose.h :: Pose HeadingDeg(double angle_deg) const
+wpi/Pose.h :: double HeadingRad() const
+wpi/Pose.h :: double X() const
+wpi/Pose.h :: double Y() const
+wpi/Pose.h :: static Pose At(double x_meters, double y_meters)
+wpi/Pose.h :: static Pose Named(std::string_view name)
+wpi/Pose.h :: static void Capture(std::string_view name, const wpilib::Pose2d& pose)
+wpi/Pose.h :: wpilib::Pose2d ToWpi() const
+wpi/Setlist.h :: static bool is_configured()
+wpi/Setlist.h :: static tempo::Setlist named(std::string name)
+wpi/Setlist.h :: static void configure(wpilib::commands::Requirements requirements, PoseGetter pose_getter, PoseSetter pose_setter, VelocityRunner velocity_runner)
+wpi/Setlist.h :: static void configure(wpilib::commands::Requirements requirements, PoseGetter pose_getter, PoseSetter pose_setter, VelocityRunner velocity_runner, SpeedsGetter robot_relative_speeds)
+wpi/Setlist.h :: static void reset_for_testing()
+wpi/Setlist.h :: static wpilib::commands::CommandPtr command(tempo::Setlist& setlist)
+wpi/Setlist.h :: using PoseGetter = std::function<wpilib::Pose2d()>
+wpi/Setlist.h :: using PoseSetter = std::function<void(const wpilib::Pose2d&)>
+wpi/Setlist.h :: using SpeedsGetter = std::function<std::optional<wpilib::ChassisSpeeds>()>
+wpi/Setlist.h :: using VelocityRunner = std::function<void(const wpilib::ChassisSpeeds&)>
+wpi/Setlist.h :: void configure(Setlist::PoseGetter pose_getter, Setlist::PoseSetter pose_setter, Setlist::SpeedsGetter robot_relative_speeds, Setlist::VelocityRunner velocity_runner, const TempoConfig& config, ::tempo::detail::AllianceCheck is_red_alliance, wpilib::commands::Requirements requirements = {})
+wpi/Setlist.h :: void configure(Setlist::PoseGetter pose_getter, Setlist::PoseSetter pose_setter, Setlist::SpeedsGetter robot_relative_speeds, Setlist::VelocityRunner velocity_runner, const TempoConfig& config, wpilib::commands::Requirements requirements = {})
+wpi/Setlist.h :: wpilib::commands::CommandPtr command(tempo::Composer& route)
+wpi/Setlist.h :: wpilib::commands::CommandPtr command(tempo::Composer&& route)
+wpi/Setlist.h :: wpilib::commands::CommandPtr command(tempo::TempoCalibration::Routine& routine)
+wpi/TempoAutos.h :: static std::shared_ptr<AutoChooser> chooser()
+wpi/TempoAutos.h :: static std::shared_ptr<AutoChooser> chooser(std::function<Filter(Filter)> only)
+wpi/TempoAutos.h :: static std::shared_ptr<AutoChooser> chooser(tempo::Auto& default_auto)
+wpi/TempoAutos.h :: static void populate(CommandChooser& chooser)
+wpi/TempoAutos.h :: using AutoChooser = wpilib::Chooser<tempo::Auto*>
+wpi/TempoAutos.h :: using CommandChooser = wpilib::Chooser<wpilib::commands::Command*>
+wpi/TempoAutos.h :: using Filter = tempo::TempoAutos::Filter
+wpi/TempoCommand.h :: TempoCommand& operator=(TempoCommand&&) noexcept
+wpi/TempoCommand.h :: TempoCommand(TempoCommand&&) noexcept
+wpi/TempoCommand.h :: TempoCommand(wpilib::commands::Requirements requirements, PoseGetter poseGetter, PoseSetter poseSetter, VelocityRunner velocityRunner, RuntimeFactory runtimeFactory)
+wpi/TempoCommand.h :: bool IsFinished() override
+wpi/TempoCommand.h :: public wpi::Warmable
+wpi/TempoCommand.h :: std::optional<std::string> plan_source() const
+wpi/TempoCommand.h :: using PoseGetter = std::function<wpilib::Pose2d()>
+wpi/TempoCommand.h :: using PoseSetter = std::function<void(const wpilib::Pose2d&)>
+wpi/TempoCommand.h :: using RuntimeFactory = std::function<std::unique_ptr<TempoAuto>()>
+wpi/TempoCommand.h :: using VelocityRunner = std::function<void(const wpilib::ChassisSpeeds&)>
+wpi/TempoCommand.h :: void End(bool interrupted) override
+wpi/TempoCommand.h :: void Execute() override
+wpi/TempoCommand.h :: void Initialize() override
+wpi/TempoCommand.h :: void Warmup() override
+wpi/TempoCommand.h :: wpi::WarmProgress warm_progress() const override
+wpi/TempoCommand.h :: ~TempoCommand() override
+wpi/TempoLogging.h :: : sink_(std::move(sink))
+wpi/TempoLogging.h :: Builder& arrivals(std::function<void(const TempoArrival&)> consumer)
+wpi/TempoLogging.h :: Builder& calibration(std::function<void(const TempoCalibrationResult&)> consumer)
+wpi/TempoLogging.h :: Builder& commands(std::function<void(const TempoCommandEvent&)> consumer)
+wpi/TempoLogging.h :: Builder& connects(std::function<void(const TempoConnect&)> consumer)
+wpi/TempoLogging.h :: Builder& error(std::function<void(const wpilib::Transform2d&)> consumer)
+wpi/TempoLogging.h :: Builder& except(std::initializer_list<Item> items)
+wpi/TempoLogging.h :: Builder& give_ups(std::function<void(const TempoGiveUp&)> consumer)
+wpi/TempoLogging.h :: Builder& path(std::function<void(const std::vector<wpilib::Pose2d>&)> consumer)
+wpi/TempoLogging.h :: Builder& planned_pose(std::function<void(const wpilib::Pose2d&)> consumer)
+wpi/TempoLogging.h :: Builder& planned_speeds(std::function<void(const wpilib::ChassisSpeeds&)> consumer)
+wpi/TempoLogging.h :: Builder& pose(std::function<void(const wpilib::Pose2d&)> consumer)
+wpi/TempoLogging.h :: Builder& pre_plan(std::function<void(const TempoPrePlan&)> consumer)
+wpi/TempoLogging.h :: Builder& replans(std::function<void(const TempoReplan&)> consumer)
+wpi/TempoLogging.h :: Builder& rotation_events(std::function<void(const TempoRotationEvent&)> consumer)
+wpi/TempoLogging.h :: Builder& speeds(std::function<void(const wpilib::ChassisSpeeds&)> consumer)
+wpi/TempoLogging.h :: Builder& state(std::function<void(const TempoState&)> consumer)
+wpi/TempoLogging.h :: Builder& target(std::function<void(const wpilib::Pose2d&)> consumer)
+wpi/TempoLogging.h :: Builder& timing(std::function<void(const TempoTiming&)> consumer)
+wpi/TempoLogging.h :: Builder& warnings(std::function<void(const TempoWarning&)> consumer)
+wpi/TempoLogging.h :: Builder& zones(std::function<void(const std::vector<TempoZone>&)> consumer)
+wpi/TempoLogging.h :: TempoLogging() = delete
+wpi/TempoLogging.h :: explicit Builder(::tempo::TempoLogging::Builder inner) : inner_(std::move(inner))
+wpi/TempoLogging.h :: static Builder arrivals(std::function<void(const TempoArrival&)> c)
+wpi/TempoLogging.h :: static Builder calibration(std::function<void(const TempoCalibrationResult&)> c)
+wpi/TempoLogging.h :: static Builder commands(std::function<void(const TempoCommandEvent&)> c)
+wpi/TempoLogging.h :: static Builder connects(std::function<void(const TempoConnect&)> c)
+wpi/TempoLogging.h :: static Builder empty()
+wpi/TempoLogging.h :: static Builder error(std::function<void(const wpilib::Transform2d&)> c)
+wpi/TempoLogging.h :: static Builder everything(std::string prefix, std::shared_ptr<TempoLogSink> sink)
+wpi/TempoLogging.h :: static Builder give_ups(std::function<void(const TempoGiveUp&)> c)
+wpi/TempoLogging.h :: static Builder path(std::function<void(const std::vector<wpilib::Pose2d>&)> c)
+wpi/TempoLogging.h :: static Builder planned_pose(std::function<void(const wpilib::Pose2d&)> c)
+wpi/TempoLogging.h :: static Builder planned_speeds(std::function<void(const wpilib::ChassisSpeeds&)> c)
+wpi/TempoLogging.h :: static Builder pose(std::function<void(const wpilib::Pose2d&)> c)
+wpi/TempoLogging.h :: static Builder pre_plan(std::function<void(const TempoPrePlan&)> c)
+wpi/TempoLogging.h :: static Builder replans(std::function<void(const TempoReplan&)> c)
+wpi/TempoLogging.h :: static Builder rotation_events(std::function<void(const TempoRotationEvent&)> c)
+wpi/TempoLogging.h :: static Builder speeds(std::function<void(const wpilib::ChassisSpeeds&)> c)
+wpi/TempoLogging.h :: static Builder state(std::function<void(const TempoState&)> c)
+wpi/TempoLogging.h :: static Builder target(std::function<void(const wpilib::Pose2d&)> c)
+wpi/TempoLogging.h :: static Builder timing(std::function<void(const TempoTiming&)> c)
+wpi/TempoLogging.h :: static Builder warnings(std::function<void(const TempoWarning&)> c)
+wpi/TempoLogging.h :: static Builder zones(std::function<void(const std::vector<TempoZone>&)> c)
+wpi/TempoLogging.h :: static void off()
+wpi/TempoLogging.h :: static void silence(::tempo::TempoWarning::Code code, bool silence)
+wpi/TempoLogging.h :: static void silence_console(bool silence)
+wpi/TempoLogging.h :: using Item = ::tempo::TempoLogging::Item
+wpi/TempoLogging.h :: virtual void flag(const std::string& key, bool value) = 0
+wpi/TempoLogging.h :: virtual void number(const std::string& key, double value) = 0
+wpi/TempoLogging.h :: virtual void pose(const std::string& key, const wpilib::Pose2d& value) = 0
+wpi/TempoLogging.h :: virtual void poses(const std::string& key, const std::vector<wpilib::Pose2d>& value) = 0
+wpi/TempoLogging.h :: virtual void text(const std::string& key, const std::string& value) = 0
+wpi/TempoLogging.h :: virtual ~TempoLogSink() = default
+wpi/TempoLogging.h :: void apply() const
+wpi/TempoLogging.h :: void text(const std::string& key, const std::string& value) override
+wpi/Warmable.h :: bool operator==(const WarmProgress&) const = default
+wpi/Warmable.h :: bool ready = false
+wpi/Warmable.h :: bool warmup(wpilib::commands::Command* command)
+wpi/Warmable.h :: int plans_asked = 0
+wpi/Warmable.h :: int plans_landed = 0
+wpi/Warmable.h :: std::optional<WarmProgress> warm_progress(wpilib::commands::Command* command)
+wpi/Warmable.h :: struct WarmProgress
+wpi/Warmable.h :: virtual WarmProgress warm_progress() const
+wpi/Warmable.h :: virtual void Warmup() = 0
+wpi/Warmable.h :: virtual ~Warmable() = default
+wpi/WpiCompat.h :: constexpr Behavior interruption_cancel_incoming()
+wpi/WpiCompat.h :: constexpr Behavior interruption_cancel_self()
+wpi/WpiCompat.h :: inline bool alliance_is_red()
+wpi/WpiCompat.h :: inline bool on_real_robot()
+wpi/WpiCompat.h :: inline bool on_roborio()
+wpi/WpiCompat.h :: inline bool robot_disabled()
+wpi/WpiCompat.h :: inline double timestamp_seconds()
+wpi/WpiCompat.h :: using ChassisSpeeds = ::frc::ChassisSpeeds
+wpi/WpiCompat.h :: using ChassisSpeeds = ::wpi::math::ChassisVelocities
+wpi/WpiCompat.h :: using Chooser = ::frc::SendableChooser<T>
+wpi/WpiCompat.h :: using Chooser = ::wpi::SendableChooser<T>
+wpi/WpiCompat.h :: using Chooser = ::wpi::tunables::Selectable<T>
+wpi/WpiCompat.h :: using Pose2d = ::frc::Pose2d
+wpi/WpiCompat.h :: using Pose2d = ::wpi::math::Pose2d
+wpi/WpiCompat.h :: using Rotation2d = ::frc::Rotation2d
+wpi/WpiCompat.h :: using Rotation2d = ::wpi::math::Rotation2d
+wpi/WpiCompat.h :: using Transform2d = ::frc::Transform2d
+wpi/WpiCompat.h :: using Transform2d = ::wpi::math::Transform2d
+wpi/WpiCompat.h :: using Translation2d = ::frc::Translation2d
+wpi/WpiCompat.h :: using Translation2d = ::wpi::math::Translation2d
+wpi/WpiCompat.h :: void chooser_add(Chooser<T>& chooser, std::string_view name, T value)
+wpi/WpiCompat.h :: void chooser_add_default(Chooser<T>& chooser, std::string_view name, T value)

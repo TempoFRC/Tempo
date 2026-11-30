@@ -1,0 +1,46 @@
+{
+  "description": "One motor of each preset C++'s tempo::DcMotor offers, as WPILib's DCMotor factory of each release builds it: [nominal voltage V, stall torque N m, stall current A, free current A, free speed rad/s]. Keys are WPILib releases; \"2026\" covers every 2026 release Tempo supports. Java checks DCMotor on the WPILib it was built against, Python checks the installed RobotPy's wpimath DCMotor, and C++ checks its presets without WPILib against \"2026\" (with WPILib's DCMotor header on the include path the presets are that release's factories). Values recorded 2026-11-06 from RobotPy 2026.2.2, 2027.0.0a6.post1, 2027.0.0a7 and 2027.0.0a8, which wrap WPILib's C++ DCMotor. javaDiffers lists the fields where WPILib's Java DCMotor ships another value on the same release (checked 2026-11-06 on 2026.2.1 and 2027.0.0-alpha-6, -alpha-7 and -alpha-8): Java's getNeoVortex has a 3.6 A free current, C++'s NeoVortex 3.615 A.",
+  "javaDiffers": {"neo_vortex": {"3": 3.6}},
+  "lines": {
+    "2026": {
+      "kraken_x60": [12.0, 7.09, 366.0, 2.0, 628.3185307179587],
+      "kraken_x60_foc": [12.0, 9.37, 483.0, 2.0, 607.3745796940267],
+      "falcon500": [12.0, 4.69, 257.0, 1.5, 668.1120376634294],
+      "falcon500_foc": [12.0, 5.84, 304.0, 1.5, 636.6961111275315],
+      "neo": [12.0, 2.6, 105.0, 1.8, 594.3893300591889],
+      "neo_vortex": [12.0, 3.6, 211.0, 3.615, 710.4188187317719],
+      "cim": [12.0, 2.42, 133.0, 2.7, 556.0618996853934],
+      "mini_cim": [12.0, 1.41, 89.0, 3.0, 611.5633698988131]
+    },
+    "2027.0.0-alpha-6": {
+      "kraken_x60": [12.0, 7.09, 366.0, 2.0, 628.3185307179587],
+      "kraken_x60_foc": [12.0, 9.37, 483.0, 2.0, 607.3745796940267],
+      "falcon500": [12.0, 4.69, 257.0, 1.5, 668.1120376634294],
+      "falcon500_foc": [12.0, 5.84, 304.0, 1.5, 636.6961111275315],
+      "neo": [12.0, 2.6, 105.0, 1.8, 594.3893300591889],
+      "neo_vortex": [12.0, 3.6, 211.0, 3.615, 710.4188187317719],
+      "cim": [12.0, 2.42, 133.0, 2.7, 556.0618996853934],
+      "mini_cim": [12.0, 1.41, 89.0, 3.0, 611.5633698988131]
+    },
+    "2027.0.0-alpha-7": {
+      "kraken_x60": [12.0, 7.09, 366.0, 2.0, 628.3185307179587],
+      "kraken_x60_foc": [12.0, 9.37, 483.0, 2.0, 607.3745796940267],
+      "falcon500": [12.0, 4.69, 257.0, 1.5, 668.1120376634294],
+      "falcon500_foc": [12.0, 5.84, 304.0, 1.5, 636.6961111275315],
+      "neo": [12.0, 2.6, 105.0, 1.8, 594.3893300591889],
+      "neo_vortex": [12.0, 3.6, 211.0, 3.615, 710.4188187317719],
+      "cim": [12.0, 2.42, 133.0, 2.7, 556.0618996853934],
+      "mini_cim": [12.0, 1.41, 89.0, 3.0, 611.5633698988131]
+    },
+    "2027.0.0-alpha-8": {
+      "kraken_x60": [12.0, 7.157, 374.4, 2.0, 635.1253148007365],
+      "kraken_x60_foc": [12.0, 9.362, 476.1, 2.0, 605.8037833672317],
+      "falcon500": [12.0, 4.69, 257.0, 1.5, 668.1120376634294],
+      "falcon500_foc": [12.0, 5.84, 304.0, 1.5, 636.6961111275315],
+      "neo": [12.0, 2.6, 105.0, 1.8, 594.3893300591889],
+      "neo_vortex": [12.0, 3.6, 211.0, 3.615, 710.4188187317719],
+      "cim": [12.0, 2.42, 133.0, 2.7, 556.0618996853934],
+      "mini_cim": [12.0, 1.41, 89.0, 3.0, 611.5633698988131]
+    }
+  }
+}

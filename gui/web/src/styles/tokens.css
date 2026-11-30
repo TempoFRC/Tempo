@@ -1,0 +1,279 @@
+/* Cascade layers: the global base and the shared primitives (primitives.css)
+   sit in named layers, and a screen's own stylesheet stays unlayered. An
+   unlayered rule beats any layered one whatever the bundle order, so a
+   screen's override of a primitive always wins. */
+@layer tempo-base, tempo-primitives;
+
+/* Tempo: Colors
+   dark IDE palette. Near-black surfaces, golden-yellow accent,
+   semantic blue/orange/green/red/purple shared with the docs palette in
+   website/src/styles/custom.css. */
+
+:root {
+  /* base surfaces (near-black, stepped) */
+  --tempo-bg:        #0d0d0d;  /* app background / canvas void */
+  --tempo-bg-deep:   #0b0b0b;  /* deepest: canvas, code wells */
+  --tempo-panel:     #161616;  /* primary chrome (header, sidebar, panels) */
+  --tempo-panel-2:   #1d1d1d;  /* controls (buttons, inputs) at rest */
+  --tempo-panel-3:   #222222;  /* hover surface */
+  --tempo-surface:   #141414;  /* card / elevated surface */
+  --tempo-line:      #2a2a2a;  /* hairline borders, dividers */
+  --tempo-line-hi:   #3a3a3a;  /* border on hover */
+
+  /* ink */
+  --tempo-white:     #efefef;  /* headings, primary labels */
+  --tempo-ink:       #d4d4d4;  /* body text, control labels */
+  --tempo-muted:     #8f8f8f;  /* secondary / meta text */
+  --tempo-faint:     #5c5c5c;  /* disabled, placeholder */
+
+  /* accent: golden yellow */
+  --tempo-accent:      #ffc544;  /* brand color: selection, active, primary */
+  --tempo-accent-hi:   #ffd97a;  /* accent hover / highlight */
+  --tempo-accent-dim:  #3d2e00;  /* accent at low alpha bg (active nav, chips) */
+  --tempo-on-accent:   #1a1205;  /* text/icon on an accent fill */
+
+  /* semantic / data-vocabulary hues */
+  --tempo-blue:    #4a90d9;  /* planned trajectory, zones, info */
+  --tempo-orange:  #e8834a;  /* robot footprint, terrain, warning */
+  --tempo-green:   #4caf7d;  /* success, game pieces, valid */
+  --tempo-red:     #cf6679;  /* obstacle, error, danger, alliance red */
+  --tempo-purple:  #9b72cf;  /* command markers, events */
+  --tempo-teal:    #2dd4bf;  /* rotation targets, reference accents */
+
+  /* alliance */
+  --tempo-alliance-blue: #4a90d9;
+  --tempo-alliance-red:  #cf6679;
+
+  /* semantic aliases */
+  --text-heading:   var(--tempo-white);
+  --text-body:      var(--tempo-ink);
+  --text-muted:     var(--tempo-muted);
+  --text-on-accent: var(--tempo-on-accent);
+
+  --surface-app:    var(--tempo-bg);
+  --surface-chrome: var(--tempo-panel);
+  --surface-card:   var(--tempo-surface);
+  --surface-control:var(--tempo-panel-2);
+  --surface-hover:  var(--tempo-panel-3);
+  --surface-canvas: var(--tempo-bg-deep);
+
+  --border-subtle:  var(--tempo-line);
+  --border-strong:  var(--tempo-line-hi);
+  --border-focus:   var(--tempo-accent);
+
+  --accent:         var(--tempo-accent);
+  --accent-hover:   var(--tempo-accent-hi);
+
+  /* a pressed view toggle (full field, panning, the Key): neutral, so the
+     accent marks only the selection and the page's primary action. */
+  --toggle-on-bg:   #2b2b2b;
+  --toggle-on-ink:  #f5f5f5;
+  --toggle-on-line: #3d3d3d;
+
+  --state-info:     var(--tempo-blue);
+  --state-warn:     var(--tempo-orange);
+  --state-success:  var(--tempo-green);
+  --state-danger:   var(--tempo-red);
+  --rotation-lock:  var(--tempo-red);
+  --rotation-key:   var(--tempo-green);
+
+  /* canvas / path-editor data colors */
+  --data-path:      var(--tempo-blue);
+  --data-robot:     var(--tempo-orange);
+  --data-waypoint:  var(--tempo-white);
+  --data-handle:    var(--tempo-accent);
+
+  /* one ink for anything sitting on a saturated fill: accent buttons, index
+     dots, badges, danger buttons. Every such surface reads from this token, so
+     the ink on a fill is the same colour everywhere. */
+  --ink-on-fill:    var(--tempo-on-accent);
+}
+
+/* Tempo: Typography
+   compact, information-dense IDE scale. Base UI text is 13px/1.45, the editor's
+   working size; secondary text is 12px and micro text 11px. Group and section
+   labels are 12px semibold muted text in sentence case. */
+
+:root {
+  /* font family aliases */
+  --type-ui:   var(--font-ui);
+  --type-mono: var(--font-mono);
+
+  /* sizes (px; fixed IDE scale, multiplied by --ui-scale) */
+  --fs-micro: calc(11px * var(--ui-scale));   /* micro text: legend, kbd, group headings in lists */
+  --fs-small: calc(12px * var(--ui-scale));   /* secondary text, meta lines, small buttons */
+  --fs-base: calc(13px * var(--ui-scale));   /* default body / control text */
+  --fs-md: calc(14px * var(--ui-scale));   /* header title, document name */
+  --fs-lg: calc(15px * var(--ui-scale));   /* dialog title, column and panel headings */
+  --fs-xl: calc(22px * var(--ui-scale));   /* rare: empty-state / hero numerals */
+  --fs-code: calc(12px * var(--ui-scale));   /* generated code blocks */
+
+  /* weights */
+  --fw-regular:  400; /* @kind other */
+  --fw-medium:   500; /* @kind other */
+  --fw-semibold: 600; /* @kind other */
+  --fw-bold:     700; /* @kind other */
+  --fw-black:    800; /* @kind other */
+
+  /* line heights */
+  --lh-tight:  1.2;  /* @kind other */
+  --lh-base:   1.45; /* @kind other */
+  --lh-code:   1.5;  /* @kind other */
+  --lh-loose:  1.6;  /* @kind other */
+
+  /* letter spacing (wordmark, labels, caps headers) */
+  --ls-tight:    0;      /* @kind spacing */
+  --ls-normal:   0;      /* @kind other */
+  --ls-label:    0.4px;  /* @kind spacing */
+  --ls-caps:     0.7px;  /* @kind spacing */
+  --ls-display:  0;      /* @kind spacing */
+
+  /* semantic roles: one `font` shorthand per kind of text. A section heading
+     sets `font: var(--text-heading-font)`, so headings match on every screen. */
+  --text-body-font:    var(--fs-base)/var(--lh-base) var(--font-ui);
+  --text-code-font:    var(--fs-code)/var(--lh-code) var(--font-mono);
+  --text-title-font:   var(--fw-semibold) var(--fs-md)/1.4 var(--font-ui);   /* page title in the header bar */
+  --text-heading-font: var(--fw-medium) var(--fs-base)/1.4 var(--font-ui);   /* section and group headings */
+  --text-label-font:   var(--fw-medium) var(--fs-small)/1.4 var(--font-ui);  /* compact headings, emphasised row labels */
+  --text-small-font:   var(--fs-small)/1.4 var(--font-ui);                   /* row labels, control text, list text */
+  --text-meta-font:    var(--fs-micro)/1.4 var(--font-ui);                   /* help lines, counts, units */
+  --text-caps-font:    var(--fw-semibold) var(--fs-micro)/1.3 var(--font-ui); /* uppercase list-group labels */
+}
+
+/* Tempo: Spacing & sizing
+   dense 4px-based scale. The tool packs a lot of controls into side panels, so
+   the rhythm is tight: most gaps are 6–14px. */
+
+:root {
+  --space-0:   0;
+  --space-1: calc(2px * var(--ui-scale));
+  --space-2: calc(4px * var(--ui-scale));
+  --space-3: calc(6px * var(--ui-scale));
+  --space-4: calc(8px * var(--ui-scale));
+  --space-5: calc(11px * var(--ui-scale));   /* button x-padding */
+  --space-6: calc(12px * var(--ui-scale));   /* pane padding */
+  --space-7: calc(14px * var(--ui-scale));   /* panel padding, card gaps */
+  --space-8: calc(18px * var(--ui-scale));
+  --space-9: calc(24px * var(--ui-scale));
+  --space-10: calc(32px * var(--ui-scale));
+
+  /* radii: small steps from chips through modals */
+  --radius-xs:  4px;   /* tiny chips, dots */
+  --radius-sm:  4px;   /* inputs, small controls */
+  --radius-md:  4px;   /* default: buttons, selects */
+  --radius-lg:  4px;   /* groups, cards */
+  --radius-xl:  4px;   /* modals, menus, toasts */
+  --radius-popover: 6px; /* the quick switch */
+  --radius-kbd: 3px;  /* key hints */
+  --radius-inner: 2px; /* buttons inside a segmented control */
+  --radius-round: 50%; /* avatar, the round + button */
+  --radius-pill: 4px;  /* search inputs */
+
+  /* control heights */
+  --control-h: calc(32px * var(--ui-scale));  /* button default, search input */
+  --control-h-compact: calc(28px * var(--ui-scale));  /* small button, input, select */
+  --control-h-sm: calc(24px * var(--ui-scale));  /* inline row controls */
+  --row-h:        calc(32px * var(--ui-scale));  /* one list or outline row */
+  --setting-row-h: 44px;  /* one row of a grouped settings list */
+  --tap-min:      44px;  /* minimum hit target */
+
+  /* layout constants */
+  --side-panel-w:  460px;  /* the right panel of every screen, wide enough for its Code tab */
+  --home-nav-w:    208px;  /* home sidebar */
+  --header-h:      48px;   /* every screen's top bar (.tempo-page-header) */
+  --footer-h:      44px;   /* the app footer with the screen tabs */
+  --splitter-w:    6px;
+}
+
+/* effects: borders, shadows, focus, motion
+   Tempo is flat and matte. Elevation comes from stepped surface colors and
+   hairline borders; shadows are reserved for true overlays (modals, menus).
+   the accent border is the universal focus/selection signal. */
+
+:root {
+  /* borders */
+  --border-hair:   1px solid var(--tempo-line);
+  --border-hover:  1px solid var(--tempo-line-hi);
+  --border-accent: 1px solid var(--tempo-accent);
+
+  /* shadows (overlays only) */
+  --shadow-none:  none;
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --shadow-menu:  0 16px 40px rgba(0, 0, 0, 0.45);  /* menus and toasts */
+  --shadow-popover: 0 24px 60px rgba(0, 0, 0, 0.55);  /* the quick switch */
+
+  /* selection tint (accent at very low alpha) */
+  --tint-selection: #ffc5440f;  /* selected row background */
+  --tint-accent-08: #ffc54414;
+  --tint-overlay:   rgba(0, 0, 0, 0.6);   /* modal scrim */
+  --glass-legend:   #0b0b0bcc;            /* canvas legend backing */
+
+  /* focus */
+  --focus-ring: var(--tempo-accent);
+
+  /* motion: short durations without bounce */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1); /* @kind other */
+  --dur-fast:   90ms;  /* @kind other */
+  --dur-base:   140ms; /* @kind other */
+  --dur-slow:   220ms; /* @kind other */
+  --transition-control: background var(--dur-fast) var(--ease-standard),
+                        border-color var(--dur-fast) var(--ease-standard),
+                        color var(--dur-fast) var(--ease-standard);
+}
+
+/* Tempo: Fonts
+   the interface uses bundled Inter. Code retains the native monospace stack. */
+
+:root {
+  --font-ui:   "Tempo Inter", Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, Consolas, Menlo, monospace;
+}
+
+@layer tempo-base {
+  /* global base: every element inherits the UI font; monospace elements override
+     locally with var(--font-mono). font-size and line-height match the IDE baseline.
+     the shell sizes itself to the full viewport, so the browser's default 8px body
+     margin is reset; it would otherwise add a permanent window scrollbar. */
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+  }
+  body {
+    font-family: var(--font-ui);
+    font-size: var(--fs-base);
+    line-height: var(--lh-base);
+    background: var(--surface-app);
+  }
+
+  /* Chrome behaves like an application surface: dragging a waypoint does not
+     sweep a text selection across the sidebar, and a panel label shows the arrow
+     cursor rather than an I-beam. Selectable text (inputs, code blocks, the
+     source editor's lines, anything marked .selectable) opts back in. */
+  :root {
+    cursor: default;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :where(input, textarea, pre, code, .cm-content, .selectable) {
+    cursor: auto;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* readouts whose numbers line up down a column set font-variant-numeric:
+     tabular-nums locally (PlaybackBar, NumberField, and the rest). */
+
+  /* keyboard focus: one visible ring for every interactive control.
+     :focus-visible shows the ring for keyboard navigation and not on mouse
+     clicks. :where() carries zero specificity, so the rule loses to a
+     component's own border/background styling. */
+  :where(button, a, input, select, textarea, [role="tab"], [role="menuitem"], [role="switch"], [role="radio"], [role="checkbox"], [role="option"], [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+  }
+}

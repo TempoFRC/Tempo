@@ -1,0 +1,56 @@
+.source-editor { position: relative; min-width: 0; height: 100%; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--surface-canvas); overflow: hidden; }
+.source-editor--auto { height: auto; }
+.source-editor .cm-editor { height: 100%; color: var(--text-body); }
+.source-editor .cm-editor.cm-focused { outline: none; }
+.source-editor .cm-scroller, .source-editor .code-editor__measure { font: var(--text-code-font); font-family: var(--font-mono); letter-spacing: normal; tab-size: 2; }
+.source-editor .cm-scroller { overflow: auto; }
+.source-editor .cm-content { padding: 8px 0; caret-color: var(--tempo-accent); }
+.source-editor .cm-content, .source-editor .cm-line { overflow-wrap: normal; word-break: normal; }
+.source-editor .cm-line { padding: 0 8px 0 calc(8px + var(--hanging-indent)); text-indent: calc(-1 * var(--hanging-indent)); }
+.source-editor__token { white-space: pre; }
+.source-editor [data-token-kind="string"] { display: inline-block; text-indent: 0; }
+.source-editor .cm-gutters { background: var(--tempo-panel); color: var(--tempo-faint); border-right: 1px solid var(--border-subtle); }
+.source-editor .cm-lineNumbers .cm-gutterElement { padding: 0 6px 0 8px; }
+.source-editor .code-editor__measure { position: absolute; visibility: hidden; margin: 0; padding: 0 8px; width: max-content; height: 0; white-space: pre; overflow: hidden; }
+.source-editor__error-number { color: var(--tempo-red); font-weight: 700; }
+.source-editor__error-line { background: color-mix(in srgb, var(--state-danger) 14%, transparent); }
+.source-editor__active-line { background: color-mix(in srgb, var(--tempo-accent) 8%, transparent); }
+/* the selected block's accent bar, and a pending write's added and removed lines. */
+.source-editor .cm-line.source-editor__marked-line { box-shadow: inset 3px 0 var(--tempo-accent); }
+.source-editor__added-line { background: color-mix(in srgb, var(--state-success) 13%, transparent); }
+.source-editor__diff-gutter .cm-gutterElement { width: 16px; text-align: center; }
+.source-editor__diff-mark { color: var(--state-success); font-weight: 600; }
+.source-editor__removed { background: color-mix(in srgb, var(--state-danger) 13%, transparent); color: var(--text-muted); white-space: pre; }
+.source-editor__removed-line { display: flex; padding: 0 8px 0 0; }
+.source-editor__removed-mark { flex: 0 0 16px; text-align: center; color: var(--state-danger); font-weight: 600; }
+/* Tempo's lines in a robot file, lines taken from it, the band over each of Tempo's blocks, and folded unchanged lines. */
+.source-editor .cm-line.source-editor__owned-line { box-shadow: inset 3px 0 color-mix(in srgb, var(--tempo-accent) 55%, transparent); }
+.source-editor__imported-line { background: color-mix(in srgb, var(--state-info) 12%, transparent); }
+.source-editor__band {
+  display: flex; align-items: center; gap: 8px; min-height: 28px; margin-top: 2px; padding: 0 12px;
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--tempo-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--tempo-accent) 7%, transparent);
+  font: var(--fs-small)/1.4 var(--font-ui); white-space: normal;
+}
+.source-editor__band b { color: var(--tempo-accent); font-weight: var(--fw-semibold); }
+.source-editor__band-where { flex: 1 1 auto; color: var(--text-muted); }
+.source-editor__band-action {
+  height: 22px; padding: 0 8px; border: var(--border-hair); border-radius: var(--radius-sm); background: transparent;
+  color: var(--text-heading); font: var(--fw-medium) var(--fs-small)/1 var(--font-ui); cursor: pointer;
+}
+.source-editor__band-action:hover { background: var(--surface-hover); }
+.source-editor__chip {
+  height: 20px; margin-left: 12px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--state-info) 45%, transparent); border-radius: 10px;
+  background: color-mix(in srgb, var(--state-info) 8%, transparent); color: var(--state-info);
+  font: var(--fw-medium) var(--fs-small)/1 var(--font-ui); vertical-align: 1px; cursor: pointer;
+}
+.source-editor__chip:hover { background: color-mix(in srgb, var(--state-info) 16%, transparent); }
+.source-editor__fold {
+  display: block; width: 100%; height: 26px; padding: 0 12px; border: 0;
+  border-top: 1px dashed var(--border-subtle); border-bottom: 1px dashed var(--border-subtle);
+  background: var(--surface-card); color: var(--text-muted); font: var(--fs-small)/1 var(--font-ui); text-align: left; cursor: pointer;
+}
+.source-editor__fold:hover { color: var(--text-heading); }
+@media (forced-colors: active) {
+  .source-editor [data-token-kind] { color: CanvasText !important; }
+}

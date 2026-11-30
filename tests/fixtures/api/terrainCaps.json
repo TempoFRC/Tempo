@@ -1,0 +1,21 @@
+{
+  "description": "The speed cap a crossing of each terrain runs under, from a robot's TerrainConfigs. default is the default cap (Java defaultCap, Python default_cap, C++ default_cap), null where the config sets none. caps are the per-terrain entries (cap in every binding), set in the order listed, and then, where present, entries set after them. expected gives, for each terrain the route crosses, the cap in m/s, or null for a crossing at the leg's limits. A terrain's own entry wins over the default: one that is finite and positive caps that terrain, and any other (infinity, NaN, zero, negative) leaves it uncapped whatever the default. A terrain without an entry takes the default where that is finite and positive, else runs uncapped. Each binding checks its capFor (cap_for) and the capMps its routes carry for the crossings of terrains block and small. Numbers may be the strings \"inf\", \"-inf\" and \"nan\".",
+  "cases": [
+    {"name": "ownCapWins", "default": 1.0, "caps": {"block": 2.0}, "expected": {"block": 2.0, "small": 1.0}},
+    {"name": "ownCapBelowTheDefault", "default": 3.0, "caps": {"small": 0.5}, "expected": {"block": 3.0, "small": 0.5}},
+    {"name": "infinityLeavesTheTerrainUncapped", "default": 1.0, "caps": {"block": "inf"}, "expected": {"block": null, "small": 1.0}},
+    {"name": "nanLeavesTheTerrainUncapped", "default": 1.0, "caps": {"block": "nan"}, "expected": {"block": null, "small": 1.0}},
+    {"name": "zeroLeavesTheTerrainUncapped", "default": 1.0, "caps": {"block": 0.0}, "expected": {"block": null, "small": 1.0}},
+    {"name": "negativeLeavesTheTerrainUncapped", "default": 1.0, "caps": {"block": -1.0}, "expected": {"block": null, "small": 1.0}},
+    {"name": "negativeInfinityLeavesTheTerrainUncapped", "default": 1.0, "caps": {"block": "-inf"}, "expected": {"block": null, "small": 1.0}},
+    {"name": "uncappedWithoutADefault", "default": null, "caps": {"block": "inf", "small": 1.5}, "expected": {"block": null, "small": 1.5}},
+    {"name": "noDefault", "default": null, "caps": {"block": 2.0}, "expected": {"block": 2.0, "small": null}},
+    {"name": "infiniteDefault", "default": "inf", "caps": {"block": 2.0}, "expected": {"block": 2.0, "small": null}},
+    {"name": "nanDefault", "default": "nan", "caps": {"block": 2.0}, "expected": {"block": 2.0, "small": null}},
+    {"name": "zeroDefault", "default": 0.0, "caps": {"block": 2.0}, "expected": {"block": 2.0, "small": null}},
+    {"name": "negativeDefault", "default": -1.0, "caps": {}, "expected": {"block": null, "small": null}},
+    {"name": "noCaps", "default": null, "caps": {}, "expected": {"block": null, "small": null}},
+    {"name": "laterEntryReplacesEarlier", "default": 1.0, "caps": {"block": 2.0}, "then": {"block": "inf"}, "expected": {"block": null, "small": 1.0}},
+    {"name": "laterCapReplacesUncapped", "default": 1.0, "caps": {"block": "nan"}, "then": {"block": 2.5}, "expected": {"block": 2.5, "small": 1.0}}
+  ]
+}

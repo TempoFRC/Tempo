@@ -1,0 +1,10 @@
+{
+  "description": "Robot-relative chassis commands share one speed scale. Each wheel changes by at most acceleration times dt; an infeasible command ray slews from the previous chassis vector. All bindings use the native arithmetic.",
+  "cases": [
+    {"name":"forward turn", "efficiency":0.8, "radius":0.5, "margin":0, "speed":4, "acceleration":1000, "dt":0.02, "command":[2,0,6], "previous":[0,0,0], "expected":[1.6,0,4.8], "proportional":true},
+    {"name":"diagonal turn", "efficiency":0.8, "radius":0.5, "margin":0, "speed":4, "acceleration":1000, "dt":0.02, "command":[2,1,4], "previous":[0,0,0], "expected":[1.5238095238095237,0.7619047619047619,3.0476190476190474], "proportional":true},
+    {"name":"feedback retains planning headroom", "efficiency":0.8, "radius":0.5, "margin":0.1, "speed":4, "acceleration":1000, "dt":0.02, "command":[2,0,6], "previous":[0,0,0], "expected":[1.6,0,4.8], "proportional":true},
+    {"name":"acceleration from rest", "efficiency":0.8, "radius":0.5, "margin":0, "speed":4, "acceleration":3, "dt":0.02, "command":[2,0,6], "previous":[0,0,0], "expected":[0.024,0,0.072], "proportional":true},
+    {"name":"discontinuous turn request", "efficiency":0.8, "radius":0.5, "margin":0, "speed":4, "acceleration":3, "dt":0.02, "command":[2,0,6], "previous":[2,0,0], "expected":[1.9914285714285713,0,0.10285714285714286], "proportional":false}
+  ]
+}

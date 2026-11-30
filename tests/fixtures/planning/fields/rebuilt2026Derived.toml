@@ -1,0 +1,77 @@
+# REBUILT 2026 -- symmetry-derived Tempo game pack.
+#
+# The whole field in ~45 lines: author the blue/neutral half and declare the
+# symmetry, and Tempo derives the red half. Compare to an explicitly authored
+# pack, which needs both alliances plus a swap table.
+
+[meta]
+name = "REBUILT 2026"
+year = 2026
+version = 1
+
+[field]
+lengthM = 16.541
+widthM = 8.069
+origin = "alwaysBlue"
+symmetry = "rotational"            # red = blue rotated 180° about field center
+fieldCenterM = [8.2705, 4.0345]
+
+# Obstacles (blue authored; red derived)
+[[obstacles]]
+id = "hub"
+shape = "polygon"
+verticesM = [
+    [5.2292, 4.3831], [4.6256, 4.7316], [4.0220, 4.3831],
+    [4.0220, 3.6861], [4.6256, 3.3376], [5.2292, 3.6861],
+]
+
+[[obstacles]]
+id = "tower"
+shape = "rectangle"
+minM = [0.0, 3.3361]
+maxM = [1.1052, 4.5871]
+
+[[obstacles]]
+id = "outpost"
+shape = "rectangle"
+minM = [0.0, 0.45]
+maxM = [0.8, 1.30]
+
+# Terrain (bumps — crossable with a height profile; red derived)
+[[terrain]]
+id = "bumpLeft"
+shape = "rectangle"
+minM = [3.6985, 4.6381]
+maxM = [5.5527, 6.4770]
+crossHeadingRad = 0.0              # cross square to the ridge (along ±X)
+crossToleranceRad = 0.35
+rampUpM = 0.45
+rampDownM = 0.45
+heightM = 0.12
+maxCrossSpeedMps = 1.5
+
+[[terrain]]
+id = "bumpRight"
+shape = "rectangle"
+minM = [3.6985, 1.5920]
+maxM = [5.5527, 3.4311]
+crossHeadingRad = 0.0
+crossToleranceRad = 0.35
+rampUpM = 0.45
+rampDownM = 0.45
+heightM = 0.12
+maxCrossSpeedMps = 1.5
+
+# Regions (named areas)
+[[regions]]
+id = "neutralZone"
+shape = "rectangle"
+minM = [5.2000, 0.0]
+maxM = [11.3000, 8.069]
+alliance = "neutral"              # spans the center — not duplicated
+
+[[regions]]
+id = "allianceZone"
+shape = "rectangle"
+minM = [0.0, 0.0]
+maxM = [4.0219, 8.069]            # blue authored; red derived

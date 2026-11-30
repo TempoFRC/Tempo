@@ -1,0 +1,21 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { getEntry, render } from 'astro:content';
+import { contributingPages, contributingSlug } from '../../nav';
+
+export function getStaticPaths() {
+  return contributingPages.map(({ file }) => ({ params: { slug: contributingSlug(file) || undefined }, props: { file } }));
+}
+
+const { file } = Astro.props;
+const entry = await getEntry('contributing', file);
+if (!entry) throw new Error(`docs/contributing/${file}.md is listed in nav.ts but missing`);
+const { Content, headings } = await render(entry);
+// The rehype step drops the body's H1, so the title comes from the source.
+const title = entry.body?.match(/^# (.+)$/m)?.[1].trim() ?? contributingPages.find((page) => page.file === file)?.label ?? file;
+const frontmatter = { title, tableOfContents: { minHeadingLevel: 2, maxHeadingLevel: 3 } };
+---
+
+<StarlightPage frontmatter={frontmatter} headings={headings.filter((heading) => heading.depth > 1)}>
+  <Content />
+</StarlightPage>

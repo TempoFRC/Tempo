@@ -1,0 +1,63 @@
+.robot-limits { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr); align-content: start; gap: 40px; min-height: 0; padding: 4px 28px 28px; overflow: auto; }
+.robot-limits h3, .robot-metrics h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-heading); font: var(--text-heading-font); }
+.robot-metrics { min-width: 0; container: robot-performance / inline-size; }
+.robot-metrics dl { margin: 16px 0 0; }
+.robot-metrics dl > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--tempo-line); }
+.robot-metrics dt { color: var(--text-muted); font-size: var(--fs-small); line-height: 1.5; }
+.robot-metrics dd { margin: 0; color: var(--text-muted); font-size: var(--fs-small); font-variant-numeric: tabular-nums; text-align: right; }
+.robot-limits__settings { min-width: 0; padding-left: 32px; border-left: 1px solid var(--tempo-line); container: robot-limit-settings / inline-size; }
+.robot-limits__fields { display: grid; margin-top: 8px; }
+.robot-limits__field { display: grid; grid-template-columns: minmax(0, 1fr) var(--limit-value-width, 126px); grid-template-areas: "label value" "source value"; align-items: center; gap: 6px 12px; min-height: 64px; padding-block: 10px; box-sizing: border-box; border-bottom: 1px solid var(--tempo-line); }
+.robot-limits__field--unit { --limit-value-width: 176px; }
+.robot-limits__label { grid-area: label; color: var(--text-muted); font-size: var(--fs-small); line-height: 1.5; }
+.robot-limits__field > [role="radiogroup"] { grid-area: source; }
+.robot-limits__field > .calculation-hint, .robot-limits__unavailable, .robot-limits__custom-value, .robot-limits__value { grid-area: value; justify-self: end; }
+.robot-limits__value { display: inline-flex; align-items: center; gap: 8px; }
+.robot-limits__value > .tempo-select { width: 84px; flex-shrink: 0; }
+.robot-limits__unavailable { color: var(--text-muted); font-size: var(--fs-small); }
+.robot-limits__field input { min-height: 32px; }
+.robot-limits__field .calculation-hint > span > span { width: 34px; }
+.robot-limits__value--plain > span > span { width: 34px; }
+.robot-limits__clearance { margin-top: 20px; }
+.robot-limits__empty { color: var(--text-muted); font-size: var(--fs-small); margin: 20px 0; }
+.robot-limits__warning { color: var(--tempo-red); font-size: var(--fs-small); line-height: 1.5; margin: 16px 0 0; }
+.robot-limits__rotation { margin-top: 20px; }
+.robot-limits__rotation > h3 { margin-bottom: 6px; }
+@media (min-width: 1800px) {
+  .robot-limits { padding-inline: 36px; gap: 56px; }
+  .robot-limits__settings { padding-left: 40px; }
+}
+@media (max-width: 1100px) {
+  .robot-limits { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .robot-limits__settings { padding: 28px 0 0; border-left: 0; border-top: 1px solid var(--tempo-line); }
+}
+@media (max-width: 640px) {
+  .robot-limits { overflow: visible; padding: 0 20px 20px; }
+}
+.robot-limits.robot-limits--embedded { display: block; min-width: 0; padding: 0; overflow: visible; }
+.robot-limits--embedded .robot-limits__settings { padding: 0; border: 0; }
+.robot-limits--embedded .robot-limits__defaults { min-width: 0; }
+.robot-limits--embedded h3 { font-size: var(--fs-small); }
+.robot-limits--embedded .robot-limits__empty { margin-block: 12px; }
+@container robot-limit-settings (min-width: 520px) {
+  .robot-limits__field { grid-template-columns: minmax(0, 1fr) 172px var(--limit-value-width, 126px); grid-template-areas: "label source value"; gap: 12px; min-height: 48px; padding-block: 8px; }
+}
+@container robot-limit-settings (max-width: 360px) {
+  .robot-limits__field--unit { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "source" "value"; }
+  .robot-limits__value { justify-self: start; }
+}
+@container robot-limit-settings (max-width: 240px) {
+  .robot-limits__field { grid-template-columns: minmax(0, 1fr); grid-template-areas: "label" "source" "value"; }
+  .robot-limits__field > .calculation-hint, .robot-limits__unavailable { justify-self: start; }
+}
+
+/* the calculated performance grid: each metric shows its math below on a click */
+.robot-metrics__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 10px; }
+.robot-metrics__metric { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 4px 6px; margin: -4px -6px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-heading); text-align: left; cursor: pointer; }
+.robot-metrics__metric:hover, .robot-metrics__metric[aria-expanded="true"] { background: var(--surface-hover); }
+.robot-metrics__label { color: var(--text-muted); font-size: var(--fs-small); }
+.robot-metrics__value { font: var(--fs-base)/1.4 var(--font-mono); font-variant-numeric: tabular-nums; }
+.robot-metrics__note { color: var(--text-muted); font-size: var(--fs-micro); }
+.robot-metrics__math { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--tempo-line); border-radius: var(--radius-md); background: var(--surface-app); }
+.robot-metrics__estimate { display: flex; align-items: flex-start; gap: 8px; margin: 14px 0 0; color: var(--tempo-accent); font-size: var(--fs-small); line-height: 1.45; }
+.robot-metrics__estimate .icon, .robot-metrics__estimate svg { flex: none; margin-top: 2px; }

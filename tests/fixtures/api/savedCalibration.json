@@ -1,0 +1,155 @@
+{
+  "about": "What MeasuredConfigs reads from a saved calibration file. valid cases load; the others are refused by fromJson, and saved() skips them on the robot with one warning. The Java, Python and C++ suites replay the cases, and rust/core/tests/calibration.rs checks them against the core's own reading of a measured block.",
+  "cases": [
+    {
+      "name": "a calibration's result",
+      "text": "{\"schema\":\"tempo.calibration/v1\",\"measured\":{\"maxVelocityMps\":4.1,\"maxAccelerationMps2\":6.0}}",
+      "valid": true
+    },
+    {
+      "name": "a measured block alone",
+      "text": "{\"maxVelocityMps\":4.1,\"lagS\":0.0}",
+      "valid": true
+    },
+    {
+      "name": "a curve and turning points",
+      "text": "{\"measured\":{\"maxDecelerationMps2\":7.5,\"acceleration\":[[2.0,5.5],[0.8,7.0],[3.4,0.0]],\"turning\":[[0.0,7.0,20.0],[1.7,0.0,15.0]]}}",
+      "valid": true
+    },
+    {
+      "name": "a lag for the drive and for the steering",
+      "text": "{\"measured\":{\"lagS\":0.045,\"steeringLagS\":0.031}}",
+      "valid": true
+    },
+    {
+      "name": "null values are unmeasured",
+      "text": "{\"measured\":{\"maxVelocityMps\":null,\"acceleration\":null,\"turning\":null,\"wheelRadiusM\":0.05}}",
+      "valid": true
+    },
+    {
+      "name": "an empty file",
+      "text": "",
+      "valid": false
+    },
+    {
+      "name": "only whitespace",
+      "text": " \n",
+      "valid": false
+    },
+    {
+      "name": "cut short",
+      "text": "{\"schema\":\"tempo.calibration/v1\",\"measured\":{\"",
+      "valid": false
+    },
+    {
+      "name": "NUL bytes",
+      "text": "\u0000\u0000\u0000\u0000",
+      "valid": false
+    },
+    {
+      "name": "not an object",
+      "text": "[]",
+      "valid": false
+    },
+    {
+      "name": "measured is a number",
+      "text": "{\"measured\":5}",
+      "valid": false
+    },
+    {
+      "name": "measured is an array",
+      "text": "{\"measured\":[]}",
+      "valid": false
+    },
+    {
+      "name": "a zero top speed",
+      "text": "{\"measured\":{\"maxVelocityMps\":0.0}}",
+      "valid": false
+    },
+    {
+      "name": "a negative acceleration",
+      "text": "{\"measured\":{\"maxAccelerationMps2\":-1.0}}",
+      "valid": false
+    },
+    {
+      "name": "a negative lag",
+      "text": "{\"measured\":{\"lagS\":-0.01}}",
+      "valid": false
+    },
+    {
+      "name": "a steering lag of zero",
+      "text": "{\"measured\":{\"lagS\":0.045,\"steeringLagS\":0}}",
+      "valid": true
+    },
+    {
+      "name": "a negative steering lag",
+      "text": "{\"measured\":{\"steeringLagS\":-0.01}}",
+      "valid": false
+    },
+    {
+      "name": "a value that is a boolean",
+      "text": "{\"measured\":{\"maxVelocityMps\":true}}",
+      "valid": false
+    },
+    {
+      "name": "a value that is an object",
+      "text": "{\"measured\":{\"maxVelocityMps\":{}}}",
+      "valid": false
+    },
+    {
+      "name": "a value too large for a double",
+      "text": "{\"measured\":{\"maxVelocityMps\":1e999}}",
+      "valid": false
+    },
+    {
+      "name": "a curve that starts at no acceleration",
+      "text": "{\"measured\":{\"acceleration\":[[0,0],[1,2]]}}",
+      "valid": false
+    },
+    {
+      "name": "a curve whose slowest point is listed last",
+      "text": "{\"measured\":{\"acceleration\":[[1,2],[0.5,0]]}}",
+      "valid": false
+    },
+    {
+      "name": "a curve with a negative speed",
+      "text": "{\"measured\":{\"acceleration\":[[-1,2]]}}",
+      "valid": false
+    },
+    {
+      "name": "a curve point of three numbers",
+      "text": "{\"measured\":{\"acceleration\":[[0,3,1]]}}",
+      "valid": false
+    },
+    {
+      "name": "a curve point of one number",
+      "text": "{\"measured\":{\"acceleration\":[[1]]}}",
+      "valid": false
+    },
+    {
+      "name": "a curve that is not an array",
+      "text": "{\"measured\":{\"acceleration\":4}}",
+      "valid": false
+    },
+    {
+      "name": "a curve point that is not an array",
+      "text": "{\"measured\":{\"acceleration\":[1,2]}}",
+      "valid": false
+    },
+    {
+      "name": "a turning point with no acceleration",
+      "text": "{\"measured\":{\"turning\":[[1.0,2.0,0.0]]}}",
+      "valid": false
+    },
+    {
+      "name": "a turning point of two numbers",
+      "text": "{\"measured\":{\"turning\":[[1.0,2.0]]}}",
+      "valid": false
+    },
+    {
+      "name": "turning is an object",
+      "text": "{\"measured\":{\"turning\":{}}}",
+      "valid": false
+    }
+  ]
+}

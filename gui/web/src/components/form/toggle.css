@@ -1,0 +1,21 @@
+/* A drawn checkbox: the native input stays for a11y and tests, the box is ours.
+   off: hairline box. On: accent fill, ink check. Hover lifts the border; focus
+   rings the box. Same metrics everywhere it appears. */
+.tgl { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font-size: var(--fs-small); color: var(--text-body); min-height: 24px; position: relative; }
+.tgl input { position: absolute; opacity: 0; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.tgl__box {
+  width: 16px; height: 16px; flex: 0 0 auto; border-radius: var(--radius-xs);
+  border: 1px solid var(--border-strong); background: var(--surface-control);
+  display: grid; place-items: center; color: transparent;
+  transition: var(--transition-control), box-shadow var(--dur-fast) var(--ease-standard);
+}
+.tgl__box .icon svg { stroke-width: 2.6; }
+.tgl:hover .tgl__box { border-color: var(--tempo-muted); background: var(--surface-hover); }
+.tgl input:checked + .tgl__box { background: var(--tempo-accent); border-color: var(--tempo-accent); color: var(--ink-on-fill); }
+.tgl input:indeterminate + .tgl__box { border-color: var(--tempo-accent); color: var(--tempo-accent); }
+.tgl:hover input:checked + .tgl__box { background: var(--tempo-accent-hi); border-color: var(--tempo-accent-hi); }
+.tgl input:focus-visible + .tgl__box { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.tgl input:disabled + .tgl__box { opacity: 0.45; }
+.tgl[data-disabled="true"] { cursor: default; color: var(--tempo-faint); }
+.tgl__text { min-width: 0; }
+.tgl__desc { display: block; color: var(--text-muted); font-size: var(--fs-micro); line-height: 1.4; margin-top: 1px; }

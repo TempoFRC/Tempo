@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- app settings: a gear -->
+  <path d="M6.71 3.17 7 1.68h2l.29 1.49 1.21.5 1.26-.85 1.42 1.42-.85 1.26.5 1.21 1.49.29v2l-1.49.29-.5 1.21.85 1.26-1.42 1.42-1.26-.85-1.21.5L9 14.32H7l-.29-1.49-1.21-.5-1.26.85-1.42-1.42.85-1.26-.5-1.21L1.68 9V7l1.49-.29.5-1.21-.85-1.26 1.42-1.42 1.26.85z"/>
+  <circle cx="8" cy="8" r="2"/>
+</svg>

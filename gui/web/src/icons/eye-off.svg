@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- hide: the eye, struck through -->
+  <path d="M1.5 8C3.5 4.5 6 3 8 3s4.5 1.5 6.5 5c-2 3.5-4.5 5-6.5 5s-4.5-1.5-6.5-5z"/>
+  <path d="M3 13 13 3"/>
+</svg>

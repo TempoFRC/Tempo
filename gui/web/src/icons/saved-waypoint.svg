@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- a saved waypoint: a circle with a tick along its heading, as the Waypoints field draws it -->
+  <circle cx="6.5" cy="8" r="4"/>
+  <path d="M6.5 8h8"/>
+</svg>

@@ -1,0 +1,53 @@
+.equation {
+  min-width: 0;
+}
+
+.equation__label,
+.equation__description {
+  color: var(--text-muted);
+  font: var(--text-small-font);
+}
+
+.equation__label {
+  margin-bottom: 5px;
+}
+
+.equation__description {
+  margin-top: 2px;
+}
+
+.equation__scroll {
+  min-width: 0;
+  overflow-x: auto;
+  padding: 3px 0 7px;
+  overscroll-behavior-x: contain;
+}
+
+.equation__math {
+  width: max-content;
+  margin: 0;
+  color: var(--text-body);
+  font-family: "Cambria Math", "STIX Two Math", "DejaVu Math TeX Gyre", "Noto Sans Math", math;
+  font-size: calc(18px * var(--ui-scale, 1));
+  line-height: normal;
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.equation__math mtd:first-child {
+  text-align: right;
+}
+
+.equation__math mtd:nth-child(2) {
+  text-align: center;
+}
+
+.equation__math mtd:last-child {
+  text-align: left;
+}
+
+@media (max-width: 560px) {
+  .equation__math {
+    font-size: calc(16px * var(--ui-scale, 1));
+  }
+}

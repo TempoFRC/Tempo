@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- the field: chamfered corners and a center line -->
+  <path d="M3.5 3h9l2 2v6l-2 2h-9l-2-2V5Z"/>
+  <path d="M8 3v10"/>
+</svg>

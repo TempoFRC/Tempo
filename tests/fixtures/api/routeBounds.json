@@ -1,0 +1,49 @@
+{
+  "description": "Route coordinate bounds at authoring. Composer refuses a start pose or a target that lies more than one robot circumradius outside the loaded pack's field, as it is written. The field is the pack's coordinate bounds: [0, L] x [0, W] for origin alwaysBlue and [-L/2, L/2] x [-W/2, W/2] for origin fieldCenter. Each binding configures a circular robot of robotRadiusM (its circumradius, so the slack), loads packs[pack], and runs startAt(start) then to(target) when target is present. refused is null when both author, else the coordinate that throws as '<what> <axis>' (Java IllegalArgumentException, Python ValueError, C++ std::invalid_argument); its message contains 'route <refused> = ' and 'off the field', and on a fieldCenter pack also messages.fieldCenter, which an alwaysBlue message never contains. The editor's export check decides the same cases.",
+  "robotRadiusM": 0.3,
+  "messages": {
+    "fieldCenter": "with its origin at the center"
+  },
+  "packs": {
+    "alwaysBlue": [
+      "[meta]",
+      "name = \"Bounds corner\"",
+      "year = 2026",
+      "version = 1",
+      "",
+      "[field]",
+      "lengthM = 16.0",
+      "widthM = 8.0",
+      "origin = \"alwaysBlue\"",
+      "symmetry = \"rotational\""
+    ],
+    "fieldCenter": [
+      "[meta]",
+      "name = \"Bounds center\"",
+      "year = 2027",
+      "version = 1",
+      "",
+      "[field]",
+      "lengthM = 16.0",
+      "widthM = 8.0",
+      "origin = \"fieldCenter\"",
+      "symmetry = \"rotational\""
+    ]
+  },
+  "cases": [
+    {"name": "corner: a route on the field", "pack": "alwaysBlue", "start": [1.0, 2.0], "target": [15.0, 7.0], "refused": null},
+    {"name": "corner: bumpers over each line", "pack": "alwaysBlue", "start": [-0.25, 2.0], "target": [16.25, 8.25], "refused": null},
+    {"name": "corner: a negative y is off", "pack": "alwaysBlue", "start": [1.0, 2.0], "target": [5.0, -1.0], "refused": "target y"},
+    {"name": "corner: just past the slack below x = 0", "pack": "alwaysBlue", "start": [-0.35, 2.0], "refused": "start pose x"},
+    {"name": "corner: just past the slack beyond x = L", "pack": "alwaysBlue", "start": [1.0, 2.0], "target": [16.35, 4.0], "refused": "target x"},
+    {"name": "corner: just past the slack beyond y = W", "pack": "alwaysBlue", "start": [1.0, 2.0], "target": [4.0, 8.35], "refused": "target y"},
+    {"name": "center: a target in the negative half", "pack": "fieldCenter", "start": [6.0, 1.0], "target": [5.0, -1.0], "refused": null},
+    {"name": "center: corner to opposite corner", "pack": "fieldCenter", "start": [-7.5, -3.5], "target": [7.5, 3.5], "refused": null},
+    {"name": "center: bumpers over each line", "pack": "fieldCenter", "start": [-8.25, -4.25], "target": [8.25, 4.25], "refused": null},
+    {"name": "center: just past the slack below x = -L/2", "pack": "fieldCenter", "start": [-8.35, 0.0], "refused": "start pose x"},
+    {"name": "center: just past the slack below y = -W/2", "pack": "fieldCenter", "start": [0.0, -4.35], "refused": "start pose y"},
+    {"name": "center: just past the slack beyond x = L/2", "pack": "fieldCenter", "start": [0.0, 0.0], "target": [8.35, 0.0], "refused": "target x"},
+    {"name": "center: just past the slack beyond y = W/2", "pack": "fieldCenter", "start": [0.0, 0.0], "target": [0.0, 4.35], "refused": "target y"},
+    {"name": "center: a corner-origin far side is off", "pack": "fieldCenter", "start": [0.0, 0.0], "target": [15.0, 2.0], "refused": "target x"}
+  ]
+}

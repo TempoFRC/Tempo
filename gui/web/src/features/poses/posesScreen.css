@@ -1,0 +1,68 @@
+/* the Waypoints screen on the shared editor layout (editorShell.css): the
+   field, the list and details under Properties, the generated file under Code. */
+.poses-screen { position: absolute; inset: 0; }
+.pose-panel { display: flex; flex-direction: column; min-height: 0; }
+
+/* the field fills its column; a placing tool shows a crosshair over it. */
+.pose-stage { position: absolute; inset: 0; }
+.pose-stage[data-tool="waypoint"] canvas, .pose-stage[data-tool="landmark"] canvas { cursor: crosshair; }
+
+.pose-code { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; min-height: 0; }
+.pose-code__bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--tempo-line); }
+.pose-code__file { color: var(--text-heading); font: var(--fs-small)/1 var(--font-mono); }
+.pose-code__spacer { flex: 1 1 auto; }
+.pose-code__source { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 0; background: var(--surface-canvas);
+  font: 13px/1.6 var(--font-mono); }
+.pose-code__source:focus-visible { outline-offset: -2px; }
+.pose-code__line { display: flex; gap: 16px; min-height: 22px; align-items: center; padding: 0 16px; border-left: 2px solid transparent; }
+.pose-code__line[data-marked] { border-left-color: var(--tempo-accent); background: color-mix(in srgb, var(--tempo-accent) 8%, transparent); }
+.pose-code__number { flex: none; width: 24px; color: var(--text-muted); font-size: var(--fs-small); text-align: right; opacity: 0.65; }
+.pose-code__text { white-space: pre; }
+.pose-code__empty { flex: 1 1 auto; margin: 0; padding: 16px; color: var(--text-muted); font: var(--fs-small)/1.45 var(--font-ui); }
+.pose-code__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--tempo-line); }
+.pose-code__status { color: var(--text-muted); font: var(--fs-small)/1 var(--font-ui); }
+.pose-code__error { margin: 0; padding: 0 16px 10px; color: var(--state-danger); font: var(--fs-small)/1.4 var(--font-ui); }
+
+.pose-panel__list-block { display: flex; flex: 0 0 auto; flex-direction: column; gap: 6px; padding: 10px 12px 8px; border-bottom: 1px solid var(--tempo-line); }
+.pose-panel__list { display: flex; flex-direction: column; gap: 1px; max-height: 230px; overflow-y: auto; }
+.pose-panel__group { display: flex; flex-direction: column; gap: 1px; }
+.pose-panel__group-head { display: flex; justify-content: space-between; margin: 6px 8px 2px; color: var(--text-muted); font: var(--fw-semibold) var(--fs-small)/1.3 var(--font-ui); }
+.pose-panel__mono { font: var(--fs-small)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.pose-panel__row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 32px; padding: 0 8px;
+  border-radius: var(--radius-md); color: var(--text-body); font: var(--fs-base)/1.2 var(--font-ui); cursor: pointer; }
+.pose-panel__row:hover, .pose-panel__row[data-hot] { background: var(--surface-hover); }
+.pose-panel__row[aria-selected="true"] { background: var(--surface-hover); box-shadow: inset 0 0 0 1px var(--tempo-accent); }
+.pose-panel__row:focus-visible { outline-offset: -2px; }
+.pose-panel__icon--waypoint { color: var(--text-heading); }
+.pose-panel__icon--landmark { color: var(--tempo-teal); }
+.pose-panel__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pose-panel__xy { color: var(--text-muted); white-space: nowrap; }
+.pose-panel__empty { margin: 8px; color: var(--text-muted); font: var(--fs-small)/1.4 var(--font-ui); }
+.pose-panel__none { margin: 0; padding: 16px; color: var(--text-muted); font: var(--fs-small)/1.4 var(--font-ui); }
+
+.pose-panel__head { display: flex; align-items: center; gap: 4px; padding: 12px 8px 12px 16px; border-bottom: 1px solid var(--tempo-line); }
+.pose-panel__title { display: flex; flex: 1 1 auto; flex-direction: column; min-width: 0; }
+.pose-panel__kind { color: var(--text-muted); font: var(--fs-small)/1.4 var(--font-ui); }
+.pose-panel__heading { margin: 0; color: var(--text-heading); font: var(--fw-semibold) 15px/1.3 var(--font-ui); overflow-wrap: anywhere; }
+
+.pose-panel__fields { display: flex; flex-direction: column; padding: 8px 16px; }
+.pose-panel__field { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 38px; color: var(--text-body); font: var(--fs-base)/1.3 var(--font-ui); }
+.pose-panel__label { display: inline-flex; align-items: center; gap: 6px; }
+.pose-panel__control { display: flex; flex: 0 0 170px; width: 170px; min-width: 0; }
+.pose-panel__control > * { flex: 1 1 auto; min-width: 0; }
+.pose-panel__code-name { flex: 0 0 170px; width: 170px; box-sizing: border-box; padding: 0 8px; overflow: hidden; color: var(--text-muted);
+  font: var(--fs-small)/28px var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.pose-panel__warning { margin: 2px 0 8px; color: var(--tempo-accent); font: var(--fs-small)/1.45 var(--font-ui); }
+
+.pose-panel__uses { display: flex; flex-direction: column; padding: 8px 16px 12px; border-top: 1px solid var(--tempo-line); }
+.pose-panel__uses > .pose-panel__group-head { margin: 6px 0 4px; }
+.pose-panel__uses > .pose-panel__empty { margin: 6px 0; }
+.pose-panel__use-list { margin: 0; padding: 0; list-style: none; }
+.pose-panel__use { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px; padding: 0;
+  border: 0; background: transparent; color: var(--text-body); font: var(--fs-base)/1.3 var(--font-ui); text-align: left; cursor: pointer; }
+.pose-panel__use:hover .pose-panel__use-name { color: var(--tempo-accent); }
+.pose-panel__use:focus-visible { outline-offset: 2px; }
+.pose-panel__use-name { min-width: 0; overflow-wrap: anywhere; }
+.pose-panel__use-place { flex: none; color: var(--text-muted); font-size: var(--fs-small); }
+
+.pose-panel__foot { display: flex; gap: 8px; margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--tempo-line); }

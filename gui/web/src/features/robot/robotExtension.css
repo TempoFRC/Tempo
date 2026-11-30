@@ -1,0 +1,4 @@
+/* the four extension distances sit two to a row. The path editor's property
+   panel sizes its own rows; the other inspectors default to a wide label
+   column that leaves a half-width cell too little room for the field. */
+.robot-extension__dims:not(.path-properties .robot-extension__dims) .irow { grid-template-columns: 3em minmax(0, 1fr); gap: 6px; }

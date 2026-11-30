@@ -1,0 +1,113 @@
+{
+  "items": [
+    {"name": "pose", "keys": [["Pose", "pose", "m, rad"]]},
+    {"name": "plannedPose", "keys": [["PlannedPose", "pose", "m, rad"]]},
+    {"name": "path", "keys": [["Path", "poses", "m, rad"]]},
+    {"name": "target", "keys": [["Target", "pose", "m, rad"]]},
+    {"name": "error", "keys": [
+      ["Error/X", "number", "m"],
+      ["Error/Y", "number", "m"],
+      ["Error/Rotation", "number", "rad"]
+    ]},
+    {"name": "speeds", "keys": [
+      ["Speeds/Vx", "number", "m/s"],
+      ["Speeds/Vy", "number", "m/s"],
+      ["Speeds/Omega", "number", "rad/s"]
+    ]},
+    {"name": "plannedSpeeds", "keys": [
+      ["PlannedSpeeds/Vx", "number", "m/s"],
+      ["PlannedSpeeds/Vy", "number", "m/s"],
+      ["PlannedSpeeds/Omega", "number", "rad/s"]
+    ]},
+    {"name": "replans", "keys": [
+      ["Replans/Count", "number", "count"],
+      ["Replans/Leg", "number", "index"],
+      ["Replans/Reason", "text", ""],
+      ["Replans/Installed", "flag", ""],
+      ["Replans/TrackingError", "number", "m"]
+    ]},
+    {"name": "connects", "keys": [
+      ["Connects/Count", "number", "count"],
+      ["Connects/Step", "number", "index"],
+      ["Connects/From", "pose", "m, rad"],
+      ["Connects/To", "pose", "m, rad"]
+    ]},
+    {"name": "giveUps", "keys": [
+      ["GiveUps/Count", "number", "count"],
+      ["GiveUps/Leg", "number", "index"],
+      ["GiveUps/Cause", "text", ""],
+      ["GiveUps/Pose", "pose", "m, rad"]
+    ]},
+    {"name": "commands", "keys": [
+      ["Commands/Count", "number", "count"],
+      ["Commands/Name", "text", ""],
+      ["Commands/Leg", "number", "index"]
+    ]},
+    {"name": "rotationEvents", "keys": [
+      ["RotationEvents/Count", "number", "count"],
+      ["RotationEvents/Kind", "text", ""],
+      ["RotationEvents/Leg", "number", "index"],
+      ["RotationEvents/Index", "number", "index"],
+      ["RotationEvents/Heading", "number", "rad"]
+    ]},
+    {"name": "arrivals", "keys": [
+      ["Arrivals/Count", "number", "count"],
+      ["Arrivals/Leg", "number", "index"],
+      ["Arrivals/Reached", "flag", ""],
+      ["Arrivals/TranslationError", "number", "m"],
+      ["Arrivals/RotationError", "number", "rad"]
+    ]},
+    {"name": "warnings", "keys": [
+      ["Warnings/Count", "number", "count"],
+      ["Warnings/Code", "text", ""],
+      ["Warnings/Message", "text", ""]
+    ]},
+    {"name": "state", "keys": [
+      ["State/Auto", "text", ""],
+      ["State/Step", "number", "index"],
+      ["State/Waypoint", "number", "index"],
+      ["State/Phase", "text", ""]
+    ]},
+    {"name": "zones", "keys": [
+      ["Zones/Count", "number", "count"],
+      ["Zones/Names", "text", ""],
+      ["Zones/<i>", "poses", "m"]
+    ]},
+    {"name": "timing", "keys": [
+      ["Timing/CoreTick", "number", "s"],
+      ["Timing/RouteTick", "number", "s"],
+      ["Timing/PlansQueued", "number", "count"],
+      ["Timing/HeldForPlan", "number", "s"],
+      ["Timing/DroppedEvents", "number", "count"]
+    ]},
+    {"name": "prePlan", "keys": [
+      ["PrePlan/Auto", "text", ""],
+      ["PrePlan/Ready", "flag", ""],
+      ["PrePlan/PlansReady", "number", "count"],
+      ["PrePlan/PlansTotal", "number", "count"]
+    ]},
+    {"name": "calibration", "keys": [
+      ["Calibration/Routine", "text", ""],
+      ["Calibration/MaxVelocity", "number", "m/s"],
+      ["Calibration/MaxAcceleration", "number", "m/s^2"],
+      ["Calibration/MaxDeceleration", "number", "m/s^2"],
+      ["Calibration/MaxAngularVelocity", "number", "rad/s"],
+      ["Calibration/MaxAngularAcceleration", "number", "rad/s^2"],
+      ["Calibration/Lag", "number", "s"],
+      ["Calibration/SteeringLag", "number", "s"],
+      ["Calibration/WheelRadius", "number", "m"]
+    ]}
+  ],
+  "frameLength": 21,
+  "eventLength": 8,
+  "eventKinds": ["", "replan", "giveUp", "arrival", "rotation", "warning"],
+  "replanReasons": ["offPath", "behindSchedule", "relocalized", "fullRoute", "crossing"],
+  "giveUpCauses": ["timeout", "noRoute", "planStuck", "stalled", "crossing"],
+  "warningCodes": [
+    "narrowTurn", "planWait", "legGaveUp", "workerFault", "junctions", "coast", "arrival",
+    "speedDeficit", "crossingFailed", "poseReset", "bias", "rejoin"
+  ],
+  "rotationKinds": ["aim"],
+  "zoneKinds": ["obstacle", "avoid", "custom", "keepIn", "terrain"],
+  "phases": ["notStarted", "preBlocking", "driving", "postBlocking", "waiting", "done", "cancelled", "handedOff"]
+}
