@@ -1,0 +1,15 @@
+{
+  "description": "What a leg with no plan says when its path is clear once its rotation targets, waypoint heading and Rotation Locks are left out (the core's Replanner::headings_block_route). line is the sentence the core words (HeadingSpec::blocked_line); the robot's console and log print it as runtime, after the line that says the leg was skipped, and the editor's preview shows it as preview. A group of legs planned together is named by its first and last leg. A rotation target is a heading due part way along a leg and a waypoint heading one due at its end. Each case gives the legs, counted from 1, how many rotation targets and Rotation Locks they carry, whether the last ends at a waypoint heading, and the line.",
+  "lines": {
+    "runtime": "[Tempo] {line}",
+    "preview": "no route: {line}"
+  },
+  "cases": [
+    {"legs": [2, 2], "rotationTargets": 1, "waypointHeading": false, "rotationLocks": 0, "line": "leg 2 has a clear path but not with its rotation target. Move or remove it."},
+    {"legs": [1, 1], "rotationTargets": 0, "waypointHeading": false, "rotationLocks": 1, "line": "leg 1 has a clear path but not with its Rotation Lock. Move or remove it."},
+    {"legs": [3, 3], "rotationTargets": 2, "waypointHeading": false, "rotationLocks": 0, "line": "leg 3 has a clear path but not with its rotation targets. Move or remove one of them."},
+    {"legs": [1, 1], "rotationTargets": 1, "waypointHeading": false, "rotationLocks": 1, "line": "leg 1 has a clear path but not with its rotation target and Rotation Lock. Move or remove one of them."},
+    {"legs": [2, 2], "rotationTargets": 2, "waypointHeading": true, "rotationLocks": 1, "line": "leg 2 has a clear path but not with its rotation targets, waypoint heading and Rotation Lock. Move or remove one of them."},
+    {"legs": [2, 3], "rotationTargets": 0, "waypointHeading": true, "rotationLocks": 2, "line": "legs 2-3 have a clear path but not with their waypoint heading and Rotation Locks. Move or remove one of them."}
+  ]
+}

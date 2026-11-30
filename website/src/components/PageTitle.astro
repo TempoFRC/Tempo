@@ -1,0 +1,27 @@
+---
+// Breadcrumbs, then the title with its book number in the same type. The
+// frontmatter description stays in the page metadata and the search index.
+// Contributing pages lead their trail with the Contributing home.
+import { bookPageFor, chapterNumber, inContributing, linkFor, normalizePath, CONTRIBUTING } from '../nav';
+const path = normalizePath(Astro.url.pathname);
+const { title, compatibility } = Astro.props.entry.data;
+const page = bookPageFor(path);
+const contributing = inContributing(path);
+const crumbs: { label: string; href: string }[] = [];
+if (contributing && path !== normalizePath(CONTRIBUTING)) crumbs.push({ label: 'Contributing', href: CONTRIBUTING });
+if (page && !page.section.single) {
+  crumbs.push({ label: `${chapterNumber(page.section)} ${page.section.label}`, href: page.section.href });
+  if (page.group) crumbs.push({ label: page.group.label, href: linkFor(page.group.items[0]) });
+}
+const badges = compatibility ? compatibility.split(/\.\s+/).map((part) => part.replace(/\.$/, '')) : [];
+---
+{path !== '/' && (
+  <div class="title-block">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="/">Docs</a>
+      {crumbs.map((crumb) => <><span class="crumb-sep" aria-hidden="true">›</span><a href={crumb.href}>{crumb.label}</a></>)}
+    </nav>
+    <h1 id="_top">{page && <><span class="title-num">{page.num}</span>{' '}</>}<span>{title}</span></h1>
+    {badges.length > 0 && <div class="badges">{badges.map((badge) => <span class="badge">{badge}</span>)}</div>}
+  </div>
+)}

@@ -1,0 +1,6 @@
+/* Loop and the playback speed, at the right end of a timeline's top row. */
+.playback-options { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; margin-left: 8px; }
+.playback-options__loop[aria-pressed="true"] { color: var(--tempo-accent); background: var(--surface-hover); }
+.playback-options__speed { width: 72px; }
+/* a readout number: set right in a box as wide as its widest value. */
+.playback-steady { display: inline-block; text-align: right; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,521 @@
+{
+  "description": "The to(...) step of a Setlist: Setlist.to(target) and Step.to(target) drive one leg from wherever the robot is to a target, and are drive(Tempo.to(target)) with the same arguments, so the step is a route with no start pose (pointToPoint.json) and everything written after it means what it means after drive(path). Every binding runs each case below in simulation with a circular robot of robotRadiusM on packs[pack], 20 m square fields symmetric about (10, 10); walled adds a 2 m square obstacle at the center. Poses are x, y, heading in meters and radians; livePose is where the robot stands as the auto starts, in the field frame; a to target is authored blue. forms lists the argument forms from formsLivePose: pose (a pose), point (a translation), xy (two numbers), xyHeading (two numbers and a heading), each alone or followed by Bias.toward(bias[0], bias[1]), and poseSupplier and pointSupplier (a function answering the target as the step starts, read reads times, in the field frame); the robot ends at expected facing expectedHeading, the robot's own heading where the form names none. refusals lists targets refused as to(...) is called: message names an entry of messages, whose error is the kind in setlistMessages.json's errorKinds; offField is the core's bounds refusal (routeBounds.json), whose text contains each string of contains with {axis} replaced, and heading is the text Composer.to raises for a waypoint heading that is not finite, with {value} the number as Java spells it; a heading given as a WPILib Rotation2d prints the angle the Rotation2d holds, which on WPILib 2027 is NaN for an infinite one. messages.atOutOfRange is what the freeze raises for .at(2) after a to step, which has one waypoint. sequence is one Setlist run from livePose: each step is a to target or a route (a Composer from start with one leg to its target, never resetting odometry); the step ends within toleranceM of end, connects says whether a connecting drive ran before it, the first plan starts at the live pose and resets counts odometry resets. A route after a to step joins by routeJoins.json with the to step's arrival tolerance, the default. hooks is one to step with a whole-run runBefore, run(0.5), runAfter and, after at(1), run(0.25) and runAfter, each an action that records its name: events is the order they run in. noRoute is a to step whose target lies inside the obstacle, with a runOnFailure and a runAfter, then a to step to next: the first step starts its recovery recoveries times, runs no runAfter and moves the robot at most movesM, and the Setlist ends at end. giveUp is a to step with giveUpAfter(giveUpAfterS), a runOnFailure and a runAfter: the recovery starts recoveries times, no runAfter runs and the robot ends at least shortByAtLeastM from the target. flips are to steps on each alliance: a fixed target mirrors once on red by the pack's symmetry, heading included. groups are Step.to(target) as the first member of a deadline or parallel group beside a companion command that never ends or ends at once: the Setlist compiles to shape, the group finishes with the robot at end, and companionInterrupted says how the companion ended. The Java suite has no WPILib scheduler to run a group on, so it checks shape and the Python and C++ suites run the group.",
+  "robotRadiusM": 0.2,
+  "toleranceM": 0.06,
+  "headingToleranceRad": 0.05,
+  "packs": {
+    "rotational": [
+      "[meta]",
+      "name = \"Setlist to\"",
+      "year = 2026",
+      "schemaVersion = 1",
+      "tempoVersion = \"^1.0\"",
+      "[field]",
+      "lengthM = 20.0",
+      "widthM = 20.0",
+      "origin = \"alwaysBlue\"",
+      "[mirroring.alliance]",
+      "strategy = \"centerRotate\"",
+      "fieldCenterM = [10.0, 10.0]",
+      "[mirroring.naming]",
+      "allianceSwaps = []",
+      "symmetrySwaps = []"
+    ],
+    "mirror": [
+      "[meta]",
+      "name = \"Setlist to, mirrored\"",
+      "year = 2026",
+      "version = 1",
+      "[field]",
+      "lengthM = 20.0",
+      "widthM = 20.0",
+      "origin = \"alwaysBlue\"",
+      "symmetry = \"mirror\"",
+      "fieldCenterM = [10.0, 10.0]"
+    ],
+    "walled": [
+      "[meta]",
+      "name = \"Setlist to, walled\"",
+      "year = 2026",
+      "version = 1",
+      "tempoVersion = \"^1.0\"",
+      "[field]",
+      "lengthM = 20.0",
+      "widthM = 20.0",
+      "origin = \"alwaysBlue\"",
+      "symmetry = \"rotational\"",
+      "fieldCenterM = [10.0, 10.0]",
+      "[[obstacles]]",
+      "id = \"wall\"",
+      "shape = \"rectangle\"",
+      "minM = [9.0, 9.0]",
+      "maxM = [11.0, 11.0]",
+      "alliance = \"neutral\""
+    ]
+  },
+  "messages": {
+    "atOutOfRange": {
+      "message": "[Tempo] .at(2) is not a waypoint of the route from the robot's pose, which has 1 waypoint",
+      "error": "argument"
+    },
+    "offField": {
+      "contains": [
+        "route target {axis} = ",
+        "off the field"
+      ],
+      "error": "argument"
+    },
+    "heading": {
+      "message": "[Tempo] a waypoint heading must be a finite angle; got {value}",
+      "error": "argument"
+    }
+  },
+  "formsLivePose": [
+    3.0,
+    2.5,
+    0.4
+  ],
+  "forms": [
+    {
+      "name": "a pose",
+      "form": "pose",
+      "target": [
+        6.0,
+        3.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.5
+    },
+    {
+      "name": "a point",
+      "form": "point",
+      "target": [
+        6.0,
+        3.0
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.4
+    },
+    {
+      "name": "x and y",
+      "form": "xy",
+      "target": [
+        6.0,
+        3.0
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.4
+    },
+    {
+      "name": "x, y and a heading",
+      "form": "xyHeading",
+      "target": [
+        6.0,
+        3.0,
+        -0.6
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": -0.6
+    },
+    {
+      "name": "a pose and a bias",
+      "form": "pose",
+      "target": [
+        6.0,
+        3.0,
+        0.5
+      ],
+      "bias": [
+        1.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.5
+    },
+    {
+      "name": "a point and a bias",
+      "form": "point",
+      "target": [
+        6.0,
+        3.0
+      ],
+      "bias": [
+        1.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.4
+    },
+    {
+      "name": "x, y and a bias",
+      "form": "xy",
+      "target": [
+        6.0,
+        3.0
+      ],
+      "bias": [
+        1.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.4
+    },
+    {
+      "name": "x, y, a heading and a bias",
+      "form": "xyHeading",
+      "target": [
+        6.0,
+        3.0,
+        -0.6
+      ],
+      "bias": [
+        1.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": -0.6
+    },
+    {
+      "name": "a supplied pose",
+      "form": "poseSupplier",
+      "target": [
+        6.0,
+        3.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.5,
+      "reads": 1
+    },
+    {
+      "name": "a supplied point",
+      "form": "pointSupplier",
+      "target": [
+        6.0,
+        3.0
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.4,
+      "reads": 1
+    }
+  ],
+  "refusals": [
+    {
+      "name": "a NaN x",
+      "target": [
+        "NaN",
+        3.0
+      ],
+      "message": "offField",
+      "axis": "x"
+    },
+    {
+      "name": "an infinite y",
+      "target": [
+        6.0,
+        "Infinity"
+      ],
+      "message": "offField",
+      "axis": "y"
+    },
+    {
+      "name": "an x off the field",
+      "target": [
+        26.0,
+        3.0
+      ],
+      "message": "offField",
+      "axis": "x"
+    },
+    {
+      "name": "a NaN heading",
+      "target": [
+        6.0,
+        3.0,
+        "NaN"
+      ],
+      "message": "heading",
+      "value": "NaN"
+    },
+    {
+      "name": "an infinite heading",
+      "target": [
+        6.0,
+        3.0,
+        "-Infinity"
+      ],
+      "message": "heading",
+      "value": "-Infinity"
+    }
+  ],
+  "sequence": {
+    "pack": "rotational",
+    "alliance": "BLUE",
+    "livePose": [
+      3.0,
+      2.5,
+      0.4
+    ],
+    "steps": [
+      {
+        "to": [
+          6.0,
+          3.0,
+          0.0
+        ],
+        "end": [
+          6.0,
+          3.0
+        ],
+        "connects": false
+      },
+      {
+        "route": {
+          "start": [
+            6.0,
+            3.0,
+            0.0
+          ],
+          "to": [
+            9.0,
+            3.0
+          ]
+        },
+        "end": [
+          9.0,
+          3.0
+        ],
+        "connects": false
+      },
+      {
+        "to": [
+          9.0,
+          6.0
+        ],
+        "end": [
+          9.0,
+          6.0
+        ],
+        "connects": false
+      },
+      {
+        "route": {
+          "start": [
+            9.0,
+            8.0,
+            0.0
+          ],
+          "to": [
+            12.0,
+            8.0
+          ]
+        },
+        "end": [
+          12.0,
+          8.0
+        ],
+        "connects": true
+      }
+    ],
+    "firstPlanStart": "livePose",
+    "resets": 0
+  },
+  "hooks": {
+    "pack": "rotational",
+    "alliance": "BLUE",
+    "livePose": [
+      3.0,
+      3.0,
+      0.0
+    ],
+    "to": [
+      7.0,
+      3.0
+    ],
+    "events": [
+      "runBefore",
+      "at(1) run 0.25",
+      "run 0.5",
+      "at(1) runAfter",
+      "runAfter"
+    ],
+    "end": [
+      7.0,
+      3.0
+    ]
+  },
+  "noRoute": {
+    "pack": "walled",
+    "alliance": "BLUE",
+    "livePose": [
+      3.0,
+      10.0,
+      0.0
+    ],
+    "to": [
+      10.0,
+      10.0
+    ],
+    "recoveries": 1,
+    "movesM": 0.01,
+    "next": [
+      3.0,
+      13.0
+    ],
+    "end": [
+      3.0,
+      13.0
+    ]
+  },
+  "giveUp": {
+    "pack": "rotational",
+    "alliance": "BLUE",
+    "livePose": [
+      3.0,
+      3.0,
+      0.0
+    ],
+    "to": [
+      17.0,
+      3.0
+    ],
+    "giveUpAfterS": 0.5,
+    "recoveries": 1,
+    "shortByAtLeastM": 5.0
+  },
+  "flips": [
+    {
+      "name": "blue",
+      "pack": "rotational",
+      "alliance": "BLUE",
+      "livePose": [
+        3.0,
+        2.5,
+        0.4
+      ],
+      "to": [
+        6.0,
+        3.0,
+        0.5
+      ],
+      "expected": [
+        6.0,
+        3.0
+      ],
+      "expectedHeading": 0.5
+    },
+    {
+      "name": "red, by rotation",
+      "pack": "rotational",
+      "alliance": "RED",
+      "livePose": [
+        16.5,
+        17.0,
+        2.8
+      ],
+      "to": [
+        6.0,
+        3.0,
+        0.5
+      ],
+      "expected": [
+        14.0,
+        17.0
+      ],
+      "expectedHeading": -2.641592653589793
+    },
+    {
+      "name": "red, by mirror",
+      "pack": "mirror",
+      "alliance": "RED",
+      "livePose": [
+        16.5,
+        3.5,
+        2.8
+      ],
+      "to": [
+        6.0,
+        3.0,
+        0.5
+      ],
+      "expected": [
+        14.0,
+        3.0
+      ],
+      "expectedHeading": 2.641592653589793
+    }
+  ],
+  "groups": [
+    {
+      "name": "a deadline the drive leads",
+      "group": "deadline",
+      "companion": "never ends",
+      "livePose": [
+        3.0,
+        3.0,
+        0.0
+      ],
+      "to": [
+        6.0,
+        3.0
+      ],
+      "end": [
+        6.0,
+        3.0
+      ],
+      "companionInterrupted": true,
+      "shape": "sequence(deadline(route, command))"
+    },
+    {
+      "name": "a parallel group",
+      "group": "parallel",
+      "companion": "ends at once",
+      "livePose": [
+        3.0,
+        3.0,
+        0.0
+      ],
+      "to": [
+        6.0,
+        3.0
+      ],
+      "end": [
+        6.0,
+        3.0
+      ],
+      "companionInterrupted": false,
+      "shape": "sequence(parallel(route, command))"
+    }
+  ]
+}

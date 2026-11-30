@@ -1,0 +1,231 @@
+{
+  "pack": "[meta]\nname=\"Tank aim corridor\"\nyear=2026\nversion=1\n[field]\nlengthM=10.0\nwidthM=4.0\norigin=\"alwaysBlue\"\nsymmetry=\"none\"\n[[obstacles]]\nid=\"lower\"\nshape=\"rectangle\"\nminM=[4.0,0.0]\nmaxM=[6.0,1.7]\n[[obstacles]]\nid=\"upper\"\nshape=\"rectangle\"\nminM=[4.0,2.3]\nmaxM=[6.0,4.0]\n",
+  "route": {
+    "startPose": [
+      2,
+      2,
+      0
+    ],
+    "config": {
+      "robotRadiusM": 0.447213595499958,
+      "gains": [
+        3,
+        0,
+        0.1,
+        4,
+        0,
+        0.1
+      ],
+      "replan": {
+        "enabled": false,
+        "trackingErrorThresholdM": 0.25,
+        "minIntervalS": 0.1,
+        "blendDurationS": 0.25,
+        "asyncReplan": false
+      },
+      "translationTolM": 0.05,
+      "rotationTolRad": 0.05,
+      "preplanAhead": 0,
+      "planningMode": "replay",
+      "footprint": [
+        [
+          -0.4,
+          -0.2
+        ],
+        [
+          0.4,
+          -0.2
+        ],
+        [
+          0.4,
+          0.2
+        ],
+        [
+          -0.4,
+          0.2
+        ]
+      ],
+      "footprintPlainCircle": false,
+      "obstacleMarginM": 0.0
+    },
+    "segments": [
+      {
+        "target": [
+          8,
+          2
+        ],
+        "constraints": [
+          2,
+          3,
+          6,
+          0,
+          0,
+          0
+        ],
+        "rotation": {
+          "startHeadingRad": 0,
+          "faceTravel": false,
+          "keyframes": []
+        },
+        "runBefore": [],
+        "runDuring": [],
+        "runAfter": [],
+        "triggers": [],
+        "followBase": "DIFFERENTIAL",
+        "followScalar": 0,
+        "curveStyle": "SMOOTH",
+        "followTrackM": 0.6,
+        "aims": []
+      }
+    ]
+  },
+  "rejected": [
+    {
+      "name": "fixed heading aim",
+      "field": "aims",
+      "value": [
+        {
+          "kind": "HEADING",
+          "angleRad": 1.0,
+          "conditionKind": "PREDICATE"
+        }
+      ],
+      "message": "tankAims"
+    },
+    {
+      "name": "supplied heading aim",
+      "field": "aims",
+      "value": [
+        {
+          "kind": "SUPPLIED_HEADING",
+          "atFraction": 0.0
+        }
+      ],
+      "message": "tankAims"
+    },
+    {
+      "name": "point aim",
+      "field": "aims",
+      "value": [
+        {
+          "kind": "TOWARD_POINT",
+          "x": 5.0,
+          "y": 3.5,
+          "atFraction": 0.0
+        }
+      ],
+      "message": "tankAims"
+    },
+    {
+      "name": "point supplier aim",
+      "field": "aims",
+      "value": [
+        {
+          "kind": "TOWARD_SUPPLIER",
+          "atFraction": 0.2,
+          "untilFraction": 0.6
+        }
+      ],
+      "message": "tankAims"
+    },
+    {
+      "name": "live aim",
+      "field": "aims",
+      "value": [
+        {
+          "kind": "SUPPLIED",
+          "atFraction": 0.0
+        }
+      ],
+      "message": "tankAims"
+    },
+    {
+      "name": "rotation target mid-leg",
+      "field": "keyframes",
+      "value": [
+        [
+          0.5,
+          1.0,
+          null
+        ]
+      ],
+      "message": "tankKeyframe"
+    },
+    {
+      "name": "rotation target at the start",
+      "field": "keyframes",
+      "value": [
+        [
+          0.0,
+          1.0,
+          null
+        ]
+      ],
+      "message": "tankKeyframe"
+    }
+  ],
+  "accepted": [
+    {
+      "name": "no rotation",
+      "field": "keyframes",
+      "value": []
+    },
+    {
+      "name": "waypoint heading",
+      "field": "keyframes",
+      "value": [
+        [
+          1.0,
+          1.0,
+          null
+        ]
+      ]
+    }
+  ],
+  "waypointHeadings": [
+    {
+      "name": "through a waypoint",
+      "junction": {
+        "type": "smooth",
+        "fraction": 1.0
+      },
+      "message": "tankWaypointHeading"
+    },
+    {
+      "name": "slowing through a waypoint",
+      "junction": {
+        "type": "smooth",
+        "fraction": 0.5
+      },
+      "message": "tankWaypointHeading"
+    },
+    {
+      "name": "stopping at a waypoint",
+      "junction": {
+        "type": "stop"
+      }
+    },
+    {
+      "name": "waiting at a waypoint",
+      "junction": {
+        "type": "wait",
+        "durationS": 0.5
+      }
+    },
+    {
+      "name": "through at zero speed",
+      "junction": {
+        "type": "smooth",
+        "fraction": 0.0
+      }
+    },
+    {
+      "name": "handing the arrival to a command",
+      "junction": {
+        "type": "smooth",
+        "fraction": 1.0
+      },
+      "arriveWith": {}
+    }
+  ]
+}

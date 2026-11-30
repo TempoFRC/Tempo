@@ -1,0 +1,17 @@
+.resize-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  z-index: 5;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.resize-divider--left { left: 0; }
+.resize-divider--right { right: 0; }
+.resize-divider:focus-visible { outline: 1px solid var(--tempo-accent); outline-offset: -3px; }
+html[data-panel-resizing], html[data-panel-resizing] * { cursor: col-resize !important; user-select: none !important; }

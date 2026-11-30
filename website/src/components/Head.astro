@@ -1,0 +1,45 @@
+---
+import type { Props } from '@astrojs/starlight/props';
+import Default from '@astrojs/starlight/components/Head.astro';
+// Starlight titles every page "<page> | <site>", which on the landing page
+// (whose page title is the site title) reads "Tempo | Tempo". A page-level
+// title entry replaces that default.
+const { entry, siteTitle } = Astro.props;
+const props: Props = entry.data.title === siteTitle
+  ? { ...Astro.props, entry: { ...entry, data: { ...entry.data,
+      head: [...entry.data.head, { tag: 'title', content: `${siteTitle} documentation`, attrs: {} }] } } }
+  : Astro.props;
+// Same-origin links are fetched on a short hover, and the sidebar and the
+// previous/next links prerender, so moving between pages paints at once in
+// browsers with speculation rules. scripts/docs.ts adds a hover prefetch for
+// the others.
+const speculation = JSON.stringify({
+  prerender: [{ where: { selector_matches: '.book a[href^="/"], .pn a' }, eagerness: 'moderate' }],
+  prefetch: [{ where: { href_matches: '/*' }, eagerness: 'moderate' }],
+});
+---
+<Default {...props}><slot /></Default>
+{/* Applies the stored language, WPILib year, app and zoom before first paint,
+    so tabs, language-only content and the article size never shift. */}
+<script is:inline>
+(() => {
+  const root = document.documentElement;
+  const read = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+  const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
+  root.dataset.lang = pick(read('tempo-docs-lang') ?? read('tempo-lang'), ['java', 'python', 'cpp'], 'java');
+  root.dataset.year = pick(read('tempo-docs-year') ?? read('tempo-year'), ['2026', '2027'], '2026');
+  root.dataset.app = pick(read('tempo-docs-app'), ['desktop', 'browser'], 'desktop');
+  const zoom = pick(read('tempo-docs-zoom'), ['80', '90', '100', '110', '125', '150'], '100');
+  root.dataset.zoom = zoom;
+  root.style.setProperty('--doc-zoom', String(Number(zoom) / 100));
+  root.dataset.js = '';
+})();
+</script>
+<script type="speculationrules" set:html={speculation} />
+<noscript>
+  <style is:inline>
+    .tabs-row, .zoom, .search-trigger, .lang-switch, .year-select, .book-filter, .cb-copy { display: none !important; }
+    .tab-pane { display: block !important; }
+    .tab-pane::before { content: attr(data-label); display: block; margin: 10px 0 4px; color: #8f8f8f; font: 600 11px system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.6px; }
+  </style>
+</noscript>

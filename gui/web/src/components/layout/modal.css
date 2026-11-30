@@ -1,0 +1,15 @@
+.tempo-modal__backdrop { position: fixed; inset: 0; z-index: 40; box-sizing: border-box; padding: 24px; background: var(--tint-overlay); display: flex; align-items: center; justify-content: center; }
+.tempo-modal { display: flex; flex-direction: column; max-width: 100%; max-height: 100%; min-width: 0; overflow: hidden; background: var(--tempo-panel); border: 1px solid var(--tempo-line); border-radius: var(--radius-xl); box-shadow: var(--shadow-modal); box-sizing: border-box; }
+.tempo-modal__header { display: flex; align-items: center; gap: 12px; min-height: 52px; box-sizing: border-box; padding: 0 8px 0 20px; flex: 0 0 auto; }
+.tempo-modal__header h2 { margin: 0; color: var(--text-heading); font: var(--fw-semibold) var(--fs-lg)/1.4 var(--font-ui); overflow-wrap: anywhere; }
+.tempo-modal__toolbar { flex: 0 0 auto; padding: 0 20px; border-bottom: 1px solid var(--tempo-line); }
+.tempo-modal__close { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 32px; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--text-muted); cursor: pointer; }
+.tempo-modal__close:hover { color: var(--text-heading); background: var(--surface-hover); }
+.tempo-modal__body { flex: 1 1 auto; min-height: 0; padding: 4px 20px 20px; overflow: auto; }
+.tempo-modal__header + .tempo-modal__toolbar + .tempo-modal__body { padding-top: 16px; }
+.tempo-modal__message { margin: 0 0 16px; color: var(--text-muted); font-size: var(--fs-base); line-height: 1.5; }
+.tempo-modal__message:last-child { margin-bottom: 0; }
+.tempo-modal__footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; min-height: 56px; box-sizing: border-box; padding: 10px 20px; border-top: 1px solid var(--tempo-line); flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .tempo-modal__backdrop { padding: 12px; }
+}

@@ -1,0 +1,112 @@
+---
+title: Tempo
+description: Tempo is a path-planning library for FRC autonomous routines in Java, Python and C++.
+tableOfContents: false
+prev: false
+---
+
+import CodeTabs from '../../components/CodeTabs.astro';
+import FindTopic from '../../components/FindTopic.astro';
+import HomeHero from '../../components/HomeHero.astro';
+import LangOnly from '../../components/LangOnly.astro';
+
+<div class="home">
+<HomeHero />
+
+<section class="home-example">
+<div class="home-example-steps">
+
+## Example
+
+This REEFSCAPE route drives from the starting line to reef branch G and
+scores on L4. The poses need the
+[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack), which
+isn't Tempo's default pack.
+
+1. A [`Composer`](/reference/api/composer/) is one route the robot drives.
+2. `startAt` sets the pose the route starts from, here the middle of the
+   blue starting line.
+3. `resetOdometry(true)` sets the robot's pose to the start pose when the
+   route begins.
+4. `originAlliance` sets the alliance the route was written for. On the
+   other alliance, Tempo mirrors the route
+   ([alliance flipping](/concepts/alliance-flip/)).
+5. `speed` sets how fast the robot drives. `FULL`, the default, uses every
+   configured limit, and the slower [speeds](/reference/api/segment/) scale
+   them down.
+6. `to` adds a pose to drive to, here the reef in front of branch G.
+7. `runAfter` adds a [command](/robot-code/hooks-and-triggers/) that runs
+   after the drive, here scoring on L4.
+
+<LangOnly langs="cpp">
+
+In C++ the route keeps the pointer from `score.get()`, so `score` has to
+outlive the route. Keep it as a member next to the route.
+
+</LangOnly>
+
+</div>
+<div class="home-example-code">
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.Alliance;
+import com.tempo.Composer;
+import com.tempo.Speed;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
+
+Composer scoreG = Composer
+    .startAt(new Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180)))
+    .resetOdometry(true)
+    .originAlliance(Alliance.BLUE)
+    .speed(Speed.FULL)
+    .to(5.77, 3.86, Rotation2d.fromDegrees(180))
+    .runAfter(superstructure.scoreL4());
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+import math
+
+from tempo import Alliance, Composer, Speed
+from wpimath.geometry import Pose2d, Rotation2d
+
+score_g = (Composer
+    .start_at(Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180)))
+    .reset_odometry(True)
+    .origin_alliance(Alliance.BLUE)
+    .speed(Speed.FULL)
+    .to(5.77, 3.86, math.radians(180))
+    .run_after(superstructure.score_l4()))
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <frc2/command/CommandPtr.h>
+#include <tempo/Angles.h>
+#include <tempo/Composer.h>
+#include <tempo/wpi/Setlist.h>
+
+frc2::CommandPtr score = superstructure.ScoreL4();
+
+auto scoreG = tempo::Composer
+    ::start_at(tempo::wpilib::Pose2d{
+        tempo::wpilib::units::meter_t{7.58},
+        tempo::wpilib::units::meter_t{4.03},
+        tempo::wpilib::units::degree_t{180}})
+    .reset_odometry(true)
+    .origin_alliance(tempo::Alliance::Blue)
+    .speed(tempo::Speed::Full)
+    .to(5.77, 3.86, tempo::angles::deg(180))
+    .run_after(score.get());
+```
+  </Fragment>
+</CodeTabs>
+
+</div>
+</section>
+
+<FindTopic />
+</div>

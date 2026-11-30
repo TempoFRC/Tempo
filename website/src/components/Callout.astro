@@ -1,0 +1,26 @@
+---
+// An aside: a 2px rule and a kind label in the semantic color, the title on
+// the label's line, then the body. `langs` shows it for those languages only.
+interface Props {
+  type: 'info' | 'warn' | 'tip' | 'danger' | 'math';
+  title?: string;
+  langs?: string;
+}
+const { type, title, langs } = Astro.props;
+const kinds: Record<string, string> = {
+  info: 'Note',
+  warn: 'Warning',
+  tip: 'Tip',
+  danger: 'Danger',
+  math: 'Math',
+};
+---
+<div class={`callout callout-${type}`} data-lang-only={langs}>
+  <div class="callout-head">
+    <span class="callout-kind">{kinds[type]}</span>
+    {title && <span class="callout-title">{title}</span>}
+  </div>
+  <div class="callout-body">
+    <slot />
+  </div>
+</div>

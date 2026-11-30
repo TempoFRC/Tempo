@@ -1,0 +1,26 @@
+---
+// Content that differs between the desktop app and the browser. Desktop comes
+// first and is the default; every group follows one stored choice.
+const apps = [
+  { key: 'desktop', label: 'Desktop app', slot: 'desktop' },
+  { key: 'browser', label: 'In the browser', slot: 'browser' },
+].filter(({ slot }) => Astro.slots.has(slot));
+const locals = Astro.locals as { tabGroupCount?: number };
+locals.tabGroupCount = (locals.tabGroupCount ?? 0) + 1;
+const id = `tabs-${locals.tabGroupCount}`;
+---
+<div class="tabs tabs-prose" data-kind="app">
+  <div class="tabs-row">
+    <div class="tabs-list" role="tablist" aria-label="Where the GUI runs">
+      {apps.map(({ key, label }) => (
+        <button type="button" class="tab" role="tab" id={`${id}-${key}`} aria-controls={`${id}-${key}-panel`}
+          data-kind="app" data-tab={key}>{label}</button>
+      ))}
+    </div>
+    <span class="tabs-fill"></span>
+  </div>
+  {apps.map(async ({ key, label, slot }) => (
+    <div class="tab-pane" role="tabpanel" id={`${id}-${key}-panel`} aria-labelledby={`${id}-${key}`} data-pane={key}
+      data-label={label} set:html={await Astro.slots.render(slot)} />
+  ))}
+</div>

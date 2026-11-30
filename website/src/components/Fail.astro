@@ -1,0 +1,17 @@
+---
+// One symptom in an "If it fails..." list: the symptom, a link to its fix,
+// the console message when there is one, then the fix as page content.
+// The link reads "Troubleshooting" for that page, the page name for another
+// page in the book, and "Above" for a section of this page.
+import { bookPageFor } from '../nav';
+interface Props { symptom: string; href: string; message?: string; langs?: string; target?: string }
+const { symptom, href, message, langs, target } = Astro.props;
+const page = href.startsWith('#') ? undefined : bookPageFor(href.split('#')[0]);
+const label = target ?? (href.startsWith('#') ? 'Above' : page?.label ?? href);
+---
+<div class="fail" data-lang-only={langs}>
+  <span class="fail-symptom">{symptom}</span>
+  <a class="fail-link" href={href}>{label} →</a>
+  {message && <code class="fail-message">{message}</code>}
+  <div class="fail-fix"><slot /></div>
+</div>

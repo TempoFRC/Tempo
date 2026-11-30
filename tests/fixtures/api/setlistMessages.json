@@ -1,0 +1,324 @@
+{
+  "errorKinds": {
+    "argument": {
+      "java": "IllegalArgumentException",
+      "python": "ValueError",
+      "cpp": "std::invalid_argument"
+    },
+    "state": {
+      "java": "IllegalStateException",
+      "python": "RuntimeError",
+      "cpp": "std::logic_error"
+    },
+    "type": {
+      "java": "IllegalArgumentException",
+      "python": "TypeError",
+      "cpp": "refused at compile time"
+    },
+    "missing": {
+      "java": "NullPointerException",
+      "python": "ValueError",
+      "cpp": "std::invalid_argument"
+    }
+  },
+  "callTime": {
+    "noDrive": {
+      "message": "[Tempo] a run's commands follow .drive(path); write .drive(path) first",
+      "error": "state"
+    },
+    "atFromOne": {
+      "message": "[Tempo] .at(n) counts waypoints from 1; got 0",
+      "error": "argument"
+    },
+    "legOnlyCondition": {
+      "remaining": {
+        "message": "[Tempo] a remaining condition is measured along the drive to one waypoint; pick the waypoint with .at(n) first",
+        "error": "argument"
+      },
+      "passed": {
+        "message": "[Tempo] a passed condition is measured along the drive to one waypoint; pick the waypoint with .at(n) first",
+        "error": "argument"
+      },
+      "entered": {
+        "message": "[Tempo] an entered condition is measured along the drive to one waypoint; pick the waypoint with .at(n) first",
+        "error": "argument"
+      },
+      "exited": {
+        "message": "[Tempo] an exited condition is measured along the drive to one waypoint; pick the waypoint with .at(n) first",
+        "error": "argument"
+      }
+    },
+    "always": {
+      "message": "[Tempo] an always condition has no moment to run a command at",
+      "error": "argument"
+    },
+    "otherwiseAfterWhen": {
+      "message": "[Tempo] .otherwise(...) follows .when(...) directly",
+      "error": "state"
+    },
+    "whenCondition": {
+      "progress": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got a progress condition",
+        "error": "argument"
+      },
+      "remaining": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got a remaining condition",
+        "error": "argument"
+      },
+      "passed": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got a passed condition",
+        "error": "argument"
+      },
+      "entered": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got an entered condition",
+        "error": "argument"
+      },
+      "exited": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got an exited condition",
+        "error": "argument"
+      },
+      "inside": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got an inside condition",
+        "error": "argument"
+      },
+      "near": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got a near condition",
+        "error": "argument"
+      },
+      "always": {
+        "message": "[Tempo] .when(...) checks its condition once, off any path, so it takes a match time or a when condition; got an always condition",
+        "error": "argument"
+      }
+    },
+    "whenMissingCheck": {
+      "message": "[Tempo] .when(...) needs a check; got none",
+      "error": "missing"
+    },
+    "conditionMissingPredicate": {
+      "message": "[Tempo] a when condition needs a predicate; got none",
+      "error": "missing"
+    },
+    "stepTypePrefix": {
+      "message": "[Tempo] a Setlist step is a Composer path, a command, an action, a Setlist or Step.drive(path); got ",
+      "error": "type"
+    },
+    "giveUp": {
+      "message": "[Tempo] a give-up time must be positive and finite",
+      "error": "argument"
+    },
+    "stepLocked": {
+      "message": "[Tempo] this step is already part of an auto; start a new Step.drive",
+      "error": "state"
+    },
+    "blankName": {
+      "message": "Setlist name must be non-blank",
+      "error": "argument"
+    },
+    "pathMissing": {
+      "message": "[Tempo] a path is required here; got none",
+      "error": "missing"
+    },
+    "commandMissing": {
+      "message": "[Tempo] a run's command is required here; got none",
+      "error": "missing"
+    },
+    "conditionMissing": {
+      "message": "[Tempo] a run's condition is required here; got none",
+      "error": "missing"
+    },
+    "checkMissing": {
+      "message": "[Tempo] an end check is required here; got none",
+      "error": "missing"
+    },
+    "giveUpMissing": {
+      "message": "[Tempo] a give-up time is required here; got none",
+      "error": "missing"
+    },
+    "runMissing": {
+      "message": "[Tempo] a command or a Setlist is required here; got none",
+      "error": "missing"
+    },
+    "frozen": {
+      "message": "Setlist definition is frozen and cannot be modified",
+      "error": "state"
+    },
+    "waitDuration": {
+      "message": "wait duration must be finite and non-negative",
+      "error": "argument"
+    },
+    "waitMissing": {
+      "message": "[Tempo] a wait time is required here; got none",
+      "error": "missing"
+    },
+    "python": {
+      "nameNotAString": {
+        "message": "[Tempo] a Setlist name is a string; got ",
+        "error": "type"
+      },
+      "driveNotAPath": {
+        "message": "[Tempo] .drive(...) takes a Composer path; got ",
+        "error": "type"
+      },
+      "stepDriveNotAPath": {
+        "message": "[Tempo] Step.drive(...) takes a Composer path; got ",
+        "error": "type"
+      },
+      "thenNotACommandOrSetlist": {
+        "message": "[Tempo] .then(...) takes a command or a Setlist; drive a path with .drive(path); got ",
+        "error": "type"
+      },
+      "whenCheckNotCallable": {
+        "message": "[Tempo] .when(...) takes a callable check or a Condition; got ",
+        "error": "type"
+      },
+      "atNotAnInt": {
+        "message": "[Tempo] .at(n) takes an int; got ",
+        "error": "type"
+      },
+      "runNotACondition": {
+        "message": "[Tempo] run takes a fraction of the path distance or a Condition first; got ",
+        "error": "type"
+      },
+      "endWhenNotCallable": {
+        "message": "[Tempo] .end_when(...) takes a callable check; got ",
+        "error": "type"
+      },
+      "giveUpNotANumber": {
+        "message": "[Tempo] a give-up time is a number of seconds; got ",
+        "error": "type"
+      },
+      "waitNotANumber": {
+        "message": "[Tempo] a wait is a number of seconds; got ",
+        "error": "type"
+      },
+      "groupOfOne": {
+        "message": "[Tempo] .parallel(...) takes at least two steps; got 1",
+        "error": "argument"
+      },
+      "deadlineWithoutCompanion": {
+        "message": "[Tempo] .deadline(...) takes a leader and at least one more step",
+        "error": "argument"
+      },
+      "predicateNotCallable": {
+        "message": "[Tempo] a when condition's predicate must be callable; got ",
+        "error": "argument"
+      }
+    }
+  },
+  "freeze": {
+    "atOutOfRange": [
+      {
+        "start": [
+          1.0,
+          2.0
+        ],
+        "targets": [
+          [
+            3.0,
+            2.0
+          ]
+        ],
+        "at": 2,
+        "message": "[Tempo] .at(2) is not a waypoint of the route from (1.00, 2.00), which has 1 waypoint",
+        "error": "argument"
+      },
+      {
+        "start": [
+          1.0,
+          2.0
+        ],
+        "targets": [
+          [
+            3.0,
+            2.0
+          ],
+          [
+            5.0,
+            2.0
+          ],
+          [
+            5.0,
+            4.0
+          ]
+        ],
+        "at": 4,
+        "message": "[Tempo] .at(4) is not a waypoint of the route from (1.00, 2.00), which has 3 waypoints",
+        "error": "argument"
+      },
+      {
+        "start": [
+          1.625,
+          2.675
+        ],
+        "targets": [
+          [
+            3.0,
+            2.0
+          ]
+        ],
+        "at": 3,
+        "message": "[Tempo] .at(3) is not a waypoint of the route from (1.62, 2.67), which has 1 waypoint",
+        "error": "argument"
+      }
+    ],
+    "mixedFrames": {
+      "description": "A Setlist that holds a route with a blue or red origin alliance and a route with a neutral one. {flipping} and {fixed} are the first such route of each kind in step order, named as atOutOfRange names a route.",
+      "message": "[Tempo] {flipping} flips with the alliance, and {fixed} has a neutral origin alliance and never flips; give every route of one auto a blue or red origin alliance, or make every one neutral",
+      "error": "argument"
+    }
+  },
+  "freezeNotices": {
+    "recoveryAfterShared": [
+      {
+        "scope": "run",
+        "start": [
+          1.0,
+          2.0
+        ],
+        "targets": [
+          [
+            3.0,
+            2.0
+          ]
+        ],
+        "recovery": "recover",
+        "after": "stow",
+        "subsystems": [
+          "Intake"
+        ],
+        "message": "[Tempo] the recovery 'recover' and the after command 'stow' on the whole drive of the route from (1.00, 2.00) both require Intake; if the recovery is still running when the drive ends, the after command interrupts it"
+      },
+      {
+        "scope": "leg",
+        "leg": 1,
+        "start": [
+          1.0,
+          2.0
+        ],
+        "targets": [
+          [
+            3.0,
+            2.0
+          ]
+        ],
+        "recovery": "recover",
+        "after": "stow",
+        "subsystems": [
+          "Shooter",
+          "Intake"
+        ],
+        "message": "[Tempo] the recovery 'recover' and the after command 'stow' on the way to waypoint 1 of the route from (1.00, 2.00) both require Intake, Shooter; if the way to waypoint 1 fails, the after command interrupts the recovery as that part of the drive ends"
+      }
+    ]
+  },
+  "use": {
+    "unconfigured": {
+      "message": {
+        "java": "[Tempo] Setlist.configure(...) must be called before use",
+        "python": "[Tempo] Setlist.configure(...) must be called before use",
+        "cpp": "[Tempo] tempo::wpi::Setlist::configure(...) must be called before use"
+      },
+      "error": "state"
+    }
+  }
+}

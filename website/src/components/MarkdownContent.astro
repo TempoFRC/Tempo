@@ -1,0 +1,7 @@
+---
+// Starlight's markdown stylesheet is left out; src/styles/custom.css styles
+// the article. A page that turns `langFilter` off shows every language's
+// single-language blocks.
+const { langFilter } = Astro.props.entry.data as { langFilter?: boolean };
+---
+<div class="sl-markdown-content doc-body" data-lang-filter={langFilter === false ? 'off' : undefined}><slot /></div>

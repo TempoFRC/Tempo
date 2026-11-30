@@ -1,0 +1,147 @@
+/* outline rows: the one row shape every editor's list uses. Selection is a
+   tinted row with an accent index badge; hover is the hover surface. Row
+   actions appear on hover, focus or selection so a long list stays quiet. */
+.orow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(32px * var(--ui-scale));
+  margin: 0 6px;
+  padding: 2px 6px 2px calc(6px + var(--orow-depth, 0) * 18px);
+  border-radius: var(--radius-sm);
+  color: var(--text-body);
+  cursor: pointer;
+  position: relative;
+  transition: var(--transition-control);
+}
+.orow:hover { background: var(--surface-hover); }
+.orow[aria-selected="true"] { background: var(--tint-selection); color: var(--tempo-white); }
+.orow[data-hot="true"]:not([aria-selected="true"]) { background: var(--surface-hover); }
+.orow:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.orow[data-dim="true"] { opacity: 0.45; }
+.orow[data-dim="true"]:hover { opacity: 0.8; }
+.orow[data-dragging="true"] { opacity: 0.55; }
+.orow[data-drop-position]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--tempo-accent);
+  pointer-events: none;
+}
+.orow[data-drop-position="before"]::after { top: -1px; }
+.orow[data-drop-position="after"]::after { bottom: -1px; }
+
+.orow__lead { display: inline-flex; align-items: center; gap: 6px; }
+.orow__handle {
+  width: 10px;
+  color: var(--tempo-faint);
+  opacity: 0;
+  cursor: grab;
+  display: inline-flex;
+  justify-content: center;
+  transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.orow:hover .orow__handle,
+.orow:focus-within .orow__handle,
+.orow[aria-selected="true"] .orow__handle { opacity: 1; }
+.orow__handle:active { cursor: grabbing; }
+.orow__handle--pointer {
+  width: 24px;
+  height: 28px;
+  padding: 0;
+  margin-left: -4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  align-items: center;
+  background: transparent;
+  font: inherit;
+  touch-action: none;
+  user-select: none;
+  opacity: 0.65;
+}
+.orow__handle--pointer:hover { color: var(--tempo-accent); }
+.orow__handle--pointer:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+
+.orow__badge {
+  width: calc(20px * var(--ui-scale));
+  height: calc(20px * var(--ui-scale));
+  border-radius: var(--radius-round);
+  display: grid;
+  place-items: center;
+  font: var(--fw-bold) var(--fs-micro)/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  background: var(--surface-control);
+  color: var(--text-body);
+  flex: 0 0 auto;
+}
+.orow[aria-selected="true"] .orow__badge { background: var(--tempo-accent); color: var(--ink-on-fill); }
+.orow__icon { display: inline-flex; color: var(--orow-tone, var(--text-muted)); flex: 0 0 auto; }
+
+/* the label keeps its width; the sub note yields (clipped, then ellipsised) so
+   it never runs under the readout on the right. */
+.orow__text { min-width: 0; overflow: hidden; display: flex; align-items: baseline; gap: 6px; }
+.orow__label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-base);
+}
+.orow__sub { color: var(--text-muted); font-size: var(--fs-micro); white-space: nowrap; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.orow__label--missing { color: var(--state-danger); }
+
+.orow__trail { display: inline-flex; align-items: center; gap: 6px; }
+.orow__meta {
+  font: var(--fs-small)/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+  max-width: calc(140px * var(--ui-scale));
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.orow__issue { width: 6px; height: 6px; border-radius: 50%; background: var(--state-danger); flex: 0 0 auto; }
+.orow__actions { display: none; gap: 0; }
+.orow:hover .orow__actions,
+.orow:focus-within .orow__actions,
+.orow[aria-selected="true"] .orow__actions { display: inline-flex; }
+.orow:hover .orow__meta--yields,
+.orow:focus-within .orow__meta--yields,
+.orow[aria-selected="true"] .orow__meta--yields { display: none; }
+
+/* the list's one add affordance. */
+.oadd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(100% - 12px);
+  margin: 6px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px dashed var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--tempo-accent);
+  font: var(--fw-medium) var(--fs-base)/1 var(--font-ui);
+  cursor: pointer;
+  transition: var(--transition-control);
+}
+.oadd:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.oadd:disabled { color: var(--tempo-faint); cursor: default; background: transparent; }
+.oadd--inline { width: auto; margin: 2px 6px 2px 10px; min-height: 28px; font-size: var(--fs-small); border-style: solid; border-color: transparent; }
+.oadd--inline:hover { border-color: var(--border-subtle); }
+
+.oempty {
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+.oempty__title { color: var(--text-body); font-size: var(--fs-base); font-weight: var(--fw-medium); margin: 0 0 4px; }
+.oempty__action { margin-top: 12px; display: flex; justify-content: center; }

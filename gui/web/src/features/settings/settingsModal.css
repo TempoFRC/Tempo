@@ -1,0 +1,321 @@
+/* Settings: one row shape on every tab, label left and control right, at
+   least 44px tall, a hairline between rows. A sentence-case label sits above
+   each group, and groups sit 18px apart. */
+
+.tempo-modal__body:has(> .app-settings-panel) {
+  padding: 16px 20px 20px;
+}
+
+/* 40px tabs 18px apart; the underline spans the label alone. Tabs sets its
+   colors and padding inline. */
+.tempo-modal__toolbar [role="tablist"][aria-label="Settings sections"] {
+  column-gap: 18px;
+}
+
+.tempo-modal__toolbar [role="tablist"][aria-label="Settings sections"] [role="tab"] {
+  box-sizing: border-box;
+  height: 40px;
+  padding: 0 2px !important;
+  background: transparent !important;
+  font: var(--fw-medium) var(--fs-base)/1 var(--font-ui) !important;
+}
+
+.tempo-modal__toolbar [role="tablist"][aria-label="Settings sections"] [role="tab"][aria-selected="true"] {
+  color: var(--text-heading) !important;
+}
+
+/* every setting on a tab; disabled while an open Code view's draft does not parse. */
+.app-settings-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.app-settings-group:disabled {
+  opacity: 0.55;
+}
+
+.app-settings-hold {
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-body);
+  font-size: var(--fs-small);
+}
+
+/* the rows stack below 520 px of dialog body (row rules below). */
+.app-settings-tab {
+  display: grid;
+  gap: 18px;
+  container-type: inline-size;
+}
+
+.app-settings-section {
+  min-width: 0;
+}
+
+.app-settings-section__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  margin: 0 0 8px 2px;
+}
+
+.app-settings-section__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.app-settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  min-height: 44px;
+  padding: 6px 14px;
+  box-sizing: border-box;
+}
+
+.app-settings-row--stack {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-block: 12px;
+}
+
+.app-settings-row__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.app-settings-row__title {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.app-settings-row__label {
+  color: var(--text-heading);
+  font: var(--fw-regular) var(--fs-base)/1.4 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+
+.app-settings-row__note {
+  color: var(--text-muted);
+  font: var(--fs-small)/1.4 var(--font-ui);
+}
+
+.app-settings-row__control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.app-settings-row--stack .app-settings-row__control {
+  justify-content: stretch;
+}
+
+.app-settings-row__control > [role="radiogroup"] {
+  flex-wrap: nowrap !important;
+}
+
+.app-settings-row__control [role="radio"] {
+  white-space: nowrap;
+}
+
+.app-settings-value {
+  min-width: 0;
+  color: var(--text-muted);
+  font: var(--fs-micro)/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.app-settings-input {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-app);
+  color: var(--text-heading);
+  font: var(--fs-base)/1.2 var(--font-ui);
+  outline: none;
+  transition: var(--transition-control);
+}
+
+.app-settings-input:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.app-settings-input:focus-visible,
+.app-settings-input:focus {
+  border-color: var(--tempo-accent);
+  outline: none;
+}
+
+.app-settings-input:disabled {
+  color: var(--tempo-faint);
+}
+
+.app-settings-team {
+  width: 160px;
+  text-align: right;
+  font: var(--fs-small)/1.2 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-settings-select {
+  width: 180px;
+}
+
+.app-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-settings-zoom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-settings-zoom__steps {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.app-settings-zoom__value {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  font: var(--fw-medium) var(--fs-small)/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-settings-confirm {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--surface-control);
+  box-shadow: inset 3px 0 0 var(--tempo-red);
+}
+
+.app-settings-confirm__title {
+  margin: 0;
+  color: var(--text-heading);
+  font: var(--text-label-font);
+}
+
+.app-settings-confirm__body {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  line-height: 1.45;
+}
+
+.app-settings-confirm .app-settings-actions {
+  margin-top: 8px;
+}
+
+.app-settings-status {
+  margin: 0;
+  padding: 10px 14px;
+  color: var(--text-body);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.app-settings-status[role="alert"] {
+  color: var(--tempo-red);
+}
+
+@container (max-width: 520px) {
+  .app-settings-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  .app-settings-row__control {
+    justify-content: flex-start;
+  }
+
+  .app-settings-row--inline {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-settings-row--inline .app-settings-row__control {
+    justify-content: flex-end;
+  }
+
+  .app-settings-row__control > [role="radiogroup"] {
+    flex-wrap: wrap !important;
+  }
+}
+
+/* Units: stacked groups, Paths and field above Robot configuration. */
+.app-settings-units {
+  display: grid;
+  gap: 18px;
+}
+
+.app-settings-units__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+/* Robot code: a class or method name after its package or type, in the code font. */
+.app-settings-prefix {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.app-settings-prefix__text,
+.app-settings-mono {
+  color: var(--text-muted);
+  font: var(--fs-small)/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.app-settings-code {
+  width: 200px;
+  font: var(--fs-small)/1.2 var(--font-mono);
+}
+
+.app-settings-value {
+  color: var(--text-muted);
+  font: var(--fs-small)/1.4 var(--font-ui);
+}
+
+.app-settings-tone[data-tone="danger"] { color: var(--state-danger); }
+.app-settings-tone[data-tone="accent"] { color: var(--accent); }
+.app-settings-tone[data-tone="success"] { color: var(--state-success); }
+
+.app-settings-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-settings-error {
+  margin: 0;
+  padding: 6px 14px;
+  color: var(--state-danger);
+  font-size: var(--fs-small);
+}

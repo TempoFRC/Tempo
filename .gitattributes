@@ -1,0 +1,10 @@
+# SHA-256 pins cover source and fixture bytes. Preserve committed line endings
+# on every platform, including Windows with core.autocrlf enabled.
+* -text
+
+# unpinned Windows batch files use CRLF for cmd.exe.
+*.bat text eol=crlf
+
+# fixture bytes remain exact; API snapshots use LF.
+tests/fixtures/planning/** -text
+tests/fixtures/api/*.txt text eol=lf

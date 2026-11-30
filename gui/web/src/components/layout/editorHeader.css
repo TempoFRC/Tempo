@@ -1,0 +1,13 @@
+.editor-header__identity { display: flex; flex: 1 1 160px; align-items: center; gap: 4px 12px; min-width: 0; }
+.editor-header__document { display: flex; min-width: 0; margin: 0 0 0 -8px; font: inherit; }
+.editor-header__title { margin: 0; color: var(--text-heading); font: var(--text-title-font); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-header__name-button { color: inherit; font: inherit; text-align: left; overflow-wrap: anywhere; border: 0; padding: 0; background: none; cursor: text; }
+.editor-header__name-button:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
+.editor-header__name-button:disabled { cursor: default; }
+.editor-header__name-input { box-sizing: border-box; max-width: 100%; color: inherit; font: inherit; border: 0; border-bottom: 1px solid var(--tempo-accent); border-radius: 0; padding: 0; background: transparent; }
+.editor-header__kind { color: var(--text-muted); font-size: var(--fs-small); flex: 0 0 auto; white-space: nowrap; }
+.editor-header__actions { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.editor-header__actions:empty { display: none; }
+.editor-header__history { display: inline-flex; gap: 4px; }
+
+.editor-header__status { color: var(--text-muted); font-size: var(--fs-small); flex: 0 0 auto; white-space: nowrap; }

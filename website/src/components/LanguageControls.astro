@@ -1,0 +1,24 @@
+---
+// The site-wide language and WPILib year. The header carries one copy and the
+// phone menu another; both read and set the same root attributes, so the
+// selected state comes from CSS and is right before any script runs. The year
+// options read "RobotPy" in place of "WPILib" while Python is selected.
+interface Props { compact?: boolean }
+const { compact = false } = Astro.props;
+const languages = [['java', 'Java'], ['python', 'Python'], ['cpp', 'C++']];
+---
+<div class:list={['lang-controls', { 'lang-controls-menu': compact }]}>
+  <div class="lang-switch" role="group" aria-label="Code language">
+    {languages.map(([id, label]) => <button type="button" data-set-lang={id}>{label}</button>)}
+  </div>
+  <select class="year-select" data-year-select aria-label="WPILib version" title="WPILib version">
+    <option value="2026">WPILib 2026</option>
+    <option value="2027">WPILib 2027</option>
+  </select>
+  <script is:inline>(() => {
+    const select = document.currentScript.previousElementSibling;
+    const root = document.documentElement;
+    select.value = root.dataset.year || '2026';
+    if (root.dataset.lang === 'python') for (const option of select.options) option.text = `RobotPy ${option.value}`;
+  })();</script>
+</div>

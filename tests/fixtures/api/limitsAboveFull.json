@@ -1,0 +1,62 @@
+{
+  "schema": "tempo.limits-above-full/v1",
+  "description": "The console line a route prints as it freezes when a leg's velocity, acceleration or centripetal acceleration limit exceeds the robot's Speed.FULL. full is [velocity_mps, acceleration_mps2, centripetal_mps2] of Speed.FULL resolved against the robot config; legs lists each leg's resolved limits the same way, in route order. A limit exceeds FULL when it is more than FULL times (1 + 1e-9). The line names the first such leg by its number, counting from 1, and each limit of it that exceeds, with the leg's value and FULL's, in the order velocity, acceleration, centripetal acceleration. Values print with two decimals, rounded half to even from the double's exact value. A named route prints its name; expected is null when no leg exceeds FULL.",
+  "tolerance": 1e-9,
+  "format": {
+    "line": "[Tempo] {where}leg {leg} asks for more than this drivetrain's Speed.FULL: {items}{more}. Tempo lowers them to Speed.FULL.",
+    "where": "route \"{name}\", ",
+    "item": "{quantity} {value} {unit} against {full} {unit}",
+    "separator": ", ",
+    "moreOne": "; so does 1 later leg",
+    "moreMany": "; so do {count} later legs"
+  },
+  "quantities": [
+    ["velocity", "m/s"],
+    ["acceleration", "m/s^2"],
+    ["centripetal acceleration", "m/s^2"]
+  ],
+  "cases": [
+    {
+      "name": "withinFull",
+      "route": null,
+      "full": [4.81584, 10.590772413356792, 19.62],
+      "legs": [[2.0, 6.0, 8.0], [4.81584, 10.590772413356792, 19.62]],
+      "expected": null
+    },
+    {
+      "name": "generatedLimits",
+      "route": null,
+      "full": [4.81584, 10.590772413356792, 19.62],
+      "legs": [[4.5, 17.522, 22.122]],
+      "expected": "[Tempo] leg 1 asks for more than this drivetrain's Speed.FULL: acceleration 17.52 m/s^2 against 10.59 m/s^2, centripetal acceleration 22.12 m/s^2 against 19.62 m/s^2. Tempo lowers them to Speed.FULL."
+    },
+    {
+      "name": "namedRouteLaterLegs",
+      "route": "Left 3 piece",
+      "full": [4.81584, 10.590772413356792, 19.62],
+      "legs": [[2.0, 6.0, 8.0], [5.0, 6.0, 8.0], [4.0, 12.0, 8.0], [4.9, 6.0, 8.0]],
+      "expected": "[Tempo] route \"Left 3 piece\", leg 2 asks for more than this drivetrain's Speed.FULL: velocity 5.00 m/s against 4.82 m/s; so do 2 later legs. Tempo lowers them to Speed.FULL."
+    },
+    {
+      "name": "oneLaterLeg",
+      "route": null,
+      "full": [3.0, 4.0, 6.0],
+      "legs": [[3.5, 4.0, 6.0], [3.0, 4.125, 6.0]],
+      "expected": "[Tempo] leg 1 asks for more than this drivetrain's Speed.FULL: velocity 3.50 m/s against 3.00 m/s; so does 1 later leg. Tempo lowers them to Speed.FULL."
+    },
+    {
+      "name": "roundsHalfToEven",
+      "route": null,
+      "full": [3.0, 4.0, 6.0],
+      "legs": [[3.0, 4.125, 6.375]],
+      "expected": "[Tempo] leg 1 asks for more than this drivetrain's Speed.FULL: acceleration 4.12 m/s^2 against 4.00 m/s^2, centripetal acceleration 6.38 m/s^2 against 6.00 m/s^2. Tempo lowers them to Speed.FULL."
+    },
+    {
+      "name": "withinRoundingOfFull",
+      "route": null,
+      "full": [4.81584, 10.590772413356792, 19.62],
+      "legs": [[4.815840000000001, 10.590772413356793, 19.62]],
+      "expected": null
+    }
+  ]
+}

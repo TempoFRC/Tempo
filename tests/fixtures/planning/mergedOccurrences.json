@@ -1,0 +1,543 @@
+{
+  "schema": "tempo.merged-occurrence/v1",
+  "packToml": "[meta]\nname = \"MergedOccurrences\"\nyear = 2026\nschemaVersion = 1\ntempoVersion = \"^1.0\"\n[field]\nlengthM = 20.0\nwidthM = 20.0\norigin = \"alwaysBlue\"\n[mirroring.alliance]\nstrategy = \"centerRotate\"\nfieldCenterM = [10.0, 10.0]\n[mirroring.naming]\nallianceSwaps = []\nsymmetrySwaps = []\n",
+  "robotRadiusM": 0.2,
+  "extensions": {
+    "Front": [
+      0.4,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Back": [
+      0.0,
+      0.3,
+      0.0,
+      0.0
+    ]
+  },
+  "commands": {
+    "a": "none",
+    "b": "none",
+    "c": "none",
+    "d": "none",
+    "e": "none",
+    "f": "none",
+    "g": "none",
+    "p": "none",
+    "r": "none",
+    "spin": {
+      "whileRunning": "Front"
+    },
+    "deploy": {
+      "set": "Back"
+    }
+  },
+  "connectorFrom": [
+    0.5,
+    0.5,
+    0.0
+  ],
+  "pathHookOrder": [
+    "runBefore",
+    "run",
+    "runAfter",
+    "endWhen",
+    "giveUpAfterS",
+    "runOnFailure"
+  ],
+  "cases": [
+    {
+      "name": "legCommandsMerge",
+      "start": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "legs": [
+        {
+          "target": [
+            3.0,
+            2.0
+          ]
+        },
+        {
+          "target": [
+            5.0,
+            2.0
+          ],
+          "runBefore": [
+            "a"
+          ],
+          "run": [
+            {
+              "progress": 0.2,
+              "command": "b"
+            }
+          ],
+          "giveUpAfterS": 4.0
+        },
+        {
+          "target": [
+            5.0,
+            4.0
+          ]
+        }
+      ],
+      "run": {
+        "legs": {
+          "2": {
+            "runBefore": [
+              "c"
+            ],
+            "runAfter": [
+              "e"
+            ],
+            "run": [
+              {
+                "from": 0.0,
+                "to": 1.0,
+                "command": "d"
+              },
+              {
+                "progress": 0.75,
+                "command": "f"
+              },
+              {
+                "matchTime": 3.0,
+                "command": "g"
+              }
+            ],
+            "endWhen": true,
+            "giveUpAfterS": 2.0,
+            "runOnFailure": "r"
+          }
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "target": [
+              3.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": null
+          },
+          {
+            "target": [
+              5.0,
+              2.0
+            ],
+            "runBefore": 2,
+            "runDuring": 0,
+            "runAfter": 1,
+            "triggers": [
+              {
+                "value": 0.2,
+                "mode": "PATH_PROGRESS",
+                "declarationId": 1
+              },
+              {
+                "value": 0.0,
+                "mode": "PATH_PROGRESS",
+                "declarationId": 2,
+                "endFraction": 1.0
+              },
+              {
+                "value": 0.75,
+                "mode": "PATH_PROGRESS",
+                "declarationId": 3
+              },
+              {
+                "value": 3.0,
+                "mode": "AUTO_SECONDS",
+                "declarationId": 0
+              }
+            ],
+            "hasUntil": true,
+            "timeoutS": 2.0,
+            "failCaseTimeoutS": 2.0,
+            "failCase": true,
+            "extension": null
+          },
+          {
+            "target": [
+              5.0,
+              4.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": null
+          }
+        ],
+        "connectorExtension": null
+      }
+    },
+    {
+      "name": "pathAndRunRecoveries",
+      "start": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "legs": [
+        {
+          "target": [
+            5.0,
+            2.0
+          ],
+          "giveUpAfterS": 3.0,
+          "runOnFailure": "p"
+        }
+      ],
+      "run": {
+        "legs": {
+          "1": {
+            "runOnFailure": "r"
+          }
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "target": [
+              5.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": 3.0,
+            "failCaseTimeoutS": 3.0,
+            "failCase": true,
+            "extension": null
+          }
+        ],
+        "connectorExtension": null
+      }
+    },
+    {
+      "name": "wholeRunDuringFootprint",
+      "start": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "legs": [
+        {
+          "target": [
+            3.0,
+            2.0
+          ]
+        },
+        {
+          "target": [
+            5.0,
+            2.0
+          ]
+        }
+      ],
+      "run": {
+        "whole": {
+          "run": [
+            {
+              "from": 0.0,
+              "to": 1.0,
+              "command": "spin"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "target": [
+              3.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [
+              {
+                "value": 0.0,
+                "mode": "DRIVE_PROGRESS",
+                "declarationId": 1,
+                "endFraction": 1.0
+              }
+            ],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": [
+              0.4,
+              0.0,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "target": [
+              5.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": [
+              0.4,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "connectorExtension": [
+          0.4,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "wholeRunAtFootprint",
+      "start": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "legs": [
+        {
+          "target": [
+            3.0,
+            2.0
+          ]
+        }
+      ],
+      "run": {
+        "whole": {
+          "run": [
+            {
+              "matchTime": 1.0,
+              "command": "spin"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "target": [
+              3.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": [
+              0.4,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "connectorExtension": [
+          0.4,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "name": "legDuringFootprint",
+      "start": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "legs": [
+        {
+          "target": [
+            3.0,
+            2.0
+          ]
+        },
+        {
+          "target": [
+            5.0,
+            2.0
+          ]
+        }
+      ],
+      "run": {
+        "legs": {
+          "2": {
+            "run": [
+              {
+                "from": 0.0,
+                "to": 1.0,
+                "command": "spin"
+              }
+            ]
+          }
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "target": [
+              3.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": null
+          },
+          {
+            "target": [
+              5.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [
+              {
+                "value": 0.0,
+                "mode": "PATH_PROGRESS",
+                "declarationId": 1,
+                "endFraction": 1.0
+              }
+            ],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": [
+              0.4,
+              0.0,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "connectorExtension": null
+      }
+    },
+    {
+      "name": "wholeRunBeforeSticky",
+      "start": [
+        1.0,
+        2.0,
+        0.0
+      ],
+      "legs": [
+        {
+          "target": [
+            3.0,
+            2.0
+          ]
+        },
+        {
+          "target": [
+            5.0,
+            2.0
+          ]
+        }
+      ],
+      "run": {
+        "whole": {
+          "runBefore": [
+            "deploy"
+          ]
+        }
+      },
+      "expected": {
+        "segments": [
+          {
+            "target": [
+              3.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": [
+              0.0,
+              0.3,
+              0.0,
+              0.0
+            ]
+          },
+          {
+            "target": [
+              5.0,
+              2.0
+            ],
+            "runBefore": 0,
+            "runDuring": 0,
+            "runAfter": 0,
+            "triggers": [],
+            "hasUntil": false,
+            "timeoutS": null,
+            "failCaseTimeoutS": null,
+            "failCase": false,
+            "extension": [
+              0.0,
+              0.3,
+              0.0,
+              0.0
+            ]
+          }
+        ],
+        "connectorExtension": [
+          0.0,
+          0.3,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  ]
+}

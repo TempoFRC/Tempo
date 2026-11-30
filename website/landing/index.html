@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Tempo is a path-planning library for FRC autonomous routines, with Java, Python and C++ bindings and a browser path editor.">
+  <title>Tempo</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/InterVariable-latin1.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css?v=7cbdafafee">
+  <script>
+  // The page is drawn for a 1512 x 793 window. A larger window shows it larger,
+  // at nine tenths of the window's growth and up to 2.25 times; a smaller one is
+  // left alone.
+  (() => {
+    const fit = () => {
+      const scale = 0.9 * Math.min(window.innerWidth / 1512, window.innerHeight / 793);
+      document.documentElement.style.setProperty('--page-scale', Math.max(1, Math.min(scale, 2.25)).toFixed(3));
+    };
+    fit();
+    window.addEventListener('resize', fit);
+  })();
+  </script>
+</head>
+<body>
+  <main class="hero">
+    <div class="hero-copy">
+      <h1 class="hero-mark">
+        <span class="hero-name">Tempo</span>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="78" height="78" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" rx="6" fill="var(--tempo-icon-background, #161616)"/>
+          <rect x="7" y="8" width="4" height="16" rx="2" fill="var(--tempo-icon-accent, #ffc544)" opacity="0.5"/>
+          <rect x="14" y="11" width="4" height="10" rx="2" fill="var(--tempo-icon-accent, #ffc544)" opacity="0.7"/>
+          <rect x="21" y="6" width="4" height="20" rx="2" fill="var(--tempo-icon-accent, #ffc544)"/>
+        </svg>
+      </h1>
+      <p class="hero-summary">Path planning for FRC, written in Rust.</p>
+      <nav class="hero-actions" aria-label="Tempo sites">
+        <a class="btn btn-primary" href="https://docs.tempofrc.com">Documentation</a>
+        <a class="btn" href="https://gui.tempofrc.com">GUI</a>
+        <a class="btn" href="https://github.com/TempoFRC/Tempo/releases/latest">Downloads</a>
+      </nav>
+    </div>
+    <img class="hero-shot" src="gui.webp" width="1512" height="793" fetchpriority="high"
+      alt="Tempo's GUI with a path open on the REBUILT 2026 field.">
+  </main>
+</body>
+</html>

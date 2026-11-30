@@ -1,0 +1,75 @@
+# Tempo Rust workspace root.
+#
+# Shared settings for tempo-core.
+# tempo-core is the default member; wasm has a separate workspace.
+
+[workspace]
+resolver = "2"
+members = [
+    "core",
+]
+default-members = [
+    "core",
+]
+
+# Workspace-level package metadata that individual crates inherit.
+# Each crate can override by setting the field explicitly.
+[workspace.package]
+version = "1.0.0-rc.1"
+edition = "2021"
+rust-version = "1.75"  # MSRV (minimum supported Rust version)
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/TempoFRC/Tempo"
+homepage = "https://tempo-frc.github.io"
+
+# Shared dependency pins. Crates reference these via `workspace = true`.
+[workspace.dependencies]
+# TOML game packs and serde-derived `.tempo-auto` JSON serialization.
+serde = { version = "1.0", features = ["derive"] }
+# float_roundtrip preserves full-precision wrapper doubles in sequencing JSON.
+# The default parser can differ by one ULP on 17-significant-digit decimals;
+# a one-bit radius difference changes replan corner choices (sequencer
+# differential fuzzer, seed 1068).
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+toml = "0.8"
+
+# Error handling
+thiserror = "1.0"
+
+# Testing
+approx = "0.5"  # float comparisons in assertions
+
+
+# Release profile tuning.
+#
+# Shared across all crates in the workspace. LTO and single codegen unit
+# give the optimizer the most room to inline across module boundaries,
+# which matters for the trajectory-follower hot path.
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+debug = 0
+panic = "unwind"
+
+# Development profile
+[profile.dev]
+opt-level = 0
+debug = true
+
+# Cross-compilation targets for FRC field controllers.
+#
+# roboRIO (WPILib 2026 and earlier): 32-bit ARM, Linux.
+#   rustup target add arm-unknown-linux-gnueabi
+#   cargo build --target arm-unknown-linux-gnueabi --release
+#
+# Systemcore (WPILib 2027+): 64-bit ARM, Linux. Replaces roboRIO.
+#   rustup target add aarch64-unknown-linux-gnu
+#   cargo build --target aarch64-unknown-linux-gnu --release
+#
+# Both targets produce a cdylib (libsystemcore.so / libtempo_core.so) that
+# the Java JNA loader picks up by platform-specific path.
+#
+# FFI lengths/counts use `u32` on both targets, matching Java's 32-bit `int`.
+# Fixed width avoids register-alignment mismatches between 32-bit roboRIO
+# and 64-bit Systemcore.

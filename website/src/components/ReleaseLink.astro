@@ -1,0 +1,11 @@
+---
+// A release address from src/installLinks.ts: a link while the address is
+// published, the pending text while it is empty. `show="url"` prints the
+// address itself, for a reader who pastes it.
+import { pendingText, type ReleaseLink } from '../installLinks';
+interface Props { link: ReleaseLink; show?: 'label' | 'url' }
+const { link, show = 'label' } = Astro.props;
+---
+{link.url
+  ? (show === 'url' ? <a href={link.url}><code>{link.url}</code></a> : <a href={link.url}>{link.label}</a>)
+  : <span class="pending-link">{pendingText}</span>}

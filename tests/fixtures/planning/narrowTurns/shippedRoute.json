@@ -1,0 +1,82 @@
+{
+  "java": "Composer newPath = Composer\n    .startAt(new Pose2d(13.845, 4.601, 0))\n    .resetOdometry(true)\n    .originAlliance(Alliance.BLUE)\n    .to(8.2, 6.871, new Rotation2d(-0.208))\n        .noNarrowTurns()\n    .to(2.473, 4.414, new Rotation2d(-2.111))\n        .noNarrowTurns()\n    .to(6.095, 3.27, new Rotation2d(0))\n        .noNarrowTurns()\n    .to(9.18, 2.466);",
+  "request": {
+    "obstacle_margin_m": 0.1,
+    "alliance": 0,
+    "start": {
+      "x": 13.845,
+      "y": 4.601,
+      "heading": 0
+    },
+    "targets": [
+      {
+        "x": 8.2,
+        "y": 6.871,
+        "no_narrow_turns": true
+      },
+      {
+        "x": 2.473,
+        "y": 4.414,
+        "no_narrow_turns": true
+      },
+      {
+        "x": 6.095,
+        "y": 3.27,
+        "no_narrow_turns": true
+      },
+      {
+        "x": 9.18,
+        "y": 2.466
+      }
+    ],
+    "constraints": {
+      "max_velocity_mps": 5.041605988309895,
+      "max_acceleration_mps2": 10.791000000000002,
+      "max_centripetal_mps2": 10.791000000000002,
+      "start_velocity_mps": 0,
+      "end_velocity_mps": 0
+    },
+    "drivetrain": 0,
+    "track_m": 0.6096,
+    "samples": 2001,
+    "max_angular_velocity_rad_s": 12.759319192572057,
+    "max_angular_acceleration_rad_s2": 58.6597507573203,
+    "keyframes": [
+      {
+        "seg": 1,
+        "at": 1,
+        "angle": -0.208
+      },
+      {
+        "seg": 2,
+        "at": 1,
+        "angle": -2.111
+      },
+      {
+        "seg": 3,
+        "at": 1,
+        "angle": 0
+      }
+    ],
+    "footprint": {
+      "vertices": [
+        [
+          0.41275,
+          0.41275
+        ],
+        [
+          -0.41275,
+          0.41275
+        ],
+        [
+          -0.41275,
+          -0.41275
+        ],
+        [
+          0.41275,
+          -0.41275
+        ]
+      ]
+    }
+  }
+}

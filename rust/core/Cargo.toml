@@ -1,0 +1,30 @@
+# Field model, pathfinder, trajectory generator, replanner and follower.
+# The C ABI serves Java (JNA), Python and C++ bindings.
+
+[package]
+name = "tempo-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Core pathfinding, trajectory generation, and trajectory following for the Tempo FRC framework."
+
+[lib]
+# cdylib serves native bindings; rlib supports Rust callers and unit tests.
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+thiserror = { workspace = true }
+
+# No JNI dependency: the Java binding reaches the library through JNA, so
+# tempo-core compiles on any platform without a C toolchain.
+
+[dev-dependencies]
+approx = { workspace = true }

@@ -1,0 +1,242 @@
+---
+title: API overview
+description: Tempo's classes, the order a robot program calls them in, and the types each language passes across.
+---
+
+import CodeTabs from '../../../components/CodeTabs.astro';
+import YearTabs from '../../../components/YearTabs.astro';
+import LangOnly from '../../../components/LangOnly.astro';
+
+Java, Python and C++ use the same class names, apart from a few C++ spellings
+noted on each page (`DcMotor`, `PidConstants`). Methods are camelCase in Java
+and snake_case in Python and C++.
+
+<LangOnly langs="cpp">
+
+These C++ names are capitalized, and every other C++ method is snake_case
+(`Arrival::through(0.8)`, `Arrival::pause(0.5)`):
+
+- `Bias::Toward`
+- `Arrival::Through()` and `Arrival::Stop()`, which stand for Java's `THROUGH` and
+  `STOP` constants
+- the `tempo::Pose` factories and methods (`Pose::At`, `Pose::Named`, `Pose::Capture`),
+  declared in `<tempo/wpi/Pose.h>`
+- the `SwerveModules` vendor factories (`SDS::MK4i`, `REV::MaxSwerve`) and
+  `GamePacks::REBUILT_2026()`
+- enum values such as `Alliance::Blue` and the module gears
+
+</LangOnly>
+
+These imports cover a simple auto:
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.Bias;
+import com.tempo.Composer;
+import com.tempo.Condition;
+import com.tempo.Speed;
+import com.tempo.Tempo;
+import com.tempo.TempoAutos;
+import com.tempo.config.TempoConfig;
+import com.tempo.wpi.Setlist;
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+from tempo import Bias, Composer, Condition, Speed, Tempo, TempoAutos
+from tempo import TempoConfig
+from tempo.wpi import Setlist
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <tempo/Tempo.h>
+#include <tempo/wpi/Setlist.h>
+#include <tempo/wpi/TempoAutos.h>
+```
+  </Fragment>
+</CodeTabs>
+
+## Classes
+
+| Class | Purpose |
+|---|---|
+| [Tempo](/reference/api/tempo/) | Setup, the drivetrain methods, `update` and point-to-point drives |
+| [TempoConfig](/reference/api/tempo-config/) and its settings | Drivetrain, footprint, limits, replanning, gains, terrain and planning ([Configuration](/reference/api/configuration/)) |
+| [Composer](/reference/api/composer/) | A route: a start, waypoints and options per leg |
+| [Setlist](/reference/api/setlist/) | An auto: routes, commands, waits, groups and branches |
+| [TempoAutos](/reference/api/tempo-autos/) | Named autos and the dashboard chooser |
+| [TempoLogging](/reference/api/tempo-logging/) | The items Tempo logs and the sink that receives them |
+| [Condition](/reference/api/condition/) | A moment along a leg or a state, for hooks, aims and branches |
+| [Bias](/reference/api/bias/) | The curve's direction through a waypoint |
+| [Speed](/reference/api/segment/) | Named speed levels and `TrajectoryConstraints` |
+| [Arrival](/reference/api/junction/) | Carry speed, stop or pause at a target |
+| [Region, Zone, Terrain](/reference/api/regions/) | Shapes to avoid or stay inside, and terrain to cross |
+| [Control](/reference/api/follow-mode/) | The path follower for a leg |
+| [Alliance](/reference/api/alliance/) | The alliance a route is authored for and the one the robot runs as |
+| [Field](/reference/api/mirroring/) | `Field.mirror` flips a pose to the other alliance. `Field` also reads the field's center and size and tests a point against a zone |
+| [GamePack](/reference/api/game-pack/) | The loaded field, with its elements and point queries ([file format](/reference/formats/game-pack-toml/)) |
+| [MeasuredConfigs and TempoCalibration](/reference/api/measured-limits/) | Limits measured on the robot, and the calibration autos that measure them |
+| [SimRun](/reference/api/simulation/) | A simulated run for tests |
+| [PathFollower](/reference/api/path-follower/) | A team's own controller for a leg |
+| [Replanner](/reference/api/replanner/) | The low-level planner and follower for one leg |
+| [TempoAuto](/reference/api/tempo-auto/) | One run of an auto and its phases. Robot code doesn't build one |
+| [Pose](/reference/api/tempo-auto/#named-poses) | Named poses saved in the deploy folder |
+
+## Terms
+
+- **Route**: what a `Composer` builds, a start pose and the waypoints after it.
+- **Path**: the planned curve the robot follows.
+- **Leg**: the drive to one waypoint. A few API names call it a segment (`skippedSegments()`).
+- **Planning unit**: one independently planned leg, or several consecutive legs that
+  share one trajectory.
+- **Auto**: a route or Setlist you can run. A named one can go on a chooser. Both are
+  an `Auto`, the type of a chooser's pick, with `schedule()`, `start()`,
+  `isFinished()`, `cancel()` and `warmup()`.
+- **Hook**: a command attached to a leg.
+- **Recovery**: the command a leg's `runOnFailure` starts.
+
+## Lifecycle
+
+1. Build the config: `new TempoConfig()` and a chain of `with` calls
+   ([Configure the robot](/getting-started/robot-setup/)).
+2. Set up once at robot start: `Tempo.configure(...)` (`tempo::wpi::configure(...)` in C++)
+   ([Connect the drivetrain](/getting-started/wpilib-wiring/)).
+3. Write routes with `Composer` and autos with `Setlist` at startup.
+4. Name the autos you want on the chooser with `Composer.named(...)` or `Setlist.named(...)`.
+5. Put them on a chooser with `TempoAutos.chooser()`, or add them to your own
+   ([Your own chooser](/reference/api/tempo-autos/#your-own-chooser)).
+6. While the robot is disabled, Tempo plans the auto picked on the `TempoAutos` chooser
+   ahead of the run. With any other chooser, pass the pick to
+   [`TempoAutos.prePlan(...)`](/reference/api/tempo-autos/#lookup), or call the picked
+   auto's `warmup()` from `disabledPeriodic`.
+   <LangOnly langs="java" inline>A Java robot also warms Tempo up at boot without a call, and [`Tempo.warmup()`](/reference/api/tempo/#warm-up-java) does the same in simulation.</LangOnly>
+   <LangOnly langs="python" inline>Python's [`Tempo.warmup()`](/reference/api/tempo/#warm-up-python) at boot is separate, and does the imports and planner setup the first auto would otherwise do.</LangOnly>
+7. Schedule the picked auto when autonomous starts, or `start()` it.
+8. The command scheduler runs it. Without a scheduler, call `Tempo.update()` every
+   loop ([Schedule and cancel](/robot-code/scheduling/)).
+
+<span id="java-package-map"></span>
+
+## Packages and headers
+
+| Language | Authoring and runtime | Configuration | WPILib adapters |
+|---|---|---|---|
+| Java | `com.tempo` | `com.tempo.config` | `com.tempo.wpi` (`Setlist`, `Step`) |
+| Python | `tempo` | `tempo` | `tempo.wpi` |
+| C++ | `tempo::`, `<tempo/...>` | `tempo::`, `<tempo/Tempo.h>` | `tempo::wpi::`, `<tempo/wpi/...>` |
+
+Import Tempo's `Alliance`, because WPILib's `DriverStation.Alliance` is a
+different enum. Tempo's Java packages are `com.tempo` on both WPILib years.
+
+<YearTabs>
+  <Fragment slot="y2026">
+
+<LangOnly langs="java">
+
+WPILib's Java packages are `edu.wpi.first...`.
+
+</LangOnly>
+<LangOnly langs="python">
+
+Python uses RobotPy 2026.
+
+</LangOnly>
+<LangOnly langs="cpp">
+
+C++ uses `frc::` and `frc2::`.
+
+</LangOnly>
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+<LangOnly langs="java">
+
+WPILib's Java packages are `org.wpilib...`, and `ChassisSpeeds` becomes
+`ChassisVelocities`.
+
+</LangOnly>
+<LangOnly langs="python">
+
+Python uses RobotPy 2027.
+
+</LangOnly>
+<LangOnly langs="cpp">
+
+C++ uses Tempo's compatibility aliases.
+
+</LangOnly>
+
+See [2026 vs 2027](/getting-started/wpilib-years/).
+
+  </Fragment>
+</YearTabs>
+
+## Geometry and units
+
+| Boundary | Java | Python | C++ |
+|---|---|---|---|
+| Route poses and points | WPILib `Pose2d`, `Translation2d` | RobotPy `Pose2d`, `Translation2d`, tuples or numbers | `frc::Pose2d`, `frc::Translation2d`, or numbers |
+| Headings | radians, `Rotation2d`, `Angle` | radians or `Rotation2d` | radians, `frc::Rotation2d`, or units where an overload says so |
+| The drivetrain's pose methods | `Pose2d` | `Pose2d` | `frc::Pose2d` |
+| The drivetrain's speeds, robot-relative | `ChassisSpeeds` | `ChassisSpeeds` | `frc::ChassisSpeeds` |
+
+Distances are meters, times are seconds, and a plain-number angle is radians.
+
+<LangOnly langs="java">
+
+Java methods also take WPILib measures (`Meters.of(...)`, `Seconds.of(...)`)
+where the signature says so, and a few take only a measure:
+`giveUpAfter(Seconds.of(2.0))` compiles and `giveUpAfter(2.0)` doesn't.
+
+</LangOnly>
+<LangOnly langs="python">
+
+Python takes numbers, often with a unit suffix in the parameter name.
+
+</LangOnly>
+<LangOnly langs="cpp">
+
+C++ takes numbers, or WPILib unit types such as `180_deg` and `0.8_m` where an overload
+says so. The literals need no `using` line, because WPILib's units headers end with a
+global `using namespace units::literals;` (`wpi::units::literals` on 2027).
+
+C++ reads the poses and speeds of `Replanner`, `SimRun` and a `ControlContext` through
+`<tempo/wpi/Geometry.h>`, such as `tempo::wpi::robot_pose(ctx)`.
+
+</LangOnly>
+
+<LangOnly langs="python cpp">
+
+## Python and C++ notes
+
+<LangOnly langs="python">
+
+Python takes `None` where Java takes `null`. Each Tempo Python package (a `.whl` file)
+depends on its year's RobotPy, and the command scheduler also needs
+`robotpy-commands-v2`. RobotPy keeps WPILib spellings such as
+`DCMotor.krakenX60FOC(...)` on 2026 and 2027 alpha-6, and uses snake_case
+(`DCMotor.kraken_x60_foc(...)`) on alpha-7 and beyond.
+
+</LangOnly>
+<LangOnly langs="cpp">
+
+The C++ core under `tempo::` is WPILib-free, the adapter is `tempo::wpi::`, and
+`tempo::wpilib::` aliases the selected year's WPILib types (`frc::Pose2d` on 2026).
+
+| C++ call | Ownership |
+|---|---|
+| `route.run_after(command.get())` and other hooks | Composer borrows the pointer, so keep the `CommandPtr` alive across every run |
+| `setlist.drive(route).run(0, 1, command.get())` | The Setlist borrows the pointer |
+| `setlist.then(std::move(command))`, group members | The adapter takes ownership |
+| `chooser.AddOption(name, command.get())` | The chooser borrows the pointer |
+
+The pointer from `.get()` on a temporary `CommandPtr` is invalid once the expression
+ends. A C++ `Composer` can't be copied, so finish the chain before moving it, and keep
+every route a Setlist uses alive.
+
+</LangOnly>
+
+</LangOnly>

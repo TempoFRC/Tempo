@@ -1,0 +1,111 @@
+/* the Appearance tab: the theme picker, one row per theme with its actions,
+   and the theme editor's rows. */
+.color-theme__actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.color-theme__in-use {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.color-settings__note,
+.color-settings__status {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+  line-height: 1.5;
+}
+
+/* the editor's top bar: Back to themes and a note. */
+.app-settings-topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-settings-topbar__note {
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.theme-editor__preview {
+  display: block;
+  width: 220px;
+}
+
+.theme-editor__preview .theme-preview {
+  margin: 4px 0;
+}
+
+.theme-editor__warnings {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.theme-editor__warnings li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 14px;
+  box-sizing: border-box;
+  color: var(--text-heading);
+  font-size: var(--fs-base);
+}
+
+.theme-editor__warnings li + li {
+  border-top: var(--border-hair);
+}
+
+.theme-editor__warnings .icon {
+  flex: 0 0 auto;
+  color: var(--state-warn);
+}
+
+.color-row__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* the swatch is the system color picker, drawn as a 22px square. */
+.color-row__picker {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  background: none;
+  cursor: pointer;
+}
+
+.color-row__picker::-webkit-color-swatch-wrapper { padding: 0; }
+.color-row__picker::-webkit-color-swatch { border: 0; border-radius: 3px; }
+.color-row__picker::-moz-color-swatch { border: 0; border-radius: 3px; }
+
+.color-row__hex {
+  box-sizing: border-box;
+  width: 92px;
+  height: 28px;
+  padding: 0 8px;
+  border: var(--border-hair);
+  border-radius: var(--radius-sm);
+  background: var(--surface-app);
+  color: var(--text-heading);
+  font: var(--fs-small)/1.2 var(--font-mono);
+  text-align: right;
+}
+
+.color-row__hex:focus {
+  border-color: var(--tempo-accent);
+  outline: none;
+}

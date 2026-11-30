@@ -1,0 +1,7 @@
+.terrain-crossings { display: flex; flex-direction: column; gap: 10px; }
+.terrain-crossing { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--tempo-line); border-radius: var(--radius-md); min-width: 0; }
+.terrain-crossing__header { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.terrain-crossing__ordinal { color: var(--tempo-muted); font-size: var(--fs-micro); min-width: 12px; }
+.terrain-crossing__coordinates { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 6px 12px; }
+.terrain-crossing__heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.terrain-crossing__error { color: var(--tempo-red); font-size: var(--fs-small); overflow-wrap: anywhere; }

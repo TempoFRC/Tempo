@@ -1,0 +1,154 @@
+# REBUILT 2026 -- real field geometry for the welded field.
+#
+# Obstacle positions computed using the relationships documented in
+# FRC 6328's FieldConstants.java.
+#
+# Field origin: WPILib 2026 "always blue" -- (0, 0) is at the blue alliance
+# DS bottom-left corner (from blue driver POV). +X points toward red
+# alliance, +Y points toward the opposite (scoring table) side.
+
+[meta]
+name = "REBUILT 2026"
+year = 2026
+schemaVersion = 1
+tempoVersion = "^1.0"
+
+[field]
+lengthM = 16.541
+widthM = 8.069
+origin = "alwaysBlue"
+
+# Hubs -- hexagonal scoring structures, one per alliance, symmetric about
+# field center. Modeled as polygons (flat face toward own DS).
+
+[[field.obstacles]]
+id = "hubBlue"
+type = "polygon"
+verticesM = [
+    [5.2292, 4.3831],
+    [4.6256, 4.7316],
+    [4.0220, 4.3831],
+    [4.0220, 3.6861],
+    [4.6256, 3.3376],
+    [5.2292, 3.6861],
+]
+alliance = "blue"
+
+[[field.obstacles]]
+id = "hubRed"
+type = "polygon"
+verticesM = [
+    [12.8746, 4.3831],
+    [12.2710, 4.7316],
+    [11.6674, 4.3831],
+    [11.6674, 3.6861],
+    [12.2710, 3.3376],
+    [12.8746, 3.6861],
+]
+alliance = "red"
+
+# Towers -- climb structures against each alliance's DS wall.
+
+[[field.obstacles]]
+id = "towerBlue"
+type = "rectangle"
+minM = [0.0, 3.3361]
+maxM = [1.1052, 4.5871]
+alliance = "blue"
+
+[[field.obstacles]]
+id = "towerRed"
+type = "rectangle"
+minM = [15.4358, 3.3361]
+maxM = [16.5410, 4.5871]
+alliance = "red"
+
+# Bumps -- ridges spanning the area between hub and DS wall.
+# Treated as obstacles so Tempo routes around them by default.
+
+[[field.obstacles]]
+id = "bumpBlueLeft"
+type = "rectangle"
+minM = [3.6985, 4.6381]
+maxM = [5.5527, 6.4770]
+alliance = "blue"
+
+[[field.obstacles]]
+id = "bumpBlueRight"
+type = "rectangle"
+minM = [3.6985, 1.5920]
+maxM = [5.5527, 3.4311]
+alliance = "blue"
+
+[[field.obstacles]]
+id = "bumpRedLeft"
+type = "rectangle"
+minM = [11.3439, 4.6381]
+maxM = [13.1981, 6.4770]
+alliance = "red"
+
+[[field.obstacles]]
+id = "bumpRedRight"
+type = "rectangle"
+minM = [11.3439, 1.5920]
+maxM = [13.1981, 3.4311]
+alliance = "red"
+
+# Outposts
+
+[[field.obstacles]]
+id = "outpostBlue"
+type = "rectangle"
+minM = [0.0, 0.45]
+maxM = [0.8, 1.30]
+alliance = "blue"
+
+[[field.obstacles]]
+id = "outpostRed"
+type = "rectangle"
+minM = [15.7410, 6.7690]
+maxM = [16.5410, 7.6190]
+alliance = "red"
+
+# Avoid zones -- all zones apply to all robots equally (no per-alliance
+# filtering). Add custom zones in code via Composer.addAvoidZone(...).
+
+# Zones
+
+[[field.zones]]
+id = "neutralZone"
+type = "rectangle"
+minM = [5.2000, 0.0]
+maxM = [11.3000, 8.069]
+
+[[field.zones]]
+id = "allianceZoneBlue"
+type = "rectangle"
+minM = [0.0, 0.0]
+maxM = [4.0219, 8.069]
+
+[[field.zones]]
+id = "allianceZoneRed"
+type = "rectangle"
+minM = [12.5192, 0.0]
+maxM = [16.541, 8.069]
+
+# Alliance mirroring -- REBUILT has 180 deg rotational symmetry.
+
+[mirroring.alliance]
+strategy = "centerRotate"
+fieldCenterM = [8.2705, 4.0345]
+
+[mirroring.naming]
+allianceSwaps = [
+    { from = "hubBlue",       to = "hubRed" },
+    { from = "towerBlue",     to = "towerRed" },
+    { from = "bumpBlueLeft",  to = "bumpRedLeft" },
+    { from = "bumpBlueRight", to = "bumpRedRight" },
+    { from = "outpostBlue",   to = "outpostRed" },
+    { from = "allianceZoneBlue", to = "allianceZoneRed" },
+]
+symmetrySwaps = [
+    { from = "bumpBlueLeft",  to = "bumpBlueRight" },
+    { from = "bumpRedLeft",   to = "bumpRedRight" },
+]

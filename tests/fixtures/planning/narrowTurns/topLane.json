@@ -1,0 +1,146 @@
+{
+  "robot_radius_m": 0.583716647869495,
+  "request": {
+    "alliance": 0,
+    "start": {
+      "x": 0.94,
+      "y": 7.489,
+      "heading": 0
+    },
+    "targets": [
+      {
+        "x": 7.413,
+        "y": 7.489,
+        "no_narrow_turns": true
+      }
+    ],
+    "constraints": {
+      "max_velocity_mps": 5.041605988309895,
+      "max_acceleration_mps2": 10.791000000000002,
+      "max_centripetal_mps2": 10.791000000000002,
+      "max_angular_velocity_rad_s": 12.759319192572057,
+      "max_angular_acceleration_rad_s2": 58.6597507573203
+    },
+    "keyframes": [
+      {
+        "seg": 1,
+        "at": 1,
+        "angle": -1.11
+      }
+    ],
+    "footprint": {
+      "vertices": [
+        [
+          0.41275,
+          0.41275
+        ],
+        [
+          -0.41275,
+          0.41275
+        ],
+        [
+          -0.41275,
+          -0.41275
+        ],
+        [
+          0.41275,
+          -0.41275
+        ]
+      ]
+    },
+    "samples": 2001
+  },
+  "warning": "Leg 1: moved inward from the field edge to finish the turn safely.",
+  "route": {
+    "schema": "tempo.sequencing-route/v1",
+    "route": "single-leg",
+    "originAlliance": "BLUE",
+    "runtimeAllianceForTrace": "BLUE",
+    "startPose": [
+      0.94,
+      7.489,
+      0
+    ],
+    "config": {
+      "robotRadiusM": 0.583716647869495,
+      "gains": [
+        3.0,
+        0.0,
+        0.1,
+        4.0,
+        0.0,
+        0.1
+      ],
+      "replan": {
+        "enabled": false,
+        "trackingErrorThresholdM": 0.25,
+        "minIntervalS": 0.1,
+        "blendDurationS": 0.25,
+        "asyncReplan": false
+      },
+      "translationTolM": 0.05,
+      "rotationTolRad": 0.05235987755982989,
+      "preplanAhead": 2,
+      "maxAngularVelocityRadS": 12.759319192572057,
+      "followerLatencyS": 0.0,
+      "footprint": [
+        [
+          0.41275,
+          0.41275
+        ],
+        [
+          -0.41275,
+          0.41275
+        ],
+        [
+          -0.41275,
+          -0.41275
+        ],
+        [
+          0.41275,
+          -0.41275
+        ]
+      ],
+      "footprintPlainCircle": false,
+      "planningMode": "replay",
+      "maxAngularAccelerationRadS2": 58.6597507573203
+    },
+    "avoidZoneMask": "0",
+    "segments": [
+      {
+        "target": [
+          7.413,
+          7.489
+        ],
+        "constraints": [
+          5.041605988309895,
+          10.791000000000002,
+          10.791000000000002,
+          0,
+          0,
+          0
+        ],
+        "rotation": {
+          "startHeadingRad": 0.0,
+          "faceTravel": false,
+          "keyframes": [
+            [
+              1,
+              -1.11,
+              null
+            ]
+          ]
+        },
+        "runBefore": [],
+        "runDuring": [],
+        "runAfter": [],
+        "triggers": [],
+        "hasUntil": false,
+        "followBase": "TRAJECTORY",
+        "followScalar": 0.0,
+        "curveStyle": "SMOOTH",
+        "noNarrowTurns": true
+      }
+    ]
+  }
+}

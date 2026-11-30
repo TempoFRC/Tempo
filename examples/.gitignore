@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.robotpy/
+.installed_packages
+
+# GradleRIO / Gradle
+.gradle/
+build/
+bin/
+*.class
+
+# WPILib sim
+ctre_sim/
+networktables.json*
+simgui*.json
+
+# Template files kept as the templates ship them
+!.vscode/
+!/java/2026/yagsl_swerve/networktables.json
+!/java/2026/yagsl_swerve/simgui.json

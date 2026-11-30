@@ -1,0 +1,234 @@
+{
+  "schema": "tempo.wpilib-geometry/v1",
+  "about": "Public geometry in every binding is WPILib's: Java edu.wpi.first.math.geometry (org.wpilib.math.geometry on 2027), robotpy wpimath.geometry, C++ frc:: (wpi::math:: on 2027). Tempo's own pose, point and speeds types are internal. A WPILib value converts to the internal one with x, y and every speed component bit for bit; a heading converts to wrappedBits, the core's wrap_pi of the input. Where the season's Rotation2d keeps the radians it was built from (2026 in Java, C++ and robotpy), headingBits survives a WPILib round trip unchanged; the 2027 Rotation2d keeps only its sine and cosine and reads the angle back through atan2. bannedPublicTypes lists, per binding, the names no line of tests/fixtures/api/<binding>.txt may contain as a whole word, unless the occurrence directly follows one of allowedQualifiers or the line starts with one of exemptPrefixes. Each binding's surface test and the API snapshot extractor read it.",
+  "bannedPublicTypes": {
+    "java": {
+      "names": [
+        "com.tempo.Pose2d",
+        "com.tempo.RobotSpeeds",
+        "Point2d",
+        "RobotSpeeds",
+        "CorePose",
+        "CoreSpeeds"
+      ],
+      "allowedQualifiers": [],
+      "exemptPrefixes": []
+    },
+    "python": {
+      "names": [
+        "Pose2d",
+        "Point2d",
+        "RobotSpeeds",
+        "to_tempo_pose",
+        "to_wpi_pose",
+        "to_wpi_poses",
+        "to_tempo_speeds",
+        "to_wpi_speeds"
+      ],
+      "allowedQualifiers": [],
+      "exemptPrefixes": []
+    },
+    "cpp": {
+      "names": [
+        "Pose2d",
+        "Point2d",
+        "RobotSpeeds",
+        "to_tempo_pose",
+        "to_wpi_pose",
+        "to_wpi_poses",
+        "to_tempo_speeds",
+        "to_wpi_speeds",
+        "ToTempo"
+      ],
+      "allowedQualifiers": [
+        "wpilib::",
+        "frc::",
+        "math::"
+      ],
+      "exemptPrefixes": [
+        "wpi/WpiCompat.h ::",
+        "detail/"
+      ]
+    }
+  },
+  "poses": [
+    {
+      "xM": 1.5,
+      "yM": 6.5,
+      "headingRad": 0.0,
+      "xBits": "3ff8000000000000",
+      "yBits": "401a000000000000",
+      "headingBits": "0000000000000000",
+      "wrappedRad": 0.0,
+      "wrappedBits": "0000000000000000"
+    },
+    {
+      "xM": 13.845,
+      "yM": 4.601,
+      "headingRad": 0.5,
+      "xBits": "402bb0a3d70a3d71",
+      "yBits": "4012676c8b439581",
+      "headingBits": "3fe0000000000000",
+      "wrappedRad": 0.5,
+      "wrappedBits": "3fe0000000000000"
+    },
+    {
+      "xM": 8.27,
+      "yM": 4.035,
+      "headingRad": -1.25,
+      "xBits": "40208a3d70a3d70a",
+      "yBits": "401023d70a3d70a4",
+      "headingBits": "bff4000000000000",
+      "wrappedRad": -1.25,
+      "wrappedBits": "bff4000000000000"
+    },
+    {
+      "xM": 0.1,
+      "yM": 0.2,
+      "headingRad": 3.141592653589793,
+      "xBits": "3fb999999999999a",
+      "yBits": "3fc999999999999a",
+      "headingBits": "400921fb54442d18",
+      "wrappedRad": 3.141592653589793,
+      "wrappedBits": "400921fb54442d18"
+    },
+    {
+      "xM": 1.5,
+      "yM": 6.5,
+      "headingRad": -3.141592653589793,
+      "xBits": "3ff8000000000000",
+      "yBits": "401a000000000000",
+      "headingBits": "c00921fb54442d18",
+      "wrappedRad": -3.141592653589793,
+      "wrappedBits": "c00921fb54442d18"
+    },
+    {
+      "xM": 13.845,
+      "yM": 4.601,
+      "headingRad": 2.232678794815,
+      "xBits": "402bb0a3d70a3d71",
+      "yBits": "4012676c8b439581",
+      "headingBits": "4001dc86b3319ffd",
+      "wrappedRad": 2.232678794815,
+      "wrappedBits": "4001dc86b3319ffd"
+    },
+    {
+      "xM": 8.27,
+      "yM": 4.035,
+      "headingRad": -2.193243390238891,
+      "xBits": "40208a3d70a3d70a",
+      "yBits": "401023d70a3d70a4",
+      "headingBits": "c0018bc330c9f420",
+      "wrappedRad": -2.193243390238891,
+      "wrappedBits": "c0018bc330c9f420"
+    },
+    {
+      "xM": 0.1,
+      "yM": 0.2,
+      "headingRad": 7.0,
+      "xBits": "3fb999999999999a",
+      "yBits": "3fc999999999999a",
+      "headingBits": "401c000000000000",
+      "wrappedRad": 0.7168146928204138,
+      "wrappedBits": "3fe6f0255dde9740"
+    },
+    {
+      "xM": 1.5,
+      "yM": 6.5,
+      "headingRad": -7.0,
+      "xBits": "3ff8000000000000",
+      "yBits": "401a000000000000",
+      "headingBits": "c01c000000000000",
+      "wrappedRad": -0.7168146928204138,
+      "wrappedBits": "bfe6f0255dde9740"
+    },
+    {
+      "xM": 13.845,
+      "yM": 4.601,
+      "headingRad": 2.232678794815,
+      "xBits": "402bb0a3d70a3d71",
+      "yBits": "4012676c8b439581",
+      "headingBits": "4001dc86b3319ffd",
+      "wrappedRad": 2.232678794815,
+      "wrappedBits": "4001dc86b3319ffd"
+    },
+    {
+      "xM": 8.27,
+      "yM": 4.035,
+      "headingRad": 2.830912892753,
+      "xBits": "40208a3d70a3d70a",
+      "yBits": "401023d70a3d70a4",
+      "headingBits": "4006a5b5a8a19754",
+      "wrappedRad": 2.830912892753,
+      "wrappedBits": "4006a5b5a8a19754"
+    },
+    {
+      "xM": 0.1,
+      "yM": 0.2,
+      "headingRad": 0.052664642533,
+      "xBits": "3fb999999999999a",
+      "yBits": "3fc999999999999a",
+      "headingBits": "3faaf6dc2aab6666",
+      "wrappedRad": 0.052664642533,
+      "wrappedBits": "3faaf6dc2aab6666"
+    }
+  ],
+  "points": [
+    {
+      "xM": 2.5,
+      "yM": 4.0,
+      "xBits": "4004000000000000",
+      "yBits": "4010000000000000"
+    },
+    {
+      "xM": 13.845,
+      "yM": 4.601,
+      "xBits": "402bb0a3d70a3d71",
+      "yBits": "4012676c8b439581"
+    },
+    {
+      "xM": 0.0,
+      "yM": 0.0,
+      "xBits": "0000000000000000",
+      "yBits": "0000000000000000"
+    },
+    {
+      "xM": 16.54,
+      "yM": 8.069,
+      "xBits": "40308a3d70a3d70a",
+      "yBits": "40202353f7ced917"
+    },
+    {
+      "xM": 4.625,
+      "yM": 4.035,
+      "xBits": "4012800000000000",
+      "yBits": "401023d70a3d70a4"
+    }
+  ],
+  "speeds": [
+    {
+      "vxMps": 0.0,
+      "vyMps": 0.0,
+      "omegaRadPerSec": 0.0,
+      "vxBits": "0000000000000000",
+      "vyBits": "0000000000000000",
+      "omegaBits": "0000000000000000"
+    },
+    {
+      "vxMps": 1.25,
+      "vyMps": -0.5,
+      "omegaRadPerSec": 0.75,
+      "vxBits": "3ff4000000000000",
+      "vyBits": "bfe0000000000000",
+      "omegaBits": "3fe8000000000000"
+    },
+    {
+      "vxMps": 4.1,
+      "vyMps": 0.3,
+      "omegaRadPerSec": -3.2,
+      "vxBits": "4010666666666666",
+      "vyBits": "3fd3333333333333",
+      "omegaBits": "c00999999999999a"
+    }
+  ]
+}

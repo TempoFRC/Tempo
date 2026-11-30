@@ -1,0 +1,42 @@
+/* property groups share spacing across the authoring screens. */
+.isec { padding: 20px; border-bottom: 1px solid var(--border-subtle); min-width: 0; }
+.isec:last-child { border-bottom: 0; }
+.isec__head { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; min-height: 20px; }
+.isec__title {
+  font: var(--text-heading-font);
+  color: var(--text-heading);
+  margin: 0;
+}
+.isec__title-text { display: inline; margin: 0; font: inherit; color: inherit; }
+.isec__right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.isec__body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.isec__hint { margin: 0; color: var(--text-muted); font-size: var(--fs-micro); line-height: 1.5; }
+.isec__error { margin: 0; color: var(--state-danger); font-size: var(--fs-micro); line-height: 1.5; }
+
+/* A row: label left, control right. Same vocabulary as FormRow, denser. */
+.irow { display: grid; grid-template-columns: minmax(100px, 42%) minmax(0, 1fr); align-items: center; gap: 12px; min-height: 32px; }
+.irow__label { color: var(--text-body); font-size: var(--fs-small); display: inline-flex; align-items: center; gap: 4px; }
+.irow--stack { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+
+/* option cards for a small set of mutually exclusive modes, each with a one-line meaning. */
+.ichoice { display: grid; gap: 6px; }
+.ichoice__card {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-control);
+  text-align: left;
+  color: var(--text-body);
+  cursor: pointer;
+  transition: var(--transition-control);
+}
+.ichoice__card:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+.ichoice__card[aria-checked="true"] { border-color: var(--tempo-accent); background: var(--tint-accent-08); }
+.ichoice__dot { width: 12px; height: 12px; margin-top: 3px; border-radius: 50%; border: 1.5px solid var(--tempo-faint); }
+.ichoice__card[aria-checked="true"] .ichoice__dot { border-color: var(--tempo-accent); background: var(--tempo-accent); box-shadow: inset 0 0 0 2.5px var(--surface-control); }
+.ichoice__title { font-size: var(--fs-base); font-weight: var(--fw-medium); color: var(--tempo-white); }
+.ichoice__desc { font-size: var(--fs-small); color: var(--text-muted); line-height: 1.45; margin-top: 4px; }

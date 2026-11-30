@@ -1,0 +1,26 @@
+[meta]
+name = "REEFSCAPE 2025"
+year = 2025
+version = 1
+
+[field]
+lengthM = 17.548
+widthM = 8.052
+origin = "alwaysBlue"
+symmetry = "rotational"
+
+[[obstacles]]
+id = "bargePost"
+shape = "cRectangle"
+centerM = [8.774, 4.026]
+lengthM = 0.61
+widthM = 0.61
+mirror = false
+
+[[obstacles]]
+id = "reef"
+shape = "polygon"
+sides = 6
+centerM = [4.489, 4.026]
+diameterM = 1.663
+rotationDeg = 0

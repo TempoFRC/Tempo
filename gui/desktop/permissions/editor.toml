@@ -1,0 +1,35 @@
+[[permission]]
+identifier = "allow-editor-commands"
+description = "Allows workspace persistence, code synchronization, path selection, the practice robot project, startup reporting, and release updates."
+commands.allow = [
+    "write_file",
+    "read_file",
+    "read_code_file",
+    "read_deploy_pack",
+    "write_deploy_pack",
+    "list_code_files",
+    "list_folder_entries",
+    "list_code_backups",
+    "read_code_backup",
+    "restore_code_backup",
+    "write_code_file",
+    "create_code_file",
+    "pick_codebase_path",
+    "pick_new_code_file",
+    "set_practice_lesson",
+    "create_practice_project",
+    "remove_practice_project",
+    "pick_practice_folder",
+    "open_practice_file",
+    "smoke_report",
+    "ui_zoom",
+    "set_ui_zoom",
+    "display_facts",
+    "check_update",
+    "install_update",
+]
+
+[[permission]]
+identifier = "allow-open-external-url"
+description = "Allows opening the approved donation and releases URLs in the system browser."
+commands.allow = ["open_external_url"]

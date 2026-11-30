@@ -1,0 +1,367 @@
+---
+title: Installation
+description: Open Tempo's GUI and add Tempo to a robot project.
+prev: false
+next:
+  label: Configure the robot
+  link: /getting-started/robot-setup/
+---
+
+import AppTabs from '../../../components/AppTabs.astro';
+import CodeTabs from '../../../components/CodeTabs.astro';
+import ReleaseLink from '../../../components/ReleaseLink.astro';
+import GuideFigure from '../../../components/GuideFigure.astro';
+import vscodePalette from '../../../assets/guides/vscode-command-palette.png';
+import vscodeVendordepUrl from '../../../assets/guides/vscode-vendordep-url.png';
+import vscodeVendordeps from '../../../assets/guides/vscode-vendordeps.png';
+import YearTabs from '../../../components/YearTabs.astro';
+import Callout from '../../../components/Callout.astro';
+import { desktop, gui, offlineBundle, vendordep } from '../../../installLinks';
+import IfItFails from '../../../components/IfItFails.astro';
+import Fail from '../../../components/Fail.astro';
+
+## Requirements
+
+- A robot project on WPILib `2026.2.1` or later, on a supported 2027 alpha,
+  or a RobotPy project.
+- A swerve, mecanum or differential drivetrain that reports its pose and
+  measured speeds, can reset its pose, and can drive robot-relative. A
+  simulated drivetrain works.
+- You need to know the robot's drive modules or gearbox, weight, module
+  positions, and frame and bumper size.
+- A Windows, macOS or Linux computer. Python needs Windows or Linux x86-64
+  (glibc 2.34 or newer), because there is no macOS wheel yet. Java simulation
+  on macOS is untested.
+
+## 1. Open Tempo's GUI
+
+The GUI draws paths and autos on the field and writes their robot code
+([Export robot code](/gui/export/)). You can skip this step for now, because
+the rest of Getting started writes a first auto by hand.
+
+<AppTabs>
+  <Fragment slot="browser">
+
+Open <ReleaseLink link={gui} />. Your work is saved in that browser profile.
+
+  </Fragment>
+  <Fragment slot="desktop">
+
+- Windows: <ReleaseLink link={desktop.windowsInstaller} /> or <ReleaseLink link={desktop.windowsPortable} />
+- macOS: <ReleaseLink link={desktop.macos} />
+- Linux: <ReleaseLink link={desktop.linuxAppImage} /> or <ReleaseLink link={desktop.linuxDeb} />
+
+Every file is listed on <ReleaseLink link={desktop.releases} />.
+
+  </Fragment>
+</AppTabs>
+
+## 2. Install Tempo
+
+<CodeTabs prose>
+  <Fragment slot="java">
+
+1. In WPILib VS Code, press `Ctrl+Shift+P` and run **WPILib: Manage Vendor
+   Libraries**.
+2. Choose **Install new libraries (online)**.
+3. Paste Tempo's vendor URL for your season and press `Enter`.
+
+<YearTabs>
+  <Fragment slot="y2026">
+
+The vendor URL for WPILib 2026 (`2026.2.1` or later) installs `Tempo.json`:
+<ReleaseLink link={vendordep.y2026} show="url" />
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+WPILib 2027 has a different vendor URL for each alpha, because each alpha
+has its own Tempo build, so use the one that matches the GradleRIO version in
+your project's `build.gradle`
+([which 2027 vendordep](/getting-started/wpilib-years/#which-2027-vendordep)).
+The project builds on JDK 25 or newer.
+
+| WPILib | File | Vendor URL |
+|---|---|---|
+| `2027.0.0-alpha-6` | `Tempo-wpilib2027-alpha6.json` | <ReleaseLink link={vendordep.alpha6} show="url" /> |
+| `2027.0.0-alpha-7` | `Tempo-wpilib2027-alpha7.json` | <ReleaseLink link={vendordep.alpha7} show="url" /> |
+| `2027.0.0-alpha-8` | `Tempo-wpilib2027-alpha8.json` | <ReleaseLink link={vendordep.alpha8} show="url" /> |
+
+  </Fragment>
+</YearTabs>
+
+<GuideFigure image={vscodePalette} alt="The WPILib VS Code command palette with WPILib: Manage Vendor Libraries typed and highlighted" caption="Run WPILib: Manage Vendor Libraries from the command palette." />
+
+<GuideFigure image={vscodeVendordepUrl} alt="The vendor URL prompt with https://maven.tempofrc.com/Tempo.json pasted in" caption="After Install new libraries (online), paste the vendor URL and press Enter." />
+
+<GuideFigure image={vscodeVendordeps} alt="The VS Code Explorer with the vendordeps folder expanded, showing Tempo.json and WPILibNewCommands.json" caption="The project's vendordeps folder after the install." />
+
+To upgrade, install again from the same vendor URL.
+
+<span id="java-annotation-processor"></span>
+
+If you want to mark commands with `@TempoCommand` so Tempo's GUI can detect
+them automatically when you connect your robot project, add Tempo's
+annotation processor to `build.gradle`.
+
+<YearTabs>
+  <Fragment slot="y2026">
+
+```groovy
+def tempoJson = new groovy.json.JsonSlurper().parseText(file("vendordeps/Tempo.json").text)
+dependencies {
+    annotationProcessor "com.tempo:tempo-java:$tempoJson.version"
+}
+```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+```groovy
+def tempoJson = new groovy.json.JsonSlurper().parseText(file("vendordeps/Tempo-wpilib2027-alpha8.json").text)
+dependencies {
+    annotationProcessor "com.tempo:tempo-java:$tempoJson.version"
+}
+```
+
+On alpha-6 or alpha-7, put your vendordep's file name in place of
+`Tempo-wpilib2027-alpha8.json`.
+
+  </Fragment>
+</YearTabs>
+
+  </Fragment>
+  <Fragment slot="python">
+
+Tempo for Python is the `robotpy-tempo` package. The same version works with
+RobotPy 2026 and the RobotPy 2027 alphas. On a 2027 pre-release other than
+alpha-6, alpha-7 or alpha-8, Tempo prints a note and runs unchecked.
+
+1. In your project's `pyproject.toml`, add `commands2` to `components` and
+   Tempo to `requires`, keeping anything already in those lists:
+
+   ```toml
+   [tool.robotpy]
+   components = ["commands2"]
+   requires = ["robotpy-tempo==0.9.0"]
+   ```
+
+   If your robot doesn't use the command scheduler, you can leave out
+   `commands2`. See [Without the command scheduler](/robot-code/scheduling/#without-the-command-scheduler).
+
+2. Run `robotpy sync`. It installs Tempo into the Python you run RobotPy with
+   and downloads the robot's copy for `robotpy deploy`:
+
+   ```bash
+   python -m robotpy sync
+   ```
+
+3. Deploy as usual. `robotpy deploy` installs Tempo on the robot along with
+   your code:
+
+   ```bash
+   python -m robotpy deploy
+   ```
+
+`robotpy deploy` runs your project's tests before it uploads, and if you
+don't have a `tests` folder it stops with `Cannot run robot tests, as test
+directory was not found!`. If that happens, deploy with `--skip-tests`, or
+with `--builtin` to run pyfrc's built-in tests:
+
+```bash
+python -m robotpy deploy --skip-tests
+```
+
+On Windows, type `py -3 -m` in place of `python -m`.
+
+To upgrade, change the version in `pyproject.toml` and repeat steps 2 and 3.
+
+  </Fragment>
+  <Fragment slot="cpp">
+
+1. In WPILib VS Code, press `Ctrl+Shift+P` and run **WPILib: Manage Vendor
+   Libraries**.
+2. Choose **Install new libraries (online)**.
+3. Paste Tempo's vendor URL for your season and press `Enter`.
+
+<YearTabs>
+  <Fragment slot="y2026">
+
+The vendor URL for WPILib 2026 (`2026.2.1` or later) installs `Tempo.json`:
+<ReleaseLink link={vendordep.y2026} show="url" />
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+WPILib 2027 has a different vendor URL for each alpha, because each alpha
+has its own Tempo build, so use the one that matches the GradleRIO version in
+your project's `build.gradle`
+([which 2027 vendordep](/getting-started/wpilib-years/#which-2027-vendordep)).
+
+| WPILib | File | Vendor URL |
+|---|---|---|
+| `2027.0.0-alpha-6` | `Tempo-wpilib2027-alpha6.json` | <ReleaseLink link={vendordep.alpha6} show="url" /> |
+| `2027.0.0-alpha-7` | `Tempo-wpilib2027-alpha7.json` | <ReleaseLink link={vendordep.alpha7} show="url" /> |
+| `2027.0.0-alpha-8` | `Tempo-wpilib2027-alpha8.json` | <ReleaseLink link={vendordep.alpha8} show="url" /> |
+
+  </Fragment>
+</YearTabs>
+
+The vendordep links `tempo-cpp`, a static library, into the robot program.
+GradleRIO deploys `tempo-core`, the planner's shared library, next to it.
+
+To upgrade, install again from the same vendor URL.
+
+  </Fragment>
+</CodeTabs>
+
+## 2b. Offline install (alternative to step 2)
+
+If your computer doesn't have internet, or the vendor URL doesn't load, use
+these steps in place of step 2. They're the same for Java and C++, and only
+the bundle and the folder depend on your WPILib version. Python doesn't have
+an offline bundle.
+
+1. Download the offline bundle for your project's WPILib version:
+   - WPILib 2026: <ReleaseLink link={offlineBundle.y2026} />
+   - `2027.0.0-alpha-6`: <ReleaseLink link={offlineBundle.alpha6} />
+   - `2027.0.0-alpha-7`: <ReleaseLink link={offlineBundle.alpha7} />
+   - `2027.0.0-alpha-8`: <ReleaseLink link={offlineBundle.alpha8} />
+2. Unzip the bundle into the WPILib install folder for that version:
+
+   | | 2026 | `2027.0.0-alpha-6` | `2027.0.0-alpha-7` and `2027.0.0-alpha-8` |
+   |---|---|---|---|
+   | Windows | `C:\Users\Public\wpilib\2026` | `C:\Users\Public\wpilib\2027_alpha5` | `C:\Users\Public\wpilib\2027_alpha7` |
+   | macOS | `~/wpilib/2026` | `~/wpilib/2027_alpha5` | `~/.wpilib/2027_alpha7` |
+   | Linux | `~/wpilib/2026` | `~/wpilib/2027_alpha5` | `~/.local/share/wpilib/2027_alpha7` |
+
+   WPILib moved its install folder on macOS and Linux with alpha-7.
+
+   The bundle has a `maven` folder and a `vendordeps` folder, and the
+   install folder already has both, so your computer will ask if you want
+   to replace the existing files. That's expected, and it's safe to replace
+   them. The bundle has Tempo's files (under `maven/com/tempo/` and
+   `vendordeps/`) and the JNA library Tempo's Java code needs (under
+   `maven/net/`). The alpha-6 bundle also has Gson (under
+   `maven/com/google/`). The only files it can replace are Tempo's from an
+   earlier install or an identical copy of one of those libraries, and
+   WPILib's files and other vendor libraries aren't touched.
+
+   On macOS, unzip from Terminal with something like
+   `unzip -o ~/Downloads/Tempo-offline-2026.zip -d ~/wpilib/2026`. Don't
+   drag the bundle's `maven` folder onto the install folder in Finder,
+   because Finder offers to replace the whole folder and that deletes
+   WPILib's libraries.
+
+   <Callout type="info">
+
+   Alpha-6's folder is named for its `wpilibYear`, `2027_alpha5`. Alpha-8
+   installs into the same `2027_alpha7` folder as alpha-7, so a computer holds
+   one of the two at a time. On Linux, alpha-7 and alpha-8 use
+   `$XDG_DATA_HOME/wpilib/2027_alpha7` when `XDG_DATA_HOME` is set.
+
+   </Callout>
+
+3. In WPILib VS Code, run **WPILib: Manage Vendor Libraries**, choose
+   **Install new libraries (offline)**, and select Tempo.
+
+## 3. Verify
+
+<CodeTabs prose>
+  <Fragment slot="java">
+
+Add this line to the start of the `Robot` constructor and run the simulator
+with **WPILib: Simulate Robot Code**.
+
+  </Fragment>
+  <Fragment slot="python">
+
+`robotpy init` makes an empty `robot.py`. Put this robot class in it and run
+the simulator with `python -m robotpy sim`. If you already have a robot
+class, add the `print` line to the start of `robotInit()` (`__init__` on
+RobotPy 2027).
+
+  </Fragment>
+  <Fragment slot="cpp">
+
+Add this line to the start of the `Robot` constructor and run the simulator
+with **WPILib: Simulate Robot Code**. Set `includeDesktopSupport = true` in
+`build.gradle` first. WPILib's C++ template sets it to `false`, and
+**Simulate Robot Code** fails until it's `true`.
+
+  </Fragment>
+</CodeTabs>
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.Tempo;
+
+// Robot.java: first line of the constructor.
+System.out.println("Tempo ready: " + Tempo.isReady());
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+import wpilib
+from tempo import Tempo
+
+
+class MyRobot(wpilib.TimedRobot):
+    def robotInit(self):
+        print("Tempo ready:", Tempo.is_ready())
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <fmt/core.h>
+#include <tempo/Tempo.h>
+
+// Robot.cpp: first line of the constructor.
+fmt::print("Tempo ready: {}\n", tempo::Tempo::is_ready());
+```
+  </Fragment>
+</CodeTabs>
+
+The console prints `Tempo ready: false` (or `Tempo ready: False` in Python).
+That is the expected result on this page. It shows that the project built and
+started with Tempo installed, and `false` only says that
+`Tempo.configure(...)` hasn't run yet.
+[Connect the drivetrain](/getting-started/wpilib-wiring/) adds that call.
+The line prints `true` once it runs after the call.
+
+In Java and C++ this step doesn't load the native planner library. It loads
+the first time robot code builds a Tempo config or calls
+`Tempo.configure(...)`, and in Python at `import tempo`. If it's missing,
+the robot program stops at that call. See [the native library won't
+load](/troubleshooting/#the-native-library-wont-load).
+
+## If it fails...
+
+<IfItFails>
+<Fail symptom="pip or robotpy sync stops with a distribution error" message="No matching distribution found for robotpy-tempo" href="#2-install-tempo" langs="python">
+
+Check that the version in `requires` is a `robotpy-tempo` release, and that `robotpy_version` is a RobotPy 2026 or 2027 release.
+
+</Fail>
+<Fail symptom="robotpy deploy stops before it uploads" message="Cannot run robot tests, as test directory was not found!" href="#2-install-tempo" langs="python">
+
+Deploy with `--skip-tests`, or with `--builtin` to run pyfrc's built-in tests.
+
+</Fail>
+<Fail symptom="Simulate Robot Code fails in a C++ project" href="#3-verify" langs="cpp">
+
+Set `includeDesktopSupport = true` in `build.gradle`.
+
+</Fail>
+<Fail symptom="The console prints Tempo ready: false" href="#3-verify">
+
+Expected here, because the line runs before the `Tempo.configure(...)` call from [Connect the drivetrain](/getting-started/wpilib-wiring/). Once it runs after the call, it prints `true`.
+
+</Fail>
+<Fail symptom="Startup stops with UnsatisfiedLinkError, OSError or cannot load libtempo_core.so" href="/troubleshooting/#the-native-library-wont-load">
+
+The native planner library didn't load.
+
+</Fail>
+</IfItFails>

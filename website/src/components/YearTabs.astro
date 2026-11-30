@@ -1,0 +1,29 @@
+---
+// Content that differs between WPILib years. Every group follows the
+// site-wide year, with its tabs at the right end of the row. Inside a prose
+// CodeTabs pane the tabs move into that group's row and this row is hidden.
+// A tab reads "RobotPy 2026" in place of "WPILib 2026" while Python is the
+// site-wide language.
+const years = [
+  { key: '2026', slot: 'y2026' },
+  { key: '2027', slot: 'y2027' },
+].filter(({ slot }) => Astro.slots.has(slot));
+const locals = Astro.locals as { tabGroupCount?: number };
+locals.tabGroupCount = (locals.tabGroupCount ?? 0) + 1;
+const id = `tabs-${locals.tabGroupCount}`;
+---
+<div class="tabs tabs-prose" data-kind="year">
+  <div class="tabs-row">
+    <span class="tabs-fill"></span>
+    <div class="tabs-list" role="tablist" aria-label="WPILib year">
+      {years.map(({ key }) => (
+        <button type="button" class="tab" role="tab" id={`${id}-${key}`} aria-controls={`${id}-${key}-panel`}
+          data-kind="year" data-tab={key}><span class="season-wpilib">WPILib</span><span class="season-robotpy">RobotPy</span> {key}</button>
+      ))}
+    </div>
+  </div>
+  {years.map(async ({ key, slot }) => (
+    <div class="tab-pane" role="tabpanel" id={`${id}-${key}-panel`} aria-labelledby={`${id}-${key}`} data-pane={key}
+      data-label={`WPILib ${key}`} set:html={await Astro.slots.render(slot)} />
+  ))}
+</div>

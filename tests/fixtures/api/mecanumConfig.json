@@ -1,0 +1,47 @@
+{
+  "description": "MecanumConfigs settings. strafeEfficiency is the share of commanded sideways speed a mecanum wheel delivers, finite, above 0 and at most 1; the default is defaultStrafeEfficiency. mecanumMargin is finite and in [0, 1), defaulting to defaultMecanumMargin; it reduces both wheel speed and acceleration limits. wheelOffsets are the four wheel positions in the robot frame (+x forward, +y left, meters) in the order FL, FR, BL, BR; non-finite numbers are the strings \"NaN\", \"Infinity\" and \"-Infinity\". A mecanum robot's route carries config.mecanum: strafeEfficiency and mecanumMargin always, and turnRadiusM, the largest |x| + |y| over the four wheels, only when wheel offsets were given; each binding compares that object with the case's mecanum within 1e-12. Swerve and tank routes carry no mecanum key. {value} is the refused efficiency in the binding's shortest round-trip spelling and is checked for the refusals that give it as text; the others compare the text before {value}. {wheel} is the offending wheel's name from wheels. {count} is the number of offsets given; Java's MecanumConfigs.wheelOffsets takes exactly four parameters, so Java checks the count refusals on the TempoConfig.Mecanum record. A null offset is a missing refusal (setlistMessages.json errorKinds); C++ cannot pass one. pythonOnly holds the refusal of an offset that is neither an (x, y) pair nor a point, with {type} the value's Python type name.",
+  "defaultStrafeEfficiency": 0.8,
+  "defaultMecanumMargin": 0.0,
+  "marginRefusals": [-0.1, 1.0, "NaN", "Infinity"],
+  "wheels": ["front-left", "front-right", "back-left", "back-right"],
+  "messages": {
+    "mecanumMargin": "[Tempo] mecanum margin must be finite, at least 0 and below 1",
+    "strafeEfficiency": "[Tempo] mecanum strafe efficiency must be above 0 and at most 1; got {value}",
+    "wheelOffsetCount": "[Tempo] mecanum wheel offsets are four, FL, FR, BL, BR; got {count}",
+    "wheelOffsetMissing": "[Tempo] mecanum wheel offsets need all four wheels; the {wheel} offset is missing",
+    "wheelOffsetFinite": "[Tempo] mecanum wheel offsets must be finite; the {wheel} offset is not"
+  },
+  "pythonOnly": {
+    "wheelOffsetType": "[Tempo] a mecanum wheel offset is an (x, y) pair or a Translation2d; got {type}"
+  },
+  "efficiencyRefusals": [
+    {"name": "above one", "strafeEfficiency": 1.5, "value": "1.5"},
+    {"name": "negative", "strafeEfficiency": -0.25, "value": "-0.25"},
+    {"name": "zero", "strafeEfficiency": 0.0},
+    {"name": "not a number", "strafeEfficiency": "NaN"},
+    {"name": "infinite", "strafeEfficiency": "Infinity"}
+  ],
+  "offsetRefusals": [
+    {"name": "back-left x is not a number", "wheelOffsets": [[0.3, 0.3], [0.3, -0.3], ["NaN", 0.3], [-0.3, -0.3]], "wheel": "back-left"},
+    {"name": "front-right y is infinite", "wheelOffsets": [[0.3, 0.3], [0.3, "-Infinity"], [-0.3, 0.3], [-0.3, -0.3]], "wheel": "front-right"},
+    {"name": "front-left first", "wheelOffsets": [["Infinity", 0.3], [0.3, -0.3], [-0.3, 0.3], [-0.3, "NaN"]], "wheel": "front-left"}
+  ],
+  "missingRefusals": [
+    {"name": "no back-right offset", "missing": 3, "wheel": "back-right"},
+    {"name": "no front-left offset", "missing": 0, "wheel": "front-left"}
+  ],
+  "countRefusals": [
+    {"name": "three offsets", "count": 3},
+    {"name": "five offsets", "count": 5}
+  ],
+  "cases": [
+    {"name": "defaults", "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 0.8}},
+    {"name": "efficiency only", "strafeEfficiency": 0.65, "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 0.65}},
+    {"name": "no slip", "strafeEfficiency": 1.0, "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 1.0}},
+    {"name": "square wheelbase", "wheelOffsets": [[0.3, 0.3], [0.3, -0.3], [-0.3, 0.3], [-0.3, -0.3]], "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 0.8, "turnRadiusM": 0.6}},
+    {"name": "long nose", "strafeEfficiency": 0.7, "wheelOffsets": [[0.35, 0.27], [0.35, -0.27], [-0.22, 0.27], [-0.22, -0.27]], "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 0.7, "turnRadiusM": 0.62}},
+    {"name": "uneven corners", "strafeEfficiency": 0.75, "wheelOffsets": [[0.25, 0.3], [0.31, -0.28], [-0.2, 0.3], [-0.25, -0.3]], "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 0.75, "turnRadiusM": 0.5900000000000001}},
+    {"name": "zero margin", "mecanumMargin": 0.0, "mecanum": {"mecanumMargin": 0.0, "strafeEfficiency": 0.8}},
+    {"name": "larger margin", "mecanumMargin": 0.25, "mecanum": {"mecanumMargin": 0.25, "strafeEfficiency": 0.8}}
+  ]
+}

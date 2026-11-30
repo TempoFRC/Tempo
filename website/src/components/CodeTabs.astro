@@ -1,0 +1,42 @@
+---
+// Equivalent Java, Python and C++ content. Every group follows the site-wide
+// language: CSS shows the pane for the root's data-lang, or the first pane
+// when the group has no tab for it. A group of code blocks draws one frame
+// with the tabs and a Copy button in its header. A `prose` group holds
+// instructions; a YearTabs inside one of its panes puts its year tabs at the
+// right end of this group's row, as a tab list of their own.
+interface Props { prose?: boolean }
+const { prose = false } = Astro.props;
+const languages = [
+  { key: 'java', label: 'Java' },
+  { key: 'python', label: 'Python' },
+  { key: 'cpp', label: 'C++' },
+].filter(({ key }) => Astro.slots.has(key));
+// Ids number the groups within the page so a build is reproducible.
+const locals = Astro.locals as { tabGroupCount?: number };
+locals.tabGroupCount = (locals.tabGroupCount ?? 0) + 1;
+const id = `tabs-${locals.tabGroupCount}`;
+const panes = await Promise.all(languages.map(async (language) => ({ ...language, html: await Astro.slots.render(language.key) })));
+const yearLangs = prose ? panes.filter(({ html }) => html.includes('data-kind="year"')).map(({ key }) => key) : [];
+---
+<div class:list={['tabs', prose ? 'tabs-prose' : 'tabs-code']} data-kind="lang">
+  <div class="tabs-row">
+    <div class="tabs-list" role="tablist" aria-label="Code language">
+      {panes.map(({ key, label }) => (
+        <button type="button" class="tab" role="tab" id={`${id}-${key}`} aria-controls={`${id}-${key}-panel`}
+          data-kind="lang" data-tab={key}>{label}</button>
+      ))}
+    </div>
+    <span class="tabs-fill"></span>
+    {yearLangs.length > 0 && (
+      <div class="tabs-lifted" role="tablist" aria-label="WPILib year" data-for-langs={yearLangs.join(' ')}>
+        {['2026', '2027'].map((year) => <button type="button" class="tab" role="tab" data-kind="year" data-tab={year}><span class="season-wpilib">WPILib</span><span class="season-robotpy">RobotPy</span> {year}</button>)}
+      </div>
+    )}
+    {!prose && <button type="button" class="cb-copy" data-copy>Copy</button>}
+  </div>
+  {panes.map(({ key, label, html }) => (
+    <div class="tab-pane" role="tabpanel" id={`${id}-${key}-panel`} aria-labelledby={`${id}-${key}`} data-pane={key} data-label={label}
+      set:html={html} />
+  ))}
+</div>

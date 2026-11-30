@@ -1,0 +1,56 @@
+{
+  "alliance": 0,
+  "constraints": {
+    "end_velocity_mps": 0.0,
+    "max_acceleration_mps2": 10.791000000000002,
+    "max_centripetal_mps2": 10.791000000000002,
+    "max_velocity_mps": 5.041605988309895,
+    "start_velocity_mps": 0.0
+  },
+  "footprint": {
+    "vertices": [
+      [
+        0.41275,
+        0.41275
+      ],
+      [
+        -0.41275,
+        0.41275
+      ],
+      [
+        -0.41275,
+        -0.41275
+      ],
+      [
+        0.41275,
+        -0.41275
+      ]
+    ]
+  },
+  "max_angular_acceleration_rad_s2": 58.65975075732031,
+  "max_angular_velocity_rad_s": 12.759319192572057,
+  "samples": 4001,
+  "start": {
+    "heading": 0.0,
+    "x": 2.304,
+    "y": 0.729
+  },
+  "targets": [
+    {
+      "x": 2.304,
+      "y": 0.729
+    },
+    {
+      "x": 9.574,
+      "y": 1.749
+    },
+    {
+      "x": 7.918,
+      "y": 7.061
+    },
+    {
+      "x": 7.401,
+      "y": 4.255
+    }
+  ]
+}

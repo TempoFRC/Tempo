@@ -1,0 +1,74 @@
+---
+// The Troubleshooting index, built from the page itself: one column per H2
+// group, one row per H3 symptom, with the first console line of the symptom's
+// section under it. A section whose symptom prints nothing carries the comment
+// {/* index: no console line */} and gets no line, so a side case's message
+// further down is not shown as the symptom. Rows for language-only symptoms
+// carry the same languages, and a row whose section shows each language a
+// different line, or none, carries one line per language.
+import { getEntry, render } from 'astro:content';
+const entry = await getEntry('docs', 'troubleshooting');
+if (!entry) throw new Error('SymptomIndex reads troubleshooting');
+const { headings, remarkPluginFrontmatter } = await render(entry);
+const langHeadings = (remarkPluginFrontmatter?.langHeadings ?? {}) as Record<string, string>;
+
+// Source sections in heading order, skipping fenced code.
+const sections: { depth: number; body: string[] }[] = [];
+let fenced = false;
+for (const line of (entry.body ?? '').split('\n')) {
+  if (/^\s*```/.test(line)) fenced = !fenced;
+  const m = !fenced && line.match(/^(#{2,3}) /);
+  if (m) sections.push({ depth: m[1].length, body: [] });
+  else sections.at(-1)?.body.push(line);
+}
+// The first console line each language's view of a section shows: its first
+// text fence, else its first inline [Tempo] line, outside any LangOnly block
+// for other languages. Languages that share a line share one entry.
+const LANGS = ['java', 'python', 'cpp'];
+const consoleLines = (lines: string[]): { sig: string; langs?: string }[] => {
+  if (lines.join('\n').includes('{/* index: no console line */}')) return [];
+  const open: string[][] = [];
+  const found: { sig: string; fence: boolean; langs: string[] }[] = [];
+  let fenced = false;
+  lines.forEach((line, i) => {
+    const visible = LANGS.filter((lang) => open.every((langs) => langs.includes(lang)));
+    if (/^\s*```/.test(line)) {
+      if (!fenced && /^```(?:text|console)?$/.test(line) && lines[i + 1]) found.push({ sig: lines[i + 1], fence: true, langs: visible });
+      fenced = !fenced;
+      return;
+    }
+    if (fenced) return;
+    const block = line.match(/^<LangOnly langs="([^"]+)">\s*$/);
+    if (block) open.push(block[1].split(' '));
+    else if (/^<\/LangOnly>\s*$/.test(line)) open.pop();
+    const inline = line.match(/`(\[Tempo\] [^`]+)`/);
+    if (inline) found.push({ sig: inline[1], fence: false, langs: visible });
+  });
+  const shown = new Map<string, string[]>();
+  for (const lang of LANGS) {
+    const line = found.find((f) => f.fence && f.langs.includes(lang)) ?? found.find((f) => f.langs.includes(lang));
+    if (line) shown.set(line.sig, [...(shown.get(line.sig) ?? []), lang]);
+  }
+  return [...shown].map(([sig, langs]) => ({ sig, langs: langs.length === LANGS.length ? undefined : langs.join(' ') }));
+};
+const ordered = headings.filter(({ depth }) => depth === 2 || depth === 3);
+const groups: { id: string; title: string; items: { id: string; title: string; sigs: { sig: string; langs?: string }[]; langs?: string }[] }[] = [];
+ordered.forEach((heading, index) => {
+  if (heading.depth === 2) groups.push({ id: heading.slug, title: heading.text, items: [] });
+  else groups.at(-1)?.items.push({ id: heading.slug, title: heading.text, sigs: consoleLines(sections[index]?.body ?? []),
+    langs: langHeadings[heading.slug] });
+});
+---
+<div class="symptoms">
+  {groups.map((group) => (
+    <div class="symptom-group">
+      <a class="symptom-title" href={`#${group.id}`}>{group.title}</a>
+      {group.items.map((item) => (
+        <a class="symptom-row" href={`#${item.id}`} data-lang-only={item.langs}>
+          <span class="symptom-name">{item.title}</span><span class="symptom-arrow" aria-hidden="true">→</span>
+          {item.sigs.map(({ sig, langs }) => <span class="symptom-sig" data-lang-only={langs}>{sig}</span>)}
+        </a>
+      ))}
+    </div>
+  ))}
+</div>

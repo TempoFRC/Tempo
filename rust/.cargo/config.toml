@@ -1,0 +1,31 @@
+# Cargo build configuration for cross-compilation targets.
+#
+# arm-unknown-linux-gnueabi targets the roboRIO. JNA's bundled-resource
+# prefix as "linux-armel", while Rust/Cargo build the soft-float GNU EABI
+# target below. The FRC GCC supplies the matching cross-binutils.
+
+[target.arm-unknown-linux-gnueabi]
+# Soft-float ABI with hardware-float instructions ("softfp").
+# 2026-08-14 field measurement: plain soft-float emitted 3,161 integer-emulation
+# __aeabi_dmul/dadd/ddiv call sites. A 156 ms x86 plan took 72 seconds on the
+# roboRIO's 667 MHz Cortex-A9 (~500x), blocking teleop, odometry and Phoenix
+# signals inside one native call.
+#
+# target-cpu=cortex-a9 turns on the Zynq-7020's real VFPv3/NEON FPU for
+# codegen while retaining the soft calling convention used by the FRC
+# toolchain (-mfloat-abi=softfp), so the ABI boundary with its
+# libc/sysroot and with JNA is unchanged.
+#
+# This path is the Windows default install and only resolves there. Building
+# through Gradle does not depend on it: `buildRustRoboRio` resolves the FRC GCC
+# for the current OS and passes it as CARGO_TARGET_ARM_UNKNOWN_LINUX_GNUEABI_LINKER,
+# which takes precedence over this value. Invoking cargo directly on Linux/macOS
+# requires setting that same variable.
+linker = "C:/Users/Public/wpilib/2026/roborio/bin/arm-frc2025-linux-gnueabi-gcc.exe"
+rustflags = ["-Ctarget-cpu=cortex-a9"]
+
+[target.aarch64-unknown-linux-gnu]
+# WPILib 2027 Systemcore: 64-bit ARM Linux. Gradle can override this with
+# CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER when teams have an alpha
+# Systemcore-specific toolchain path.
+linker = "aarch64-linux-gnu-gcc"

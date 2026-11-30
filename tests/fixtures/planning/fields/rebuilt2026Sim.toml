@@ -1,0 +1,122 @@
+# REBUILT 2026 -- sim-faithful Tempo game pack.
+#
+# This pack matches maple-sim 0.4.0-beta's Arena2026Rebuilt(false) collider
+# geometry, including the physics quirks below. Physical robots use
+# ./rebuilt-2026-field.toml.
+#
+# FieldGeometryDumpTest verified obstacles against the arena's dyn4j bodies.
+# The arena is not rotationally symmetric; red obstacles have explicit
+# coordinates with mirror = false. Physics quirks in maple-sim 0.4.0-beta:
+#   * The hub/trench-cap family mirrors about the HUB center (y 4.0345), not
+#     the field center (y 4.026) -- red pieces sit ~17-18 mm off a pure
+#     180-degree derivation.
+#   * The red tower is a genuine one-off: y-center 4.318 (170 in), 12 in
+#     higher than the blue tower's 4.0386 (159 in).
+#   * There is NO red left trench cap at all -- the arena builds the blue right
+#     cap twice (duplicate body) instead of a red left cap. The red left lane
+#     (x 11.24-12.59, y > 6.48) is physically open.
+# The bump TERRAIN is genuinely symmetric (defined off field center) and is
+# the one family still derived by the declared symmetry.
+
+[meta]
+name = "REBUILT 2026"
+year = 2026
+version = 1
+
+[field]
+# Matches maple-sim's border segments exactly (FIELD_LENGTH = 16.541).
+lengthM = 16.541
+widthM = 8.052
+origin = "alwaysBlue"
+symmetry = "rotational"
+# Symmetry center = true field center. Only the bump terrain is derived with it
+# (exactly matches RobotBumpSim's zones); all obstacles are authored explicitly.
+fieldCenterM = [8.2705, 4.026]
+
+# Obstacles (explicit coordinates; mirror = false throughout)
+
+[[obstacles]]
+id = "hub"
+shape = "rectangle"
+minM = [4.0005, 3.4376]
+maxM = [5.1943, 4.6314]
+mirror = false
+
+[[obstacles]]
+id = "hubRed"
+shape = "rectangle"
+minM = [11.3411, 3.4376]
+maxM = [12.5349, 4.6314]
+mirror = false
+
+[[obstacles]]
+id = "tower"
+shape = "rectangle"
+minM = [1.0414, 3.4417]
+maxM = [1.0922, 4.6355]
+mirror = false
+
+# The red tower really is 12 in higher than the blue one (maple-sim authors it
+# at y 170 in vs blue's 159 in). Verified in the physics dump.
+[[obstacles]]
+id = "towerRed"
+shape = "rectangle"
+minM = [15.4432, 3.7211]
+maxM = [15.4940, 4.9149]
+mirror = false
+
+# Trench caps (53 x 12 in colliders). Physics has exactly THREE: blue right,
+# blue left, red right. No red left cap exists (see header).
+[[obstacles]]
+id = "trenchRight"
+shape = "rectangle"
+minM = [3.9520, 1.2791]
+maxM = [5.2982, 1.5839]
+mirror = false
+
+[[obstacles]]
+id = "trenchLeft"
+shape = "rectangle"
+minM = [3.9520, 6.4861]
+maxM = [5.2982, 6.7909]
+mirror = false
+
+[[obstacles]]
+id = "trenchRightRed"
+shape = "rectangle"
+minM = [11.2418, 1.2791]
+maxM = [12.5880, 1.5839]
+mirror = false
+
+# Terrain (blue authored; red derived by field symmetry)
+# The bump ramps flanking the hubs. Crossable terrain: avoided by default (a
+# plain .to() routes around them, through the trench passages), opted into
+# per-segment with .cross(id). Bounds match RobotBumpSim's ramp zones exactly
+# (X 3.96-5.18; near Y 1.57-3.426, far Y 4.626-6.482); the derived red copies
+# land exactly on RobotBumpSim's red zones (X 11.361-12.581, same Y bands).
+[[terrain]]
+id = "bumpNear"
+shape = "rectangle"
+minM = [3.96, 1.57]
+maxM = [5.18, 3.426]
+
+[[terrain]]
+id = "bumpFar"
+shape = "rectangle"
+minM = [3.96, 4.626]
+maxM = [5.18, 6.482]
+
+# Regions (named areas; labels only)
+# Neutral zone = between the two hub walls (east edge = red hub west face).
+[[regions]]
+id = "neutralZone"
+shape = "rectangle"
+minM = [5.1943, 0.0]
+maxM = [11.3411, 8.052]
+alliance = "neutral"
+
+[[regions]]
+id = "allianceZone"
+shape = "rectangle"
+minM = [0.0, 0.0]
+maxM = [4.0005, 8.052]

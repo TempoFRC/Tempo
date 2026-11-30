@@ -1,0 +1,1374 @@
+[
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 0,
+    "duration_s": 4.333601341725441,
+    "end": {
+      "x": 13.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "straight_12m",
+    "pack_toml": "\n[meta]\nname = \"V\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.1368505686860666,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.3213617429112026,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.7038266665218407,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.2503508165160557,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.951650303016802,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 3.8070034735076668,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.719157188565557,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.631494313139334,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.54383143771311,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.456168562286889,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.368505686860665,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.280842811434443,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.192996526492331,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.0483496969832,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.749649183483944,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.29617333347816,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.678638257088798,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.863149431313934,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [],
+    "vias": []
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 0,
+    "duration_s": 4.874095038678569,
+    "end": {
+      "x": 15.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "dogleg_via",
+    "pack_toml": "\n[meta]\nname = \"V\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.1169420321701868,
+        "y": 4.017033442285817
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.3926638500221964,
+        "y": 4.05911799853775
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.878408715807833,
+        "y": 4.139306831307834
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.557570007934872,
+        "y": 4.261018013474979
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 3.4302819023071756,
+        "y": 4.425866800947726
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.434325743028782,
+        "y": 4.613182386559865
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.446380974418776,
+        "y": 4.782320933978365
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.463899693506494,
+        "y": 4.914242203303599
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.4870787606302205,
+        "y": 4.989495612474162
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.512921239369772,
+        "y": 4.989495612474162
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.5361003064935,
+        "y": 4.9142422033036
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.553619025581224,
+        "y": 4.782320933978365
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.565674256971217,
+        "y": 4.613182386559864
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.569718097692824,
+        "y": 4.425866800947726
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.442429992065128,
+        "y": 4.261018013474979
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.121591284192165,
+        "y": 4.139306831307833
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.607336149977804,
+        "y": 4.059117998537749
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.883057967829812,
+        "y": 4.017033442285817
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 15.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [
+      2.4370475193392847
+    ],
+    "vias": [
+      {
+        "x": 8.0,
+        "y": 5.0
+      }
+    ]
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 0,
+    "duration_s": 6.384345021024779,
+    "end": {
+      "x": 13.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "two_vias_scurve",
+    "pack_toml": "\n[meta]\nname = \"V\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.1511137646647993,
+        "y": 4.079783662836519
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.5816368654110236,
+        "y": 4.345157738346653
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.26424986564961,
+        "y": 4.837103874411863
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 3.175232193965035,
+        "y": 5.492222102571672
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.012325131956595,
+        "y": 5.925928419912004
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.738081448181515,
+        "y": 6.040168037997925
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.321781823596214,
+        "y": 5.8643701202881
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.922084438806307,
+        "y": 5.364234009457559
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.604959777470821,
+        "y": 4.537361833833055
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.3799694462165615,
+        "y": 3.4828088931837544
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.065443151728314,
+        "y": 2.6488221087708013
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.667644046132407,
+        "y": 2.1421689218717206
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.257664290392395,
+        "y": 1.9600493547609485
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.986692299340513,
+        "y": 2.073718543153047
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.824565469618372,
+        "y": 2.507647532075117
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.735750134350386,
+        "y": 3.1628961255881354
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.418363134588976,
+        "y": 3.6548422616533474
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.8488862353352,
+        "y": 3.92021633716348
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [
+      2.1579086171063753,
+      4.229628576428916
+    ],
+    "vias": [
+      {
+        "x": 5.0,
+        "y": 6.0
+      },
+      {
+        "x": 9.0,
+        "y": 2.0
+      }
+    ]
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 0,
+    "duration_s": 5.081958696010019,
+    "end": {
+      "x": 15.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "obstacle_detour",
+    "pack_toml": "\n[meta]\nname = \"ObstaclePack\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n\n[[obstacles]]\nid = \"wall\"\nshape = \"rectangle\"\nminM = [7.0, 3.0]\nmaxM = [9.0, 5.0]\nalliance = \"neutral\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.1094905017415573,
+        "y": 3.9749174467912756
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.4202097707454273,
+        "y": 3.9026998277736706
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.9403793748144955,
+        "y": 3.779208065776767
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.6705032860888593,
+        "y": 3.6024713000963
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 3.6085099653492017,
+        "y": 3.373922255432486
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.648774566407381,
+        "y": 3.1250993902256314
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.692649689018097,
+        "y": 2.890709273911095
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.732926454763112,
+        "y": 2.6948317123471996
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.620648786729845,
+        "y": 2.5623057369034026
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.379351212913415,
+        "y": 2.5623057368626285
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.26707354480371,
+        "y": 2.6948317122792056
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.307350310981905,
+        "y": 2.8907092739110953
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.35122543359262,
+        "y": 3.125099390225632
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.3914900346508,
+        "y": 3.3739222554324866
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.329496713911139,
+        "y": 3.6024713000962993
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.059620625185504,
+        "y": 3.779208065776767
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.579790229254574,
+        "y": 3.9026998277736706
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.890509498258442,
+        "y": 3.9749174467912756
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 15.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [],
+    "vias": []
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 1,
+    "duration_s": 4.833543439622329,
+    "end": {
+      "x": 15.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "terrain_allow_crossing",
+    "pack_toml": "\n[meta]\nname = \"TerrainPack\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n\n[[terrain]]\nid = \"block\"\nshape = \"rectangle\"\nminM = [7.0, 2.0]\nmaxM = [9.0, 6.0]\nalliance = \"neutral\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.108467933901487,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.3896134816027772,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.8738149595306157,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.5535805482106744,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 3.427320453484502,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.438441676067759,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.456029768619828,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.473617861171896,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.491205953723966,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.508794046276032,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.526382138828103,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.543970231380172,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.56155832393224,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.572679546515497,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.446419451789325,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.126185040469384,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.610386518397222,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.891532066098513,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 15.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [],
+    "vias": []
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 1.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 2.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 0,
+    "duration_s": 3.542305678288505,
+    "end": {
+      "x": 13.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "carry_velocity",
+    "pack_toml": "\n[meta]\nname = \"V\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.4274203783647725,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.9545151789678976,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.5893876541043723,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 3.315109243983357,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.060857807833569,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.80660637168378,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.552354935533992,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.2981034993842036,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.043852063234415,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.789600627084628,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 8.535349190934838,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.28109775478505,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.026846318635263,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.763076454334021,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.418022607599047,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.969033519798916,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.413911602998798,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 12.761169367540749,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [],
+    "vias": []
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [],
+    "cross_terrain_mask": 0,
+    "duration_s": 4.333601341725441,
+    "end": {
+      "x": 13.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "end_rotation_90deg",
+    "pack_toml": "\n[meta]\nname = \"V\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n",
+    "rotation_keyframes": [
+      {
+        "angle_rad": 1.5707963267948966,
+        "at_fraction": 1.0
+      }
+    ],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.08267349088394194,
+        "x": 1.1368505686860666,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.16534698176788387,
+        "x": 1.3213617429112026,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.2480204726518258,
+        "x": 1.7038266665218407,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.33069396353576774,
+        "x": 2.2503508165160557,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.4133674544197097,
+        "x": 2.951650303016802,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.49604094530365156,
+        "x": 3.8070034735076668,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.5787144361875936,
+        "x": 4.719157188565557,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.6613879270715355,
+        "x": 5.631494313139334,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.7440614179554773,
+        "x": 6.54383143771311,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.8267349088394194,
+        "x": 7.456168562286889,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.9094083997233612,
+        "x": 8.368505686860665,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.9920818906073032,
+        "x": 9.280842811434443,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.0747553814912452,
+        "x": 10.192996526492331,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.157428872375187,
+        "x": 11.0483496969832,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.240102363259129,
+        "x": 11.749649183483944,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.322775854143071,
+        "x": 12.29617333347816,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.4054493450270127,
+        "x": 12.678638257088798,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.4881228359109546,
+        "x": 12.863149431313934,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 1.5707963267948966,
+        "x": 13.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [],
+    "vias": []
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "cross_order": [
+      {
+        "allowanceM": 0.0,
+        "terrainIndex": 0
+      },
+      {
+        "allowanceM": 0.5,
+        "terrainIndex": 1
+      }
+    ],
+    "cross_terrain_mask": 0,
+    "duration_s": 10.244723094398486,
+    "end": {
+      "x": 15.0,
+      "y": 4.0
+    },
+    "face_travel": false,
+    "name": "terrain_ordered_multicross",
+    "pack_toml": "\n[meta]\nname = \"OrderedTerrainPack\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n\n[[terrain]]\nid = \"a\"\nshape = \"rectangle\"\nminM = [10.0, 5.0]\nmaxM = [12.0, 7.0]\nalliance = \"neutral\"\n\n[[terrain]]\nid = \"b\"\nshape = \"rectangle\"\nminM = [4.0, 1.0]\nmaxM = [6.0, 3.0]\nalliance = \"neutral\"\n",
+    "rotation_keyframes": [],
+    "sampled_poses": [
+      {
+        "heading_rad": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 1.436042017969085,
+        "y": 4.045053063831293
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 2.7347524380851636,
+        "y": 4.190847978686602
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 4.777025215216749,
+        "y": 4.43653861303572
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.918267543517398,
+        "y": 4.694975658594401
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.017537069858367,
+        "y": 4.924105776341669
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.46335541218553,
+        "y": 5.02650720675382
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.050183483073432,
+        "y": 4.977880790256913
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 10.78566946319291,
+        "y": 4.751111534083565
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.673447958852567,
+        "y": 4.316281401278825
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.809028455888346,
+        "y": 3.6797209916717093
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.3797955401502255,
+        "y": 3.1736534805340653
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 5.79353697090445,
+        "y": 2.8897560868357264
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 6.055999897029636,
+        "y": 2.8040459564927582
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 7.172596838102672,
+        "y": 2.8888242063168406
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 9.103007162578162,
+        "y": 3.1426575433351918
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 11.236665781809863,
+        "y": 3.4576157158941707
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 13.270482128285146,
+        "y": 3.760087049068327
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 14.563348681589583,
+        "y": 3.942428471415842
+      },
+      {
+        "heading_rad": 0.0,
+        "x": 15.0,
+        "y": 4.0
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "start_heading_rad": 0.0,
+    "tolerance": 1e-6,
+    "via_times_s": [],
+    "vias": []
+  },
+  {
+    "constraints": {
+      "endVelocityMps": 0.0,
+      "maxAccelerationMps2": 3.0,
+      "maxCentripetalMps2": 3.0,
+      "maxVelocityMps": 4.0,
+      "startVelocityMps": 0.0
+    },
+    "drift": {
+      "at_s": 1.0,
+      "dx": 0.0,
+      "dy": 0.15
+    },
+    "end": {
+      "x": 13.0,
+      "y": 4.0
+    },
+    "final_t_s": 4.459999999999993,
+    "max_duration_s": 20.0,
+    "name": "drift_replan_blend",
+    "pack_toml": "\n[meta]\nname = \"V\"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = \"alwaysBlue\"\nsymmetry = \"none\"\n",
+    "replan_at_tick_index": 51,
+    "replan_settings": {
+      "async_replan": false,
+      "blend_duration_s": 0.6,
+      "enabled": true,
+      "min_interval_s": 0.05,
+      "tracking_error_threshold_m": 0.05
+    },
+    "sample_count": 25,
+    "sampled_poses": [
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 0.0,
+        "tick_index": 0,
+        "tracking_error_m": 0.0,
+        "x": 1.0,
+        "y": 4.0
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 0.18,
+        "tick_index": 9,
+        "tracking_error_m": 0.0,
+        "x": 1.0675693718098322,
+        "y": 4.0
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 0.36000000000000004,
+        "tick_index": 18,
+        "tracking_error_m": 0.0,
+        "x": 1.2228406685493967,
+        "y": 4.0
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 0.5400000000000001,
+        "tick_index": 27,
+        "tracking_error_m": 0.0,
+        "x": 1.4568121876386921,
+        "y": 4.0
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 0.7400000000000003,
+        "tick_index": 37,
+        "tracking_error_m": 0.0,
+        "x": 1.8337944660895735,
+        "y": 4.0
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 0.9200000000000005,
+        "tick_index": 46,
+        "tracking_error_m": 0.0,
+        "x": 2.2777726692796954,
+        "y": 4.0
+      },
+      {
+        "blending": true,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 1.1000000000000005,
+        "tick_index": 55,
+        "tracking_error_m": 0.02962381328628862,
+        "x": 2.8193408687089896,
+        "y": 4.1109191610396625
+      },
+      {
+        "blending": true,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 1.3000000000000007,
+        "tick_index": 65,
+        "tracking_error_m": 0.0016511751958293774,
+        "x": 3.510922011544619,
+        "y": 4.057742456465534
+      },
+      {
+        "blending": true,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 1.4800000000000009,
+        "tick_index": 74,
+        "tracking_error_m": 0.011742242914674673,
+        "x": 4.125557438320937,
+        "y": 4.013293824166155
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 1.660000000000001,
+        "tick_index": 83,
+        "tracking_error_m": 0.005472658810654174,
+        "x": 4.673760840884071,
+        "y": 4.005472658810654
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 1.8400000000000012,
+        "tick_index": 92,
+        "tracking_error_m": 0.003312333337909479,
+        "x": 5.3064028134850405,
+        "y": 4.0033123333379095
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 2.0400000000000014,
+        "tick_index": 102,
+        "tracking_error_m": 0.0018960094095294977,
+        "x": 6.08699083648028,
+        "y": 4.0018960094095295
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 2.2200000000000015,
+        "tick_index": 111,
+        "tracking_error_m": 0.0011475623619165987,
+        "x": 6.797474805121719,
+        "y": 4.001147562361917
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 2.4000000000000017,
+        "tick_index": 120,
+        "tracking_error_m": 0.0006945637336341903,
+        "x": 7.511715213768595,
+        "y": 4.000694563733634
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 2.600000000000002,
+        "tick_index": 130,
+        "tracking_error_m": 0.0003975745313482548,
+        "x": 8.307939183699933,
+        "y": 4.000397574531348
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 2.780000000000002,
+        "tick_index": 139,
+        "tracking_error_m": 0.0002406325443002899,
+        "x": 9.025943765490895,
+        "y": 4.0002406325443
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 2.960000000000002,
+        "tick_index": 148,
+        "tracking_error_m": 0.0001456431858954943,
+        "x": 9.744736035813254,
+        "y": 4.0001456431858955
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 3.1400000000000023,
+        "tick_index": 157,
+        "tracking_error_m": 0.00008815074311563365,
+        "x": 10.461859626162186,
+        "y": 4.000088150743116
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 3.3400000000000025,
+        "tick_index": 167,
+        "tracking_error_m": 0.00005045827860783447,
+        "x": 11.18156448267232,
+        "y": 4.000050458278608
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 3.5200000000000027,
+        "tick_index": 176,
+        "tracking_error_m": 0.00003053994409896177,
+        "x": 11.726700996882256,
+        "y": 4.000030539944099
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 3.700000000000003,
+        "tick_index": 185,
+        "tracking_error_m": 0.000018484344121105778,
+        "x": 12.174713086830689,
+        "y": 4.000018484344121
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 3.900000000000003,
+        "tick_index": 195,
+        "tracking_error_m": 0.000010580604909549152,
+        "x": 12.558765062259889,
+        "y": 4.0000105806049095
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 4.080000000000001,
+        "tick_index": 204,
+        "tracking_error_m": 6.403926003706317e-6,
+        "x": 12.79944315960771,
+        "y": 4.000006403926004
+      },
+      {
+        "blending": false,
+        "complete": false,
+        "heading_rad": 0.0,
+        "t": 4.259999999999997,
+        "tick_index": 213,
+        "tracking_error_m": 3.875985220780365e-6,
+        "x": 12.925475451095329,
+        "y": 4.000003875985221
+      },
+      {
+        "blending": false,
+        "complete": true,
+        "heading_rad": 0.0,
+        "t": 4.459999999999993,
+        "tick_index": 223,
+        "tracking_error_m": 2.2186488193298715e-6,
+        "x": 12.975837161667359,
+        "y": 4.000002218648819
+      }
+    ],
+    "start": {
+      "heading": 0.0,
+      "x": 1.0,
+      "y": 4.0
+    },
+    "tick_s": 0.02,
+    "tolerance": 1e-6,
+    "total_ticks": 224
+  }
+]

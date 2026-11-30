@@ -1,0 +1,17 @@
+# Rust
+target/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Tauri
+desktop/target/
+desktop/gen/
+
+# Local env
+.env.local
+
+# wasm-pack output from the root Rust sources.
+wasm/

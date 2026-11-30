@@ -1,0 +1,209 @@
+.tempo-home {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-app);
+}
+
+.tempo-home__header { padding: 0 20px; gap: 12px; }
+
+.tempo-home__brand { display: inline-flex; align-items: center; }
+
+.tempo-home__spacer { flex: 1 1 auto; }
+
+.tempo-home__practice-title { color: var(--text-heading); font-weight: var(--fw-semibold); }
+
+/* two equal columns filling the middle row, each with its own scrolling grid. */
+.tempo-home__projects {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tempo-home__projects--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.tempo-home__column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--tempo-line);
+}
+
+.tempo-home__column:last-child {
+  border-right: 0;
+}
+
+.tempo-home__section-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--tempo-line);
+}
+
+.tempo-home__title-row,
+.tempo-home__search-row,
+.tempo-home__select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tempo-home__section-header h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-heading);
+  font: var(--fw-semibold) var(--fs-lg)/1.4 var(--font-ui);
+}
+
+.tempo-home__count {
+  color: var(--text-muted);
+  font: var(--fw-regular) var(--fs-small)/1 var(--font-mono);
+}
+
+.tempo-home__search-row > input {
+  flex: 1;
+  min-width: 0;
+  width: 100% !important;
+}
+
+.tempo-home__search-row > button { flex: 0 0 auto; }
+
+.tempo-home__select-row { color: var(--text-muted); font-size: var(--fs-small); }
+
+.tempo-home__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.tempo-home__breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: -4px 0 12px;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.tempo-home__breadcrumb button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  background: transparent;
+  border: 0;
+  color: var(--tempo-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tempo-home__breadcrumb button:hover {
+  color: var(--tempo-accent);
+}
+
+.tempo-home__breadcrumb > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--tempo-ink);
+}
+
+.tempo-home__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+
+.tempo-home__card {
+  position: relative;
+  min-width: 0;
+}
+
+/* a folder card: a folder icon on the app background in place of the thumbnail. */
+.tempo-home__folder-box {
+  background: var(--surface-app);
+  color: var(--text-muted);
+}
+
+.tempo-home__folder-box .icon svg { stroke-width: 1.2; }
+
+.tempo-home__folder--over .project-card {
+  border-color: var(--tempo-accent);
+  background: var(--tint-selection);
+}
+
+.tempo-home__card-menu {
+  position: absolute;
+  top: 38px;
+  right: 6px;
+  z-index: 10;
+  width: 160px;
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--tempo-panel);
+  border: 1px solid var(--tempo-line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-menu);
+}
+
+.tempo-home__card-menu button {
+  display: block;
+  width: 100%;
+  min-height: var(--control-h);
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-heading);
+  font: var(--fw-medium) var(--fs-base)/1.2 var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tempo-home__card-menu button[data-danger] { color: var(--tempo-red); }
+
+.tempo-home__card-menu button:hover,
+.tempo-home__card-menu button:focus-visible {
+  background: var(--surface-hover);
+}
+
+.tempo-home__empty {
+  grid-column: 1 / -1;
+  margin: 24px;
+  color: var(--text-muted);
+  font-size: var(--fs-base);
+  text-align: center;
+}
+
+.tempo-home__name-error {
+  color: var(--tempo-red);
+  font-size: var(--fs-small);
+}
+
+@media (max-width: 900px) {
+  .tempo-home__projects {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-y: auto;
+  }
+
+  .tempo-home__column {
+    border-right: 0;
+    border-bottom: 1px solid var(--tempo-line);
+  }
+
+  .tempo-home__scroll { overflow: visible; }
+}

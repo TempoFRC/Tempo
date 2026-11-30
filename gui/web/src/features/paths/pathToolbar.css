@@ -1,0 +1,2 @@
+/* the path tools float centered at the top of the field. */
+.path-toolbar { top: 12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); overflow-x: auto; }

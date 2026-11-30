@@ -1,0 +1,29 @@
+/* the path's Code tab: the Live update banner, the problems, the file bar,
+   the editable code with its pending changes, the help and the buttons. */
+.path-code { display: flex; flex-direction: column; min-width: 0; }
+.path-code__banner { display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px;
+  background: color-mix(in srgb, var(--state-danger) 8%, transparent); border-bottom: 1px solid var(--tempo-line); }
+.path-code__dot { flex: 0 0 8px; width: 8px; height: 8px; margin-top: 5px; border-radius: 50%; background: var(--state-danger); }
+.path-code__banner-text { flex: 1 1 auto; min-width: 0; font: var(--fs-small)/1.45 var(--font-ui); color: var(--text-body); }
+.path-code__banner-button { min-height: 26px; }
+.path-code__problems { margin: 0; padding: 4px 0; list-style: none; border-bottom: 1px solid var(--tempo-line); }
+.path-code__problem { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 14px; font: var(--fs-small)/1.4 var(--font-ui); color: var(--text-body); }
+.path-code__problem-icon { flex: 0 0 auto; }
+.path-code__problem-icon--error { color: var(--state-danger); }
+.path-code__problem-icon--warning { color: var(--tempo-accent); }
+.path-code__problem-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.path-code__problem-action { min-height: 24px; flex: 0 0 auto; }
+.path-code__file { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--tempo-line); font: var(--fs-small)/1.3 var(--font-ui); }
+.path-code__file-name { font: var(--fs-small)/1.3 var(--font-mono); color: var(--text-heading); overflow-wrap: anywhere; }
+.path-code__file-link { border: 0; background: none; padding: 0; color: var(--tempo-accent); font: inherit; cursor: pointer; }
+.path-code__file-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.path-code__muted { color: var(--text-muted); white-space: nowrap; }
+.path-code__spacer { flex: 1 1 auto; }
+.path-code__added, .path-code__removed { font: var(--fs-small)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; }
+.path-code__added { color: var(--state-success); }
+.path-code__removed { color: var(--state-danger); }
+.path-code__source .source-editor { border: 0; border-radius: 0; }
+.path-code__help { margin: 0; padding: 10px 14px; border-top: 1px solid var(--tempo-line); color: var(--text-muted); font: var(--fs-small)/1.45 var(--font-ui); }
+.path-code__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 14px 14px; }
+.path-code__status { color: var(--text-muted); font-size: var(--fs-small); }
+.path-code__status--error { color: var(--state-danger); }

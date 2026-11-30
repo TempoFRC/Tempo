@@ -1,0 +1,67 @@
+/* Tempo: shared layout primitives
+   The page shapes every screen composes, built only from tokens.css values.
+   docs/contributing/editor-design-system.md says which primitive to use for what.
+   Every rule sits in the tempo-primitives layer (declared in tokens.css), so
+   an unlayered screen stylesheet overrides it regardless of bundle order. */
+@layer tempo-base, tempo-primitives;
+
+@layer tempo-primitives {
+  /* section-label heading: the group and section label across Tempo's UI:
+     12px semibold muted text in sentence case. */
+  .tempo-section-label {
+    font: var(--fw-semibold) var(--fs-small)/1.3 var(--font-ui);
+    color: var(--text-muted);
+    margin: 0;
+  }
+
+  /* a key hint, such as Ctrl+B in a search field or a quick switch footer. */
+  .tempo-kbd {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 5px;
+    border: var(--border-hair);
+    border-radius: var(--radius-kbd);
+    color: var(--text-muted);
+    font: var(--fw-medium) var(--fs-micro)/1.4 var(--font-mono);
+    white-space: nowrap;
+  }
+
+  /* the bar across the top of every screen: back, title, then the screen's
+     actions at the right. EditorHeader fills it. */
+  .tempo-page-header {
+    display: flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+    height: var(--header-h);
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border-bottom: var(--border-hair);
+    background: var(--surface-chrome);
+  }
+
+
+
+  /* an outlined group of rows divided by hairlines, as App Settings lays out
+     each section. Any direct child is a row. */
+  .tempo-group {
+    display: grid;
+    min-width: 0;
+    overflow: hidden;
+    border: var(--border-hair);
+    border-radius: var(--radius-lg);
+  }
+
+  .tempo-group > * + * {
+    border-top: var(--border-hair);
+  }
+
+  /* the title of what a screen shows when it has nothing to list. */
+  .tempo-empty__title {
+    margin: 0;
+    color: var(--text-heading);
+    font: var(--text-heading-font);
+  }
+}

@@ -1,0 +1,63 @@
+---
+// The numbered book: every chapter and page, always expanded. The user docs
+// and the Contributing book each list their own chapters, and each ends with a
+// row that crosses to the other. The filter box and the scroll that brings the
+// current row into view run in scripts/docs.ts.
+import TempoIcon from './TempoIcon.astro';
+import LanguageControls from './LanguageControls.astro';
+import { bookFor, chapterNumber, inContributing, normalizePath, isGroup, linkFor, CONTRIBUTING } from '../nav';
+const path = normalizePath(Astro.url.pathname);
+const contributing = inContributing(path);
+const { sections, pages, home } = bookFor(path);
+const isCurrent = (href: string) => normalizePath(href) === path;
+const numberOf = (href: string) => pages.find((page) => page.href === href)?.num ?? '';
+const atHome = isCurrent(home);
+---
+<div class="book-top">
+  <label class="book-filter">
+    <span class="sr-only">Filter pages</span>
+    <input type="text" placeholder="Filter pages" spellcheck="false" autocomplete="off" data-book-filter />
+    <kbd class="kbd" aria-hidden="true">/</kbd>
+  </label>
+</div>
+{!contributing && <div class="book-menu-controls"><LanguageControls compact /></div>}
+<div class:list={['book', { 'book-contrib': contributing }]} data-book>
+  <a class:list={['book-row', 'book-intro', { current: atHome }]} href={home} aria-current={atHome ? 'page' : undefined}>
+    <span class="book-label">{contributing ? 'Contributing home' : 'Introduction'}</span>{atHome && <TempoIcon size={18} class="book-mark" />}
+  </a>
+  {sections.map((section) => {
+    const first = linkFor(isGroup(section.items[0]) ? section.items[0].items[0] : section.items[0]);
+    const singleCurrent = section.single && isCurrent(first);
+    return (
+      <div class="book-chapter" data-chapter>
+        <a class:list={['book-row', 'book-ch', { current: singleCurrent }]} href={first} aria-current={singleCurrent ? 'page' : undefined}
+          data-label={section.label} data-single={section.single ? '' : undefined}>
+          <span class="book-ch-num">{chapterNumber(section)}.</span>
+          <span class="book-label">{section.label}</span>
+          {singleCurrent && <TempoIcon size={18} class="book-mark" />}
+        </a>
+        {!section.single && section.items.flatMap((entry) => {
+          const links = isGroup(entry) ? entry.items : [entry];
+          const rows = links.map((link) => {
+            const href = linkFor(link);
+            const current = isCurrent(href);
+            return (
+              <a class:list={['book-row', 'book-page', { current }]} href={href} aria-current={current ? 'page' : undefined} data-label={link.label}>
+                <span class="book-num">{numberOf(href)}</span>
+                <span class="book-label">{link.label}</span>
+                {current && <TempoIcon size={18} class="book-mark" />}
+              </a>
+            );
+          });
+          return isGroup(entry) ? [<div class="book-group" data-group>{entry.label}</div>, ...rows] : rows;
+        })}
+      </div>
+    );
+  })}
+  <p class="book-empty" data-book-empty hidden>No page titles match. <button type="button" data-search-filter>Search the full text</button></p>
+  {contributing ? (
+    <a class="book-cross book-cross-docs" href="/"><TempoIcon size={16} /><span>Back to the user docs</span></a>
+  ) : (
+    <a class="book-cross book-cross-contrib" href={CONTRIBUTING}><TempoIcon size={16} /><span>Tempo Contributing</span></a>
+  )}
+</div>

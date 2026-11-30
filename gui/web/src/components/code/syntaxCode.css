@@ -1,0 +1,12 @@
+.syntax-code { font-family: var(--font-mono); font-size: inherit; line-height: inherit; letter-spacing: inherit; }
+.code-input { position: relative; display: block; min-width: 0; }
+.code-input__native { display: block; }
+.code-editor__input { --scrollbar-track: var(--surface-canvas); }
+.code-input__native::placeholder, .code-editor__input::placeholder { color: var(--text-muted); opacity: 1; }
+.code-input__paint { position: absolute; display: flex; align-items: center; pointer-events: none; box-sizing: border-box; overflow: hidden; }
+.code-input__clip { width: 100%; overflow: hidden; }
+.code-input__text { display: block; width: max-content; white-space: pre; transform-origin: 0 0; }
+@media (forced-colors: active) {
+  .code-input__native, .code-editor__input { color: CanvasText !important; -webkit-text-fill-color: CanvasText !important; }
+  .code-input__paint, .code-editor__paint { display: none; }
+}

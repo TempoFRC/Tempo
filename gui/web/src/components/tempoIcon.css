@@ -1,0 +1,13 @@
+:root {
+  --tempo-icon-accent: var(--tempo-accent, #ffc544);
+}
+.tempo-brand-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  vertical-align: middle;
+}
+.tempo-brand-icon > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

@@ -1,0 +1,26 @@
+---
+// The search palette (Ctrl K or the header button). The markup is static; the
+// index and the code that searches it load on first open (scripts/search.ts).
+// On a Contributing page it searches the contributor guides only.
+interface Props { contributing?: boolean }
+const { contributing = false } = Astro.props;
+---
+<dialog id="search-palette" class="palette" aria-label={contributing ? 'Search the contributor docs' : 'Search the documentation'}>
+  <div class="pal-panel">
+    <div class="pal-main">
+      <div class="pal-input-row">
+        <span class="pal-glyph" aria-hidden="true">⌕</span>
+        <input type="text" class="pal-input" data-search-input placeholder={contributing ? 'Search contributor guides, files and symbols' : 'Search pages, methods, or paste a console line'}
+          spellcheck="false" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" />
+        <kbd class="kbd">esc</kbd>
+      </div>
+      <div class="pal-list" id="pal-list" role="listbox" aria-label="Results" data-search-list>
+        <p class="pal-note" data-search-status>Loading search...</p>
+      </div>
+      <div class="pal-foot" aria-hidden="true">
+        <span>↑↓ move</span><span>↵ open</span><span>esc close</span><span class="pal-fill"></span><span>{contributing ? 'Contributor guides · sections' : 'Pages · sections · API · console messages'}</span>
+      </div>
+    </div>
+    <aside class="pal-preview" data-search-preview hidden></aside>
+  </div>
+</dialog>

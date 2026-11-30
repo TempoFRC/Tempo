@@ -1,0 +1,104 @@
+/* the app frame: the open screen over a 44px footer, filling the window. */
+.app-shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-app);
+  color: var(--text-body);
+}
+
+.app-shell__header { flex: 0 0 auto; }
+
+.app-shell__middle {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.app-shell__main {
+  position: relative;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-footer {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  flex: 0 0 var(--footer-h);
+  height: var(--footer-h);
+  box-sizing: border-box;
+  padding: 0 8px;
+  border-top: 1px solid var(--tempo-line);
+  background: var(--tempo-panel);
+}
+
+.app-footer__left { display: flex; align-items: center; min-width: 0; padding-left: 8px; }
+.app-footer__right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+
+.app-footer__nav { display: flex; align-self: stretch; min-width: 0; }
+
+.app-footer__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-top: 2px solid transparent;
+  color: var(--text-muted);
+  font: var(--fw-medium) var(--fs-base)/1 var(--font-ui);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: var(--transition-control);
+}
+.app-footer__tab:hover { color: var(--text-heading); }
+.app-footer__tab[aria-current="page"] { color: var(--text-heading); border-top-color: var(--tempo-accent); }
+.app-footer__tab:focus-visible { outline-offset: -2px; }
+
+.app-footer__sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--control-h-compact);
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  color: var(--text-heading);
+  font: var(--fw-medium) var(--fs-small)/1 var(--font-ui);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.app-footer__sync:hover { background: var(--surface-hover); }
+.app-footer__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--tempo-accent); }
+.app-footer__sync[data-state="needs"] .app-footer__dot { background: var(--state-danger); }
+
+.app-footer__note { color: var(--text-muted); font-size: var(--fs-small); white-space: nowrap; }
+
+.app-footer__donate {
+  color: var(--tempo-accent);
+  font-size: var(--fs-small);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.app-footer__donate:hover { color: var(--accent-hover); }
+
+@media (max-width: 900px) {
+  .app-footer { grid-template-columns: 0 minmax(0, 1fr) auto; }
+  .app-footer__left { overflow: hidden; padding: 0; }
+  .app-footer__nav { overflow-x: auto; scrollbar-width: none; }
+}
+
+/* in Learn, each screen's header is the 40px practice bar over the stage. */
+.app-shell--learn .app-shell__main { --header-h: 40px; }
+
+.practice-bar__label {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+

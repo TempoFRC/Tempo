@@ -1,0 +1,54 @@
+.tempo-select {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--tempo-line);
+  border-radius: var(--radius-md);
+  background: var(--tempo-panel-2);
+  color: var(--tempo-ink);
+  font: var(--text-small-font);
+  text-align: left;
+  cursor: pointer;
+  transition: var(--transition-control);
+}
+.tempo-select:hover:not(:disabled) { border-color: var(--tempo-line-hi); }
+.tempo-select:is([aria-expanded="true"], :focus-visible):not(:disabled) { border-color: var(--tempo-accent); outline: none; }
+.tempo-select:disabled { color: var(--tempo-faint); cursor: default; }
+.tempo-select__value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tempo-select--unit { min-width: max-content; gap: 4px; padding-inline: 5px; }
+.tempo-select--unit .tempo-select__value { flex: none; overflow: visible; text-overflow: clip; }
+.tempo-select__chevron { flex: none; color: var(--tempo-muted); }
+.tempo-select__menu {
+  position: fixed;
+  z-index: 100;
+  visibility: hidden;
+  box-sizing: border-box;
+  max-height: 320px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--tempo-line-hi);
+  border-radius: var(--radius-md);
+  background: var(--tempo-panel-2);
+  color: var(--tempo-ink);
+  box-shadow: var(--shadow-menu);
+  font: var(--text-small-font);
+}
+.tempo-select__option {
+  position: relative;
+  padding: 7px 28px 7px 8px;
+  border-radius: var(--radius-xs);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.tempo-select__option[aria-selected="true"] { color: var(--tempo-accent); }
+.tempo-select__option[data-active="true"] { background: var(--tempo-line); }
+.tempo-select__option[data-active="true"][aria-selected="true"] { background: var(--tint-accent-08); }
+.tempo-select__option[aria-disabled="true"] { color: var(--tempo-faint); cursor: default; }
+.tempo-select__check { position: absolute; top: 50%; right: 8px; transform: translateY(-50%); }
+.tempo-select__hint { display: block; color: var(--text-muted); font-size: var(--fs-micro); line-height: 1.35; }

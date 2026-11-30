@@ -1,0 +1,670 @@
+tempo.__all__ :: Alliance
+tempo.__all__ :: Angles
+tempo.__all__ :: Arrival
+tempo.__all__ :: Auto
+tempo.__all__ :: AvoidZone
+tempo.__all__ :: Bias
+tempo.__all__ :: BumperConfigs
+tempo.__all__ :: Composer
+tempo.__all__ :: Condition
+tempo.__all__ :: Control
+tempo.__all__ :: ControlContext
+tempo.__all__ :: Corner
+tempo.__all__ :: CurveStyle
+tempo.__all__ :: Distances
+tempo.__all__ :: DriveStep
+tempo.__all__ :: Field
+tempo.__all__ :: FollowerGains
+tempo.__all__ :: GamePack
+tempo.__all__ :: GamePacks
+tempo.__all__ :: KeepIn
+tempo.__all__ :: LimitsConfigs
+tempo.__all__ :: MeasuredConfigs
+tempo.__all__ :: MecanumConfigs
+tempo.__all__ :: ModuleConfigs
+tempo.__all__ :: NamedBuilder
+tempo.__all__ :: PIDConstants
+tempo.__all__ :: PathFollower
+tempo.__all__ :: PlanningConfigs
+tempo.__all__ :: Rates
+tempo.__all__ :: Realism
+tempo.__all__ :: Region
+tempo.__all__ :: ReplanMode
+tempo.__all__ :: ReplanSettings
+tempo.__all__ :: Replanner
+tempo.__all__ :: ReplanningConfigs
+tempo.__all__ :: RobotExtension
+tempo.__all__ :: RobotFootprint
+tempo.__all__ :: SegmentSpec
+tempo.__all__ :: Sensitivity
+tempo.__all__ :: Setlist
+tempo.__all__ :: SimAssert
+tempo.__all__ :: SimRun
+tempo.__all__ :: Speed
+tempo.__all__ :: Step
+tempo.__all__ :: SwerveModules
+tempo.__all__ :: TankConfigs
+tempo.__all__ :: TankSideConfigs
+tempo.__all__ :: Tempo
+tempo.__all__ :: TempoAuto
+tempo.__all__ :: TempoAutos
+tempo.__all__ :: TempoCalibration
+tempo.__all__ :: TempoCalibrationResult
+tempo.__all__ :: TempoConfig
+tempo.__all__ :: TempoException
+tempo.__all__ :: TempoLogging
+tempo.__all__ :: Terrain
+tempo.__all__ :: TerrainConfigs
+tempo.__all__ :: TimedTrigger
+tempo.__all__ :: TrajectoryConstraints
+tempo.__all__ :: WheelTread
+tempo.__all__ :: Zone
+tempo.__all__ :: tempo_command
+tempo.__all__ :: tempo_sensor
+tempo.aim_evaluator.AimEvaluator
+tempo.aim_evaluator.AimEvaluator.is_empty(self)
+tempo.aim_evaluator.AimEvaluator.override_rad(self, pose, now_s)
+tempo.alliance.Alliance
+tempo.alliance.Alliance.code(self)
+tempo.alliance.Alliance.from_driver_station()
+tempo.alliance.Alliance.is_opposite_of(self, other)
+tempo.angles.deg(degrees)
+tempo.angles.rad(radians)
+tempo.angles.turn_fraction(fraction)
+tempo.arrival.Arrival
+tempo.arrival.Arrival.pause(duration_s)
+tempo.arrival.Arrival.through(fraction)
+tempo.auto.Auto
+tempo.auto.Auto.cancel(self)
+tempo.auto.Auto.get_end_pose(self)
+tempo.auto.Auto.get_start_pose(self)
+tempo.auto.Auto.is_finished(self)
+tempo.auto.Auto.schedule(self)
+tempo.auto.Auto.start(self)
+tempo.auto.Auto.warmup(self)
+tempo.autos.TempoAutos
+tempo.autos.TempoAutos.all()
+tempo.autos.TempoAutos.auto_register(enabled)
+tempo.autos.TempoAutos.chooser(default_or_only)
+tempo.autos.TempoAutos.get(name)
+tempo.autos.TempoAutos.names()
+tempo.autos.TempoAutos.populate(chooser)
+tempo.autos.TempoAutos.pre_plan(pick)
+tempo.autos.TempoAutos.register(name_or_auto, auto)
+tempo.autos.TempoAutos.reset_for_testing()
+tempo.autos.TempoAutos.selected()
+tempo.avoid_zone.AvoidZone
+tempo.avoid_zone.AvoidZone.circle(center_x, center_y, radius)
+tempo.avoid_zone.AvoidZone.rectangle(min_x, min_y, max_x, max_y)
+tempo.avoid_zone.AvoidZone.square(center_x, center_y, side)
+tempo.bias.Bias
+tempo.bias.Bias.direction_rad(self)
+tempo.bias.Bias.reach_m(self)
+tempo.bias.Bias.toward(direction, reach)
+tempo.bias.Bias.vector(self)
+tempo.bindings.tempo_command(command)
+tempo.bindings.tempo_sensor(supplier)
+tempo.calibration.TempoCalibration
+tempo.calibration.TempoCalibration.all()
+tempo.calibration.TempoCalibration.lag()
+tempo.calibration.TempoCalibration.rotation()
+tempo.calibration.TempoCalibration.top_speed()
+tempo.calibration.TempoCalibration.translation()
+tempo.calibration.TempoCalibration.turning()
+tempo.calibration.TempoCalibration.wheel_radius()
+tempo.calibration.TempoCalibrationResult
+tempo.calibration.TempoCalibrationResult.limits(self)
+tempo.calibration.__all__ :: TempoCalibration
+tempo.calibration.__all__ :: TempoCalibrationResult
+tempo.command_effect.CommandEffect
+tempo.command_effect.CommandEffect.clear()
+tempo.command_effect.CommandEffect.none()
+tempo.command_effect.CommandEffect.set(target)
+tempo.command_effect.CommandEffect.while_running(target)
+tempo.command_registry.CommandRegistry
+tempo.command_registry.CommandRegistry.bind(self, id, command, effect)
+tempo.command_registry.CommandRegistry.clear(self)
+tempo.command_registry.CommandRegistry.effect_for(self, command)
+tempo.command_registry.CommandRegistry.get(self, id)
+tempo.command_registry.ExtensionRegistry
+tempo.command_registry.ExtensionRegistry.clear(self)
+tempo.command_registry.ExtensionRegistry.define(self, name, extension)
+tempo.command_registry.ExtensionRegistry.get(self, name)
+tempo.command_registry.ResolvedEffect
+tempo.composer.Composer
+tempo.composer.Composer.aim_target(self, *args, turn_rate)
+tempo.composer.Composer.allow(self, zone)
+tempo.composer.Composer.arrival(self, arrival)
+tempo.composer.Composer.arrive_with(self, command, *args, requirements)
+tempo.composer.Composer.arrive_within(self, translation_m, rotation_rad)
+tempo.composer.Composer.avoid(self, region)
+tempo.composer.Composer.cancel(self)
+tempo.composer.Composer.command(self)
+tempo.composer.Composer.control(self, value)
+tempo.composer.Composer.cross(self, terrain)
+tempo.composer.Composer.curve(self, style)
+tempo.composer.Composer.end_when(self, trigger)
+tempo.composer.Composer.extension(self, extension)
+tempo.composer.Composer.facing_travel(self)
+tempo.composer.Composer.finally_do(self, action)
+tempo.composer.Composer.gains(self, gains_or_translation, rotation)
+tempo.composer.Composer.get_end_pose(self)
+tempo.composer.Composer.get_start_pose(self)
+tempo.composer.Composer.give_up_after(self, duration_s)
+tempo.composer.Composer.ignore(self, zone)
+tempo.composer.Composer.is_finished(self)
+tempo.composer.Composer.is_frozen(self)
+tempo.composer.Composer.limits(self, constraints, max_acceleration_mps2, max_centripetal_mps2, max_angular_velocity_rad_s, max_angular_acceleration_rad_s2)
+tempo.composer.Composer.named(cls, name)
+tempo.composer.Composer.no_replanning(self)
+tempo.composer.Composer.origin_alliance(self, origin)
+tempo.composer.Composer.preplan_ahead(self, n)
+tempo.composer.Composer.replanning(self, settings)
+tempo.composer.Composer.reset_odometry(self, reset)
+tempo.composer.Composer.rotation_key(self, position)
+tempo.composer.Composer.rotation_lock(self, position)
+tempo.composer.Composer.rotation_target(self, fraction, heading, turn_rate)
+tempo.composer.Composer.run(self, at, *command, requirements)
+tempo.composer.Composer.run_after(self, command, wait_until, requirements)
+tempo.composer.Composer.run_before(self, command, wait_until, requirements)
+tempo.composer.Composer.run_on_failure(self, fallback, requirements)
+tempo.composer.Composer.run_while(self, condition, command, on_end)
+tempo.composer.Composer.schedule(self)
+tempo.composer.Composer.speed(self, level)
+tempo.composer.Composer.start(self)
+tempo.composer.Composer.start_at(cls, pose, y, heading_rad, bias)
+tempo.composer.Composer.stay_within(self, value)
+tempo.composer.Composer.to(self, target, y, heading, bias)
+tempo.composer.Composer.wait_until(self, check, timeout)
+tempo.composer.Composer.warmup(self)
+tempo.composer.NamedBuilder
+tempo.composer.NamedBuilder.start_at(self, pose, y, heading_rad, bias)
+tempo.composer.NamedBuilder.to(self, target, y, heading, bias)
+tempo.composer.SegmentSpec
+tempo.composer.TimedTrigger
+tempo.condition.Condition
+tempo.condition.Condition.always()
+tempo.condition.Condition.and_(self, other)
+tempo.condition.Condition.arms_rotation(self)
+tempo.condition.Condition.entered(zone_name)
+tempo.condition.Condition.event_name(self)
+tempo.condition.Condition.exited(zone_name)
+tempo.condition.Condition.inside(zone_name)
+tempo.condition.Condition.is_state(self)
+tempo.condition.Condition.is_tree(self)
+tempo.condition.Condition.is_while(self)
+tempo.condition.Condition.kind(self)
+tempo.condition.Condition.kind_name(self)
+tempo.condition.Condition.leaves(self)
+tempo.condition.Condition.match_time(seconds)
+tempo.condition.Condition.near(point, distance)
+tempo.condition.Condition.needs_tree(self)
+tempo.condition.Condition.not_(self)
+tempo.condition.Condition.or_(self, other)
+tempo.condition.Condition.passed(marker_name)
+tempo.condition.Condition.predicate(self)
+tempo.condition.Condition.progress(fraction)
+tempo.condition.Condition.refused_kind(self)
+tempo.condition.Condition.remaining(meters)
+tempo.condition.Condition.resume_slot(self, slots)
+tempo.condition.Condition.resumes(self)
+tempo.condition.Condition.route_wide_tree(self)
+tempo.condition.Condition.tree(self, slots)
+tempo.condition.Condition.value(self)
+tempo.condition.Condition.watched(self)
+tempo.condition.Condition.when(predicate)
+tempo.condition.Condition.wire_kind(self)
+tempo.condition.Kind
+tempo.condition.article(kind_name)
+tempo.config.BumperConfigs
+tempo.config.BumperConfigs.back_thickness(self, meters)
+tempo.config.BumperConfigs.chamfer_corner(self, corner, size)
+tempo.config.BumperConfigs.chamfer_corners(self, size)
+tempo.config.BumperConfigs.front_thickness(self, meters)
+tempo.config.BumperConfigs.left_thickness(self, meters)
+tempo.config.BumperConfigs.right_thickness(self, meters)
+tempo.config.BumperConfigs.round_corner(self, corner, radius)
+tempo.config.BumperConfigs.round_corners(self, radius)
+tempo.config.BumperConfigs.square_corner(self, corner)
+tempo.config.BumperConfigs.thickness(self, meters)
+tempo.config.Corner
+tempo.config.LimitsConfigs
+tempo.config.LimitsConfigs.max_acceleration(self, mps2)
+tempo.config.LimitsConfigs.max_angular_acceleration(self, radps2)
+tempo.config.LimitsConfigs.max_angular_velocity(self, radps)
+tempo.config.LimitsConfigs.max_centripetal(self, mps2)
+tempo.config.LimitsConfigs.max_velocity(self, mps)
+tempo.config.LimitsConfigs.of(constraints)
+tempo.config.MeasuredConfigs
+tempo.config.MeasuredConfigs.acceleration_at(self, speed, acceleration)
+tempo.config.MeasuredConfigs.acceleration_points(self)
+tempo.config.MeasuredConfigs.from_file(path)
+tempo.config.MeasuredConfigs.from_json(text)
+tempo.config.MeasuredConfigs.is_empty(self)
+tempo.config.MeasuredConfigs.lag(self, seconds)
+tempo.config.MeasuredConfigs.lag_s(self)
+tempo.config.MeasuredConfigs.max_acceleration(self, mps2)
+tempo.config.MeasuredConfigs.max_acceleration_mps2(self)
+tempo.config.MeasuredConfigs.max_angular_acceleration(self, radps2)
+tempo.config.MeasuredConfigs.max_angular_acceleration_rad_s2(self)
+tempo.config.MeasuredConfigs.max_angular_velocity(self, radps)
+tempo.config.MeasuredConfigs.max_angular_velocity_rad_s(self)
+tempo.config.MeasuredConfigs.max_deceleration(self, mps2)
+tempo.config.MeasuredConfigs.max_deceleration_mps2(self)
+tempo.config.MeasuredConfigs.max_velocity(self, mps)
+tempo.config.MeasuredConfigs.max_velocity_mps(self)
+tempo.config.MeasuredConfigs.planning_acceleration_mps2(self)
+tempo.config.MeasuredConfigs.saved()
+tempo.config.MeasuredConfigs.saved_file()
+tempo.config.MeasuredConfigs.saved_file_for_testing(path)
+tempo.config.MeasuredConfigs.steering_lag(self, seconds)
+tempo.config.MeasuredConfigs.steering_lag_s(self)
+tempo.config.MeasuredConfigs.to_json(self)
+tempo.config.MeasuredConfigs.turning_at(self, speed, rate, acceleration)
+tempo.config.MeasuredConfigs.turning_points(self)
+tempo.config.MeasuredConfigs.wheel_radius_m(self)
+tempo.config.MecanumConfigs
+tempo.config.MecanumConfigs.margin(self, value)
+tempo.config.MecanumConfigs.strafe_efficiency(self, value)
+tempo.config.MecanumConfigs.wheel_offsets(self, *offsets)
+tempo.config.ModuleConfigs
+tempo.config.ModuleConfigs.cof(self, value)
+tempo.config.ModuleConfigs.derive_constraints(self, robot_mass_kg, num_modules)
+tempo.config.ModuleConfigs.derive_feedforward_latency(self, robot_mass_kg, num_modules)
+tempo.config.ModuleConfigs.drive_current_limit_a(self)
+tempo.config.ModuleConfigs.drive_motor(self)
+tempo.config.ModuleConfigs.drive_motor_count(self)
+tempo.config.ModuleConfigs.drive_wheel_torque_nm(self)
+tempo.config.ModuleConfigs.max_drive_speed_mps(self)
+tempo.config.ModuleConfigs.motor(self, motor)
+tempo.config.ModuleConfigs.motor_count(self, count)
+tempo.config.ModuleConfigs.ratio(self, ratio)
+tempo.config.ModuleConfigs.stator_current_limit(self, amps)
+tempo.config.ModuleConfigs.supply_current_limit(self, amps)
+tempo.config.ModuleConfigs.supply_current_limit_a(self)
+tempo.config.ModuleConfigs.top_speed(self, mps)
+tempo.config.ModuleConfigs.tread(self, tread)
+tempo.config.ModuleConfigs.wheel_cof(self)
+tempo.config.ModuleConfigs.wheel_radius(self, meters)
+tempo.config.ModuleConfigs.wheel_radius_m(self)
+tempo.config.PlanningConfigs
+tempo.config.PlanningConfigs.in_background(self, enabled)
+tempo.config.PlanningConfigs.preplan_ahead(self, units)
+tempo.config.PlanningConfigs.warm_while_disabled(self, enabled)
+tempo.config.ReplanningConfigs
+tempo.config.ReplanningConfigs.blend(self, seconds)
+tempo.config.ReplanningConfigs.drift(self, meters)
+tempo.config.ReplanningConfigs.mode(self, mode)
+tempo.config.ReplanningConfigs.off()
+tempo.config.ReplanningConfigs.opening_first(self, enabled)
+tempo.config.ReplanningConfigs.rate(self, hz)
+tempo.config.ReplanningConfigs.resolve_against(self, global_config)
+tempo.config.ReplanningConfigs.settings(self)
+tempo.config.RobotFootprint
+tempo.config.RobotFootprint.circle(radius_m)
+tempo.config.RobotFootprint.hexagon(inradius_m)
+tempo.config.RobotFootprint.polygon(vertices)
+tempo.config.RobotFootprint.rectangle(width_m, length_m)
+tempo.config.RobotFootprint.square(side_m)
+tempo.config.RobotFootprint.vertices(self)
+tempo.config.Sensitivity
+tempo.config.TankConfigs
+tempo.config.TankConfigs.cof(self, value)
+tempo.config.TankConfigs.left(self, side)
+tempo.config.TankConfigs.right(self, side)
+tempo.config.TankConfigs.top_speed(self, mps)
+tempo.config.TankConfigs.track_width(self, meters)
+tempo.config.TankSideConfigs
+tempo.config.TankSideConfigs.motor(self, motor)
+tempo.config.TankSideConfigs.motor_count(self, count)
+tempo.config.TankSideConfigs.ratio(self, ratio)
+tempo.config.TankSideConfigs.stator_current_limit(self, amps)
+tempo.config.TankSideConfigs.wheel_radius(self, meters)
+tempo.config.TempoConfig
+tempo.config.TempoConfig.with_bumpers(self, bumpers)
+tempo.config.TempoConfig.with_footprint(self, outline)
+tempo.config.TempoConfig.with_frame(self, width, length)
+tempo.config.TempoConfig.with_game_pack(self, pack)
+tempo.config.TempoConfig.with_lag(self, seconds)
+tempo.config.TempoConfig.with_limits(self, limits)
+tempo.config.TempoConfig.with_mass(self, mass)
+tempo.config.TempoConfig.with_measured(self, measured)
+tempo.config.TempoConfig.with_mecanum(self, mecanum)
+tempo.config.TempoConfig.with_module(self, module)
+tempo.config.TempoConfig.with_module_offsets(self, *offsets)
+tempo.config.TempoConfig.with_obstacle_margin(self, meters)
+tempo.config.TempoConfig.with_pid(self, translation, rotation)
+tempo.config.TempoConfig.with_planning(self, planning)
+tempo.config.TempoConfig.with_replanning(self, replanning)
+tempo.config.TempoConfig.with_tank(self, tank)
+tempo.config.TempoConfig.with_terrain(self, terrain)
+tempo.config.TempoConfig.with_tolerance(self, translation, rotation)
+tempo.config.TempoConfig.with_tunable_pid(self, translation, rotation)
+tempo.config.TerrainConfigs
+tempo.config.TerrainConfigs.cap(self, id, mps)
+tempo.config.TerrainConfigs.cap_for(self, terrain_id)
+tempo.config.TerrainConfigs.default_cap(self, mps)
+tempo.control_law.Control
+tempo.control_law.Control.base(self)
+tempo.control_law.Control.custom(follower, factory)
+tempo.control_law.Control.hook(self)
+tempo.control_law.Control.resolved_base(self)
+tempo.control_law.Control.scalar(self)
+tempo.control_law.Control.standard()
+tempo.control_law.Control.then_filter(self, filt)
+tempo.control_law.Control.track_m(self)
+tempo.control_law.ControlContext
+tempo.control_law.PathFollower
+tempo.control_law.PathFollower.compute(self, ctx)
+tempo.control_law.PathFollower.end(self, interrupted)
+tempo.control_law.PathFollower.initialize(self, ctx)
+tempo.control_law.PathFollower.reset(self, ctx)
+tempo.curve_style.CurveStyle
+tempo.curve_style.CurveStyle.code(self)
+tempo.extension_inference.infer_segment_extensions(specs, registry)
+tempo.field.Field
+tempo.field.Field.center()
+tempo.field.Field.contains(zone_id, point)
+tempo.field.Field.length()
+tempo.field.Field.mirror(value)
+tempo.field.Field.width()
+tempo.game_pack.ElementKind
+tempo.game_pack.ElementKind.toml_table(self)
+tempo.game_pack.GamePack
+tempo.game_pack.GamePack.avoid_zone_count(self)
+tempo.game_pack.GamePack.avoid_zone_id(self, index)
+tempo.game_pack.GamePack.bundled(cls, pack)
+tempo.game_pack.GamePack.close(self)
+tempo.game_pack.GamePack.element_kind(self, id_str)
+tempo.game_pack.GamePack.field_center(self)
+tempo.game_pack.GamePack.field_length_m(self)
+tempo.game_pack.GamePack.field_width_m(self)
+tempo.game_pack.GamePack.from_toml(cls, toml)
+tempo.game_pack.GamePack.handle(self)
+tempo.game_pack.GamePack.has_element(self, id_str)
+tempo.game_pack.GamePack.is_rotationally_symmetric(self)
+tempo.game_pack.GamePack.load(cls, path)
+tempo.game_pack.GamePack.point_in_obstacle(self, point, alliance)
+tempo.game_pack.GamePack.point_in_zone(self, point, zone_id)
+tempo.game_pack.GamePack.source_path(self)
+tempo.game_pack.GamePack.symmetry_code(self)
+tempo.game_packs.GamePacks
+tempo.game_packs.GamePacks.from_id(cls, pack_id)
+tempo.game_packs.GamePacks.game_name(self)
+tempo.game_packs.GamePacks.id(self)
+tempo.game_packs.GamePacks.year(self)
+tempo.junction.Junction
+tempo.junction.Junction.smooth(velocity_fraction)
+tempo.junction.Junction.wait(duration_s)
+tempo.keep_in.KeepIn
+tempo.keep_in.KeepIn.circle(center_x, center_y, radius)
+tempo.keep_in.KeepIn.rectangle(min_x, min_y, max_x, max_y)
+tempo.keep_in.Zone
+tempo.keep_in.Zone.named(id_str)
+tempo.logging.TempoArrival
+tempo.logging.TempoCommandEvent
+tempo.logging.TempoConnect
+tempo.logging.TempoGiveUp
+tempo.logging.TempoLogging
+tempo.logging.TempoLogging.apply(self)
+tempo.logging.TempoLogging.arrivals(self, consumer)
+tempo.logging.TempoLogging.calibration(self, consumer)
+tempo.logging.TempoLogging.commands(self, consumer)
+tempo.logging.TempoLogging.connects(self, consumer)
+tempo.logging.TempoLogging.error(self, consumer)
+tempo.logging.TempoLogging.everything(cls, prefix, sink)
+tempo.logging.TempoLogging.except_(self, *items)
+tempo.logging.TempoLogging.give_ups(self, consumer)
+tempo.logging.TempoLogging.off()
+tempo.logging.TempoLogging.path(self, consumer)
+tempo.logging.TempoLogging.planned_pose(self, consumer)
+tempo.logging.TempoLogging.planned_speeds(self, consumer)
+tempo.logging.TempoLogging.pose(self, consumer)
+tempo.logging.TempoLogging.pre_plan(self, consumer)
+tempo.logging.TempoLogging.replans(self, consumer)
+tempo.logging.TempoLogging.rotation_events(self, consumer)
+tempo.logging.TempoLogging.silence(code, silence)
+tempo.logging.TempoLogging.silence_console(silence)
+tempo.logging.TempoLogging.speeds(self, consumer)
+tempo.logging.TempoLogging.state(self, consumer)
+tempo.logging.TempoLogging.target(self, consumer)
+tempo.logging.TempoLogging.timing(self, consumer)
+tempo.logging.TempoLogging.warnings(self, consumer)
+tempo.logging.TempoLogging.zones(self, consumer)
+tempo.logging.TempoPrePlan
+tempo.logging.TempoReplan
+tempo.logging.TempoRotationEvent
+tempo.logging.TempoState
+tempo.logging.TempoTiming
+tempo.logging.TempoWarning
+tempo.logging.TempoZone
+tempo.logging.__all__ :: TempoArrival
+tempo.logging.__all__ :: TempoCommandEvent
+tempo.logging.__all__ :: TempoConnect
+tempo.logging.__all__ :: TempoGiveUp
+tempo.logging.__all__ :: TempoLogging
+tempo.logging.__all__ :: TempoPrePlan
+tempo.logging.__all__ :: TempoReplan
+tempo.logging.__all__ :: TempoRotationEvent
+tempo.logging.__all__ :: TempoState
+tempo.logging.__all__ :: TempoTiming
+tempo.logging.__all__ :: TempoWarning
+tempo.logging.__all__ :: TempoZone
+tempo.rates.deg_per_sec(degrees_per_second)
+tempo.rates.rad_per_sec(radians_per_second)
+tempo.rates.rot_per_sec(rotations_per_second)
+tempo.region.Region
+tempo.region.Region.circle(center, y_or_radius, radius)
+tempo.region.Region.near(zone, margin_m)
+tempo.region.Region.rectangle(min_x, min_y, max_x, max_y)
+tempo.region.Region.square(center, y_or_side, side)
+tempo.region.Region.zone(zone)
+tempo.replan_mode.ReplanMode
+tempo.replan_mode.ReplanMode.code(self)
+tempo.replanner.AvoidRectSpec
+tempo.replanner.Replanner
+tempo.replanner.Replanner.build(pack, config, alliance, rotation, start_pose, end_position, start_time_s, avoid_zone_mask, custom_avoid_zones, keep_in, follow_mode, curve_style, via_points, via_speed_caps, aims, reactive_flip_center, extension, cross_order)
+tempo.replanner.Replanner.close(self)
+tempo.replanner.Replanner.crossings_traversed(self)
+tempo.replanner.Replanner.follow_mode(self)
+tempo.replanner.Replanner.has_reactive_rotation(self)
+tempo.replanner.Replanner.is_complete(self, now_s)
+tempo.replanner.Replanner.is_stalled(self)
+tempo.replanner.Replanner.planned_poses(self, count)
+tempo.replanner.Replanner.rebase(self, now_s)
+tempo.replanner.Replanner.rotation(self)
+tempo.replanner.Replanner.sampled_rotation_headings(self, count)
+tempo.replanner.Replanner.target_pose(self, now_s)
+tempo.replanner.Replanner.tick(self, pose, now_s)
+tempo.replanner.Replanner.tracking_error_m(self, pose, now_s)
+tempo.replanner.Replanner.via_points_passed(self, now_s)
+tempo.robot_extension.RobotExtension
+tempo.robot_extension.RobotExtension.back(meters)
+tempo.robot_extension.RobotExtension.front(meters)
+tempo.robot_extension.RobotExtension.is_none(self)
+tempo.robot_extension.RobotExtension.left(meters)
+tempo.robot_extension.RobotExtension.none()
+tempo.robot_extension.RobotExtension.rect(front_m, back_m, left_m, right_m)
+tempo.robot_extension.RobotExtension.right(meters)
+tempo.robot_extension.RobotExtension.union(self, other)
+tempo.sim.__all__ :: Fired
+tempo.sim.__all__ :: Frame
+tempo.sim.__all__ :: Realism
+tempo.sim.__all__ :: SimAssert
+tempo.sim.__all__ :: SimRun
+tempo.sim.sim_run.Fired
+tempo.sim.sim_run.Frame
+tempo.sim.sim_run.Frame.command(self)
+tempo.sim.sim_run.Frame.pose(self)
+tempo.sim.sim_run.SimAssert
+tempo.sim.sim_run.SimAssert.check(self)
+tempo.sim.sim_run.SimAssert.ends_within(self, meters)
+tempo.sim.sim_run.SimAssert.finishes_within(self, seconds)
+tempo.sim.sim_run.SimAssert.fires(self, command_name)
+tempo.sim.sim_run.SimAssert.fires_in_order(self, *command_names)
+tempo.sim.sim_run.SimAssert.never_fires(self, command_name)
+tempo.sim.sim_run.SimAssert.stays_within(self, meters)
+tempo.sim.sim_run.SimAssert.that(route)
+tempo.sim.sim_run.SimAssert.with_realism(self, realism)
+tempo.sim.sim_run.SimRun
+tempo.sim.sim_run.SimRun.duration_s(self)
+tempo.sim.sim_run.SimRun.final_pose(self)
+tempo.sim.sim_run.SimRun.fired(self)
+tempo.sim.sim_run.SimRun.fired_any(self, name)
+tempo.sim.sim_run.SimRun.first_fired_at(self, name)
+tempo.sim.sim_run.SimRun.frames(self)
+tempo.sim.sim_run.SimRun.go(self)
+tempo.sim.sim_run.SimRun.max_error_m(self)
+tempo.sim.sim_run.SimRun.of(route)
+tempo.sim.sim_run.SimRun.starting_at(self, pose)
+tempo.sim.sim_run.SimRun.with_realism(self, realism)
+tempo.sim.sim_run.SimRun.write_csv(self, path)
+tempo.speed.Speed
+tempo.speed.Speed.acceleration_fraction(self)
+tempo.speed.Speed.constraints(self)
+tempo.speed.Speed.of(self, ceiling)
+tempo.speed.Speed.velocity_fraction(self)
+tempo.swerve_modules.SwerveModules
+tempo.tempo_auto.TempoAuto
+tempo.tempo_auto.TempoAuto.alliance(self)
+tempo.tempo_auto.TempoAuto.apply_gains(self, gains)
+tempo.tempo_auto.TempoAuto.cancel(self)
+tempo.tempo_auto.TempoAuto.close(self)
+tempo.tempo_auto.TempoAuto.expected_pose(self, now_s)
+tempo.tempo_auto.TempoAuto.is_complete(self, now_s)
+tempo.tempo_auto.TempoAuto.is_flipped(self)
+tempo.tempo_auto.TempoAuto.last_replan_at(self)
+tempo.tempo_auto.TempoAuto.missed_segment_indices(self)
+tempo.tempo_auto.TempoAuto.missed_segments(self)
+tempo.tempo_auto.TempoAuto.phase(self)
+tempo.tempo_auto.TempoAuto.planned_path(self)
+tempo.tempo_auto.TempoAuto.preplan_ahead(self)
+tempo.tempo_auto.TempoAuto.progress(self, now_s)
+tempo.tempo_auto.TempoAuto.replan_failed(self)
+tempo.tempo_auto.TempoAuto.replans(self)
+tempo.tempo_auto.TempoAuto.reset_odometry(self)
+tempo.tempo_auto.TempoAuto.runtime_alliance(self)
+tempo.tempo_auto.TempoAuto.set_preplan_ahead(self, n)
+tempo.tempo_auto.TempoAuto.skipped_segment_indices(self)
+tempo.tempo_auto.TempoAuto.skipped_segments(self)
+tempo.tempo_auto.TempoAuto.start_pose(self)
+tempo.tempo_auto.TempoAuto.tick(self, current_pose, now_s)
+tempo.tempo_auto.TempoAuto.warm(self)
+tempo.tempo_auto.TempoAuto.warm_consistent(self)
+tempo.tempo_auto.TempoAuto.wedged(self)
+tempo.tempo_auto.TempoAuto.with_extension(self, extension)
+tempo.tempo_facade.Tempo
+tempo.tempo_facade.Tempo.bundled_game_pack(cls)
+tempo.tempo_facade.Tempo.commands(cls)
+tempo.tempo_facade.Tempo.composer(cls, start_pose, y, heading_rad)
+tempo.tempo_facade.Tempo.config(cls)
+tempo.tempo_facade.Tempo.configure(cls, *args, **kwargs)
+tempo.tempo_facade.Tempo.configure(cls, config)
+tempo.tempo_facade.Tempo.configure(cls, config, is_red_alliance)
+tempo.tempo_facade.Tempo.configure(cls, get_pose, reset_pose, get_robot_relative_speeds, drive_robot_relative, config, drive_subsystem)
+tempo.tempo_facade.Tempo.configure(cls, get_pose, reset_pose, get_robot_relative_speeds, drive_robot_relative, config, is_red_alliance, drive_subsystem)
+tempo.tempo_facade.Tempo.extensions(cls)
+tempo.tempo_facade.Tempo.is_ready(cls)
+tempo.tempo_facade.Tempo.pack(cls)
+tempo.tempo_facade.Tempo.reset_for_testing(cls)
+tempo.tempo_facade.Tempo.stop(cls)
+tempo.tempo_facade.Tempo.to(cls, target, y, heading, bias)
+tempo.tempo_facade.Tempo.update(cls)
+tempo.tempo_facade.Tempo.use_game_pack_for_testing(cls, pack)
+tempo.tempo_facade.Tempo.warmup(cls)
+tempo.terrain.Terrain
+tempo.terrain.Terrain.crossing_depth(self, depth_m)
+tempo.terrain.Terrain.id(self)
+tempo.terrain.Terrain.named(terrain_id)
+tempo.terrain.Terrain.target(self, point, y_m, heading_rad)
+tempo.types.FollowerGains
+tempo.types.FollowerGains.defaults()
+tempo.types.FollowerGains.kd_theta(self)
+tempo.types.FollowerGains.kd_xy(self)
+tempo.types.FollowerGains.ki_theta(self)
+tempo.types.FollowerGains.ki_xy(self)
+tempo.types.FollowerGains.kp_theta(self)
+tempo.types.FollowerGains.kp_xy(self)
+tempo.types.PIDConstants
+tempo.types.ReplanSettings
+tempo.types.ReplanSettings.defaults()
+tempo.types.ReplanSettings.disabled(self)
+tempo.types.ReplanSettings.with_async_replan(self, on)
+tempo.types.ReplanSettings.with_mode(self, mode)
+tempo.types.TempoException
+tempo.types.TrajectoryConstraints
+tempo.units.feet(ft)
+tempo.units.inches(inch)
+tempo.units.meters(m)
+tempo.wheel_tread.WheelTread
+tempo.wheel_tread.WheelTread.cof(self)
+tempo.wpi.__all__ :: DriveStep
+tempo.wpi.__all__ :: Pose
+tempo.wpi.__all__ :: Setlist
+tempo.wpi.__all__ :: Step
+tempo.wpi.__all__ :: TempoCommand
+tempo.wpi.__all__ :: WarmProgress
+tempo.wpi.pose.Pose
+tempo.wpi.pose.Pose.at(x_meters, y_meters)
+tempo.wpi.pose.Pose.capture(name, pose)
+tempo.wpi.pose.Pose.capture_command(pose_supplier, name_supplier)
+tempo.wpi.pose.Pose.facing(self, other)
+tempo.wpi.pose.Pose.getRotation(self)
+tempo.wpi.pose.Pose.getX(self)
+tempo.wpi.pose.Pose.getY(self)
+tempo.wpi.pose.Pose.heading(self, rad)
+tempo.wpi.pose.Pose.heading_deg(self, angle_deg)
+tempo.wpi.pose.Pose.named(name)
+tempo.wpi.pose.Pose.to_wpilib(self)
+tempo.wpi.setlist.Setlist
+tempo.wpi.setlist.Setlist.at(self, n)
+tempo.wpi.setlist.Setlist.command(self)
+tempo.wpi.setlist.Setlist.configure(cls, drive_subsystem, pose_getter, pose_setter, velocity_runner, robot_relative_speeds)
+tempo.wpi.setlist.Setlist.deadline(self, leader, *companions, requirements)
+tempo.wpi.setlist.Setlist.drive(self, path)
+tempo.wpi.setlist.Setlist.end_when(self, check)
+tempo.wpi.setlist.Setlist.finally_do(self, action)
+tempo.wpi.setlist.Setlist.get_end_pose(self)
+tempo.wpi.setlist.Setlist.get_start_pose(self)
+tempo.wpi.setlist.Setlist.give_up_after(self, seconds)
+tempo.wpi.setlist.Setlist.is_configured(cls)
+tempo.wpi.setlist.Setlist.named(name)
+tempo.wpi.setlist.Setlist.otherwise(self, step, requirements)
+tempo.wpi.setlist.Setlist.parallel(self, *steps, requirements)
+tempo.wpi.setlist.Setlist.race(self, *steps, requirements)
+tempo.wpi.setlist.Setlist.run(self, at, *command, requirements)
+tempo.wpi.setlist.Setlist.run_after(self, command, wait_until, requirements)
+tempo.wpi.setlist.Setlist.run_before(self, command, wait_until, requirements)
+tempo.wpi.setlist.Setlist.run_on_failure(self, command, requirements)
+tempo.wpi.setlist.Setlist.run_while(self, condition, command, on_end)
+tempo.wpi.setlist.Setlist.schedule(self)
+tempo.wpi.setlist.Setlist.sequence(self, *steps, requirements)
+tempo.wpi.setlist.Setlist.then(self, step, requirements)
+tempo.wpi.setlist.Setlist.to(self, target, y, heading, bias)
+tempo.wpi.setlist.Setlist.wait(self, seconds)
+tempo.wpi.setlist.Setlist.wait_until(self, check, timeout)
+tempo.wpi.setlist.Setlist.when(self, check, step, requirements)
+tempo.wpi.setlist.__all__ :: DriveStep
+tempo.wpi.setlist.__all__ :: Setlist
+tempo.wpi.setlist.__all__ :: Step
+tempo.wpi.step.DriveStep
+tempo.wpi.step.DriveStep.at(self, n)
+tempo.wpi.step.DriveStep.end_when(self, check)
+tempo.wpi.step.DriveStep.give_up_after(self, seconds)
+tempo.wpi.step.DriveStep.run(self, at, *command, requirements)
+tempo.wpi.step.DriveStep.run_after(self, command, wait_until, requirements)
+tempo.wpi.step.DriveStep.run_before(self, command, wait_until, requirements)
+tempo.wpi.step.DriveStep.run_on_failure(self, command, requirements)
+tempo.wpi.step.DriveStep.run_while(self, condition, command, on_end)
+tempo.wpi.step.Step
+tempo.wpi.step.Step.drive(path)
+tempo.wpi.step.Step.to(target, y, heading, bias)
+tempo.wpi.tempo_command.TempoCommand
+tempo.wpi.tempo_command.TempoCommand.end(self, interrupted)
+tempo.wpi.tempo_command.TempoCommand.execute(self)
+tempo.wpi.tempo_command.TempoCommand.initialize(self)
+tempo.wpi.tempo_command.TempoCommand.isFinished(self)
+tempo.wpi.tempo_command.TempoCommand.plan_source(self)
+tempo.wpi.tempo_command.TempoCommand.warm_progress(self)
+tempo.wpi.tempo_command.TempoCommand.warmup(self)
+tempo.wpi.warm_progress.WarmProgress

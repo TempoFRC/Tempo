@@ -1,0 +1,101 @@
+# REBUILT 2026 (field) in a center-origin frame: test data, not a bundled pack.
+#
+# Every coordinate of ./rebuilt2026Field.toml re-expressed with the origin at
+# the field center and the axes turned 180 degrees about +Z:
+#   x' = L/2 - x,  y' = W/2 - y   (L = 16.541 m, W = 8.0693 m)
+# so +X points toward the blue alliance wall and blue elements sit at +X.
+# Element ids, alliance tags and the declared symmetry are unchanged; red
+# elements are still derived from the blue-tagged ones about the pivot, which
+# for origin = "fieldCenter" is (0, 0). Rectangle corners are re-sorted so
+# minM <= maxM after the turn. rust/core/tests/field_center_frame.rs checks
+# that this pack loads to the same geometry, flips and plans as its twin.
+
+[meta]
+name = "REBUILT 2026 (field, center origin)"
+year = 2026
+version = 1
+
+[field]
+lengthM = 16.541
+widthM = 8.0693
+origin = "fieldCenter"
+symmetry = "rotational"
+
+[[obstacles]]
+id = "hub"
+shape = "polygon"
+verticesM = [
+    [3.2966, -0.60335],
+    [3.9934, -0.60335],
+    [4.3419, -0.00005],
+    [3.9934, 0.60335],
+    [3.2966, 0.60335],
+    [2.9481, -0.00005]
+]
+
+[[obstacles]]
+id = "tower"
+shape = "rectangle"
+minM = [7.2545, -0.52385]
+maxM = [8.2705, 0.66995]
+
+[[obstacles]]
+id = "trenchRight"
+shape = "rectangle"
+minM = [3.0479, 3.23785]
+maxM = [4.2417, 3.54265]
+mirror = false
+
+[[obstacles]]
+id = "trenchLeft"
+shape = "rectangle"
+minM = [3.0479, -3.54245]
+maxM = [4.2417, -3.23765]
+mirror = false
+
+[[obstacles]]
+id = "trenchRightRed"
+shape = "rectangle"
+minM = [-4.2419, 3.23785]
+maxM = [-3.0481, 3.54265]
+alliance = "red"
+mirror = false
+
+[[obstacles]]
+id = "trenchLeftRed"
+shape = "rectangle"
+minM = [-4.2419, -3.54245]
+maxM = [-3.0481, -3.23765]
+alliance = "red"
+mirror = false
+
+[[terrain]]
+id = "bumpLeft"
+shape = "rectangle"
+minM = [3.0236, -2.00325]
+maxM = [4.2664, -1.83785]
+
+[[terrain]]
+id = "bumpRight"
+shape = "rectangle"
+minM = [3.0236, 1.83785]
+maxM = [4.2664, 2.00325]
+
+[[terrain]]
+id = "depot"
+shape = "rectangle"
+minM = [7.4705, 2.73465]
+maxM = [8.2705, 3.58465]
+
+[[regions]]
+id = "neutralZone"
+shape = "rectangle"
+minM = [-3.0414, -4.03465]
+maxM = [3.0414, 4.03465]
+alliance = "neutral"
+
+[[regions]]
+id = "allianceZone"
+shape = "rectangle"
+minM = [4.2487, -4.03465]
+maxM = [8.2705, 4.03465]

@@ -1,0 +1,206 @@
+{
+  "description": "Point-to-point: Tempo.to(...) starts a Composer with no start pose, which starts wherever the robot is. messages holds the text every binding prints or raises with the same words; error names the kind in setlistMessages.json's errorKinds, and {waypoint} counts from 1. A supplier that answers no target or throws as its route starts fails the drive: the route command prints the message (supplierThrew carries the binding's own words for what was thrown as {error}), runs the leg's runOnFailure, and finishes without driving, never raising on the robot loop; failures lists the answers each binding checks. routeName is how a Setlist message names such a route where it names another by its start, as in setlistMessages.json's freeze.atOutOfRange. packs are the fields the cases run on: 20 m square, symmetric about (10, 10) by rotation or by mirror across x = 10, with no obstacles. starts lists runs every binding drives in simulation: the robot begins at livePose (field frame) on the given alliance, and a startless route authored blue drives one leg to fixedTarget (blue-authored, so mirrored on red by the pack's symmetry) or to the pose a supplier answers (suppliedTarget: x, y, heading in the field frame, never mirrored). start says the run's first plan begins at the live pose and nothing resets odometry; expected is where the robot ends and expectedHeading the heading it faces; reads is how many times the run calls the supplier, once as its command starts. joins lists Setlist decisions: a startless route reached after a route that ends gapM from where the startless route begins never connects.",
+  "messages": {
+    "resetWithoutStart": {
+      "message": "[Tempo] a Composer with no start pose starts wherever the robot is and has no pose to reset odometry to; give it a start pose or stop resetting odometry",
+      "error": "state"
+    },
+    "supplierMissing": {
+      "message": "[Tempo] a target supplier is required; got none",
+      "error": "missing"
+    },
+    "supplierEmpty": {
+      "message": "[Tempo] the target supplier of waypoint {waypoint} answered no target as its route started; the drive fails"
+    },
+    "supplierThrew": {
+      "message": "[Tempo] the target supplier of waypoint {waypoint} threw as its route started ({error}); the drive fails"
+    }
+  },
+  "failures": [
+    {
+      "name": "a supplier with no target",
+      "answer": "none",
+      "message": "supplierEmpty",
+      "waypoint": 1,
+      "drives": false,
+      "recovers": true
+    },
+    {
+      "name": "a supplier that throws",
+      "answer": "throws",
+      "message": "supplierThrew",
+      "waypoint": 1,
+      "drives": false,
+      "recovers": true
+    }
+  ],
+  "routeName": "the route from the robot's pose",
+  "packs": {
+    "rotational": [
+      "[meta]",
+      "name = \"Point to point\"",
+      "year = 2026",
+      "schemaVersion = 1",
+      "tempoVersion = \"^1.0\"",
+      "[field]",
+      "lengthM = 20.0",
+      "widthM = 20.0",
+      "origin = \"alwaysBlue\"",
+      "[mirroring.alliance]",
+      "strategy = \"centerRotate\"",
+      "fieldCenterM = [10.0, 10.0]",
+      "[mirroring.naming]",
+      "allianceSwaps = []",
+      "symmetrySwaps = []"
+    ],
+    "mirror": [
+      "[meta]",
+      "name = \"Point to point, mirrored\"",
+      "year = 2026",
+      "version = 1",
+      "[field]",
+      "lengthM = 20.0",
+      "widthM = 20.0",
+      "origin = \"alwaysBlue\"",
+      "symmetry = \"mirror\"",
+      "fieldCenterM = [10.0, 10.0]"
+    ]
+  },
+  "starts": [
+    {
+      "name": "a fixed target on blue",
+      "pack": "rotational",
+      "alliance": "BLUE",
+      "livePose": [
+        3.0,
+        2.5,
+        0.4
+      ],
+      "fixedTarget": [
+        6.0,
+        3.0
+      ],
+      "start": "livePose",
+      "expected": [
+        6.0,
+        3.0
+      ]
+    },
+    {
+      "name": "a fixed target on red flips once by rotation",
+      "pack": "rotational",
+      "alliance": "RED",
+      "livePose": [
+        16.5,
+        17.0,
+        2.8
+      ],
+      "fixedTarget": [
+        6.0,
+        3.0
+      ],
+      "start": "livePose",
+      "expected": [
+        14.0,
+        17.0
+      ]
+    },
+    {
+      "name": "a fixed target on red flips once by mirror",
+      "pack": "mirror",
+      "alliance": "RED",
+      "livePose": [
+        16.5,
+        3.5,
+        2.8
+      ],
+      "fixedTarget": [
+        6.0,
+        3.0
+      ],
+      "start": "livePose",
+      "expected": [
+        14.0,
+        3.0
+      ]
+    },
+    {
+      "name": "a supplied pose on blue",
+      "pack": "rotational",
+      "alliance": "BLUE",
+      "livePose": [
+        3.0,
+        2.5,
+        0.4
+      ],
+      "suppliedTarget": [
+        5.5,
+        2.0,
+        0.5
+      ],
+      "start": "livePose",
+      "expected": [
+        5.5,
+        2.0
+      ],
+      "expectedHeading": 0.5,
+      "reads": 1
+    },
+    {
+      "name": "a supplied pose on red never flips by rotation",
+      "pack": "rotational",
+      "alliance": "RED",
+      "livePose": [
+        16.5,
+        17.0,
+        2.8
+      ],
+      "suppliedTarget": [
+        15.0,
+        15.5,
+        -2.5
+      ],
+      "start": "livePose",
+      "expected": [
+        15.0,
+        15.5
+      ],
+      "expectedHeading": -2.5,
+      "reads": 1
+    },
+    {
+      "name": "a supplied pose on red never flips by mirror",
+      "pack": "mirror",
+      "alliance": "RED",
+      "livePose": [
+        16.5,
+        3.5,
+        2.8
+      ],
+      "suppliedTarget": [
+        15.0,
+        5.0,
+        2.0
+      ],
+      "start": "livePose",
+      "expected": [
+        15.0,
+        5.0
+      ],
+      "expectedHeading": 2.0,
+      "reads": 1
+    }
+  ],
+  "joins": [
+    {
+      "name": "a startless route after a route that ends elsewhere",
+      "gapM": 1.5,
+      "connects": false
+    },
+    {
+      "name": "a startless route where the last one ended",
+      "gapM": 0.0,
+      "connects": false
+    }
+  ]
+}

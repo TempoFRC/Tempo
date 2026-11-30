@@ -1,0 +1,75 @@
+{
+  "description": "What a route's warm-up prints while the robot is disabled when a plan it made found no route (the core's tempo_auto_warm_no_route_v1), in the words every binding prints (Java TempoAuto.noRouteLines, Python TempoAuto._no_route_lines, C++ TempoAuto::no_route_lines). lines holds the two forms: waypoint for a planning group of one leg, waypoints for a group of several legs the core reports whole, naming its first and last waypoint. Legs the robot drives through share one plan; when that plan finds no route the core plans the group's legs one by one, so the line names the one waypoint with no path, and nothing is planned past it. {auto} is the auto's name, {route} the route as setlistMessages.json names one (\"the route from (x.xx, y.yy)\", its authored start), waypoints count from 1 and every coordinate is authored, printed to two places. Each case builds the route below in robot planning mode on a 20 m square field with no obstacles: it starts at start (x, y, heading), avoids the rectangle avoid (min x, min y, max x, max y) and drives legs in order, each to its target, stopping there where stop is true and driving through otherwise. A command named auto warms the route on the disabled loop. It prints exactly lines, in any order, each once however long it goes on warming, and prints them again only for a runtime built afresh. enabledCase names the case whose route a running auto asks ahead for on an enabled loop, as a Setlist does for a later route: that warm-up prints nothing and does not ask the core.",
+  "lines": {
+    "waypoint": "[Tempo] auto '{auto}': no path was found to waypoint {first} ({x}, {y}) of {route}; when the auto runs, the robot skips every leg it finds no path for, with its commands. Check that waypoint against the field's obstacles and the route's avoid regions.",
+    "waypoints": "[Tempo] auto '{auto}': no path was found through waypoints {first} to {last} (({x}, {y}) to ({lastX}, {lastY})) of {route}; when the auto runs, the robot skips every leg it finds no path for, with its commands. Check those waypoints against the field's obstacles and the route's avoid regions."
+  },
+  "auto": "Blocked auto",
+  "enabledCase": "the only waypoint is inside the avoid region",
+  "route": {
+    "footprintCircleM": 0.4,
+    "start": [2.0, 10.0, 0.0],
+    "avoid": [7.0, 9.0, 9.0, 11.0]
+  },
+  "cases": [
+    {
+      "name": "every waypoint has a path",
+      "legs": [
+        {"to": [5.0, 10.0], "stop": false},
+        {"to": [5.0, 13.0], "stop": true},
+        {"to": [2.0, 13.0], "stop": true}
+      ],
+      "lines": []
+    },
+    {
+      "name": "the only waypoint is inside the avoid region",
+      "legs": [
+        {"to": [8.0, 10.0], "stop": true}
+      ],
+      "lines": [
+        "[Tempo] auto 'Blocked auto': no path was found to waypoint 1 (8.00, 10.00) of the route from (2.00, 10.00); when the auto runs, the robot skips every leg it finds no path for, with its commands. Check that waypoint against the field's obstacles and the route's avoid regions."
+      ]
+    },
+    {
+      "name": "a waypoint inside the avoid region shares a plan with the one before it",
+      "legs": [
+        {"to": [5.0, 10.0], "stop": false},
+        {"to": [8.0, 10.0], "stop": true}
+      ],
+      "lines": [
+        "[Tempo] auto 'Blocked auto': no path was found to waypoint 2 (8.00, 10.00) of the route from (2.00, 10.00); when the auto runs, the robot skips every leg it finds no path for, with its commands. Check that waypoint against the field's obstacles and the route's avoid regions."
+      ]
+    },
+    {
+      "name": "a waypoint inside the avoid region shares a plan with the ones around it",
+      "legs": [
+        {"to": [5.0, 10.0], "stop": false},
+        {"to": [8.0, 10.0], "stop": false},
+        {"to": [5.0, 13.0], "stop": true}
+      ],
+      "lines": [
+        "[Tempo] auto 'Blocked auto': no path was found to waypoint 2 (8.00, 10.00) of the route from (2.00, 10.00); when the auto runs, the robot skips every leg it finds no path for, with its commands. Check that waypoint against the field's obstacles and the route's avoid regions."
+      ]
+    },
+    {
+      "name": "a first waypoint inside the avoid region shares a plan with the one after it",
+      "legs": [
+        {"to": [8.0, 10.0], "stop": false},
+        {"to": [5.0, 13.0], "stop": true}
+      ],
+      "lines": [
+        "[Tempo] auto 'Blocked auto': no path was found to waypoint 1 (8.00, 10.00) of the route from (2.00, 10.00); when the auto runs, the robot skips every leg it finds no path for, with its commands. Check that waypoint against the field's obstacles and the route's avoid regions."
+      ]
+    },
+    {
+      "name": "a waypoint inside the avoid region after a stop",
+      "legs": [
+        {"to": [5.0, 10.0], "stop": true},
+        {"to": [8.0, 10.0], "stop": true}
+      ],
+      "lines": [
+        "[Tempo] auto 'Blocked auto': no path was found to waypoint 2 (8.00, 10.00) of the route from (2.00, 10.00); when the auto runs, the robot skips every leg it finds no path for, with its commands. Check that waypoint against the field's obstacles and the route's avoid regions."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3235 @@
+{
+  "description": "Mecanum aim limiter parity: limited steps and aim command sequences under a turn limit. The Rust core writes the expected values (TEMPO_REGEN_FIXTURES=1 on the_aim_limiter_matches_its_parity_fixture); Java, Python and C++ evaluators replay them.",
+  "scenarios": [
+    {
+      "maxRateRadS": 8.0,
+      "name": "aim takes over under a fixed limit",
+      "ticks": [
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.0,
+          "target": 1.5
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.02,
+          "target": 1.5
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.04,
+          "target": 1.5
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.06,
+          "target": 1.5
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.08,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.002400000000000001,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.1,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.007199999999999998,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.12,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.014400000000000007,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.14,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.024,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.16,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.03599999999999999,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.18,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.05040000000000001,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.2,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.0672,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.22,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.08639999999999999,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.24,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.10800000000000001,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.26,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.13200000000000003,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.28,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.15839999999999999,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.3,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.18611281292110207,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.32,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.21382562584220413,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.34,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.24153843876330608,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.36,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.26925125168440817,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.38,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.2969640646055102,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.4,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.3246768775266122,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.42,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.35238969044771423,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.44,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.3801025033688163,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.46,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.40781531628991824,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.48,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.4355281292110203,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.5,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.46324094213212236,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.52,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.4909537550532244,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.54,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.5186665679743265,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.56,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.5463793808954284,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.58,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.5740921938165304,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.6,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.6018050067376325,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.62,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.6295178196587345,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.64,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.6572306325798366,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.66,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.6849434455009387,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.68,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.7126562584220405,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.7,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.7403690713431426,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.72,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.7680818842642446,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.74,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.7957946971853467,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.76,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.8235075101064487,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.78,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.8512203230275508,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.8,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.8789331359486526,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.82,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.9066459488697547,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.84,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.9343587617908568,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.86,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.9620715747119588,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.88,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.9897843876330609,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.9,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.017497200554163,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.92,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.0452100134752649,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.94,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.072922826396367,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.96,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.1006356393174692,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 0.98,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.1283484522385714,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.0,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.1560612651596736,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.02,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.1837740780807757,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.04,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.211486891001878,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.06,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.23919970392298,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.08,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.2669125168440822,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.1,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.2946253297651844,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.12,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.322338142686286,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.14,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.350050955607388,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.16,
+          "target": 1.5
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.376879213342182,
+          "limit": [
+            2.0,
+            6.0
+          ],
+          "planned": 0.0,
+          "t": 1.18,
+          "target": 1.5
+        }
+      ]
+    },
+    {
+      "maxRateRadS": 8.0,
+      "name": "the limit tightens and recovers",
+      "ticks": [
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.0,
+          "limit": [
+            2.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.0,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.002,
+          "limit": [
+            1.9,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.02,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.006,
+          "limit": [
+            1.8,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.04,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.012,
+          "limit": [
+            1.7,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.06,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.020000000000000004,
+          "limit": [
+            1.6,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.08,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.030000000000000006,
+          "limit": [
+            1.5,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.1,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.041999999999999996,
+          "limit": [
+            1.4,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.12,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.05600000000000001,
+          "limit": [
+            1.2999999999999998,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.14,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.07014213562373095,
+          "limit": [
+            1.2,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.16,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.08428427124746189,
+          "limit": [
+            1.1,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.18,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.09842640687119286,
+          "limit": [
+            1.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.2,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.1125685424949238,
+          "limit": [
+            0.8999999999999999,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.22,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.12671067811865475,
+          "limit": [
+            0.7999999999999998,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.24,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.14071067811865476,
+          "limit": [
+            0.7,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.26,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.15271067811865477,
+          "limit": [
+            0.5999999999999999,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.28,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.16271067811865475,
+          "limit": [
+            0.5,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.3,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.17071067811865476,
+          "limit": [
+            0.3999999999999999,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.32,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.17671067811865476,
+          "limit": [
+            0.2999999999999998,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.34,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18071067811865477,
+          "limit": [
+            0.19999999999999996,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.36,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.09999999999999987,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.38,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.4,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.42,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.44,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.46,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.48,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.5,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.52,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.54,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.56,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.58,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18271067811865477,
+          "limit": [
+            0.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.6,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18471067811865477,
+          "limit": [
+            0.1,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.62,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.18871067811865477,
+          "limit": [
+            0.2,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.64,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.19471067811865478,
+          "limit": [
+            0.30000000000000004,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.66,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.20271067811865479,
+          "limit": [
+            0.4,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.68,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.21271067811865474,
+          "limit": [
+            0.5,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.7,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.22471067811865475,
+          "limit": [
+            0.6000000000000001,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.72,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.23871067811865476,
+          "limit": [
+            0.7000000000000001,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.74,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.2528528137423857,
+          "limit": [
+            0.8,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.76,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.2669949493661167,
+          "limit": [
+            0.9,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.78,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.28113708498984763,
+          "limit": [
+            1.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.8,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.2952792206135785,
+          "limit": [
+            1.1,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.82,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.30942135623730943,
+          "limit": [
+            1.2000000000000002,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.84,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.3235634918610404,
+          "limit": [
+            1.3,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.86,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.33770562748477134,
+          "limit": [
+            1.4000000000000001,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.88,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.3518477631085023,
+          "limit": [
+            1.5,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.9,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.36598989873223325,
+          "limit": [
+            1.6,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.92,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.3801320343559641,
+          "limit": [
+            1.7000000000000002,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.94,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.39427416997969505,
+          "limit": [
+            1.8,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.96,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.408416305603426,
+          "limit": [
+            1.9000000000000001,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 0.98,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.42255844122715697,
+          "limit": [
+            2.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.0,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.4367005768508879,
+          "limit": [
+            2.1,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.02,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.4508427124746189,
+          "limit": [
+            2.2,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.04,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.46498484809834983,
+          "limit": [
+            2.3000000000000003,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.06,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.4791269837220808,
+          "limit": [
+            2.4000000000000004,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.08,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.49326911934581175,
+          "limit": [
+            2.5,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.1,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5074112549695428,
+          "limit": [
+            2.6,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.12,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5215533905932734,
+          "limit": [
+            2.7,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.14,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5356955262170044,
+          "limit": [
+            2.8000000000000003,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.16,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5498376618407355,
+          "limit": [
+            2.9000000000000004,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.18,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5639797974644665,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.2,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5781219330881975,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.22,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.5922640687119285,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.24,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6064062043356595,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.26,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6205483399593905,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.28,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6346904755831215,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.3,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6488326112068525,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.32,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6629747468305836,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.34,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6771168824543146,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.36,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.6912590180780454,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.38,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7054011537017764,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.4,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7195432893255074,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.42,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7336854249492384,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.44,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7478275605729694,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.46,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7619696961967004,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.48,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7761118318204314,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.5,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.7902539674441624,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.52,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.8043961030678934,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.54,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.8185382386916245,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.56,
+          "target": 3.0
+        },
+        {
+          "armed": true,
+          "cap": 2.5,
+          "expected": 0.8326803743153555,
+          "limit": [
+            3.0,
+            5.0
+          ],
+          "planned": 0.0,
+          "t": 1.58,
+          "target": 3.0
+        }
+      ]
+    },
+    {
+      "maxRateRadS": 4.0,
+      "name": "a released aim returns to the moving plan",
+      "ticks": [
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.0,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.0,
+          "t": 0.0,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.0016,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.01,
+          "t": 0.02,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.0048000000000000004,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.02,
+          "t": 0.04,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.0096,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.03,
+          "t": 0.06,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.016,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.04,
+          "t": 0.08,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.024,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.05,
+          "t": 0.1,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.0336,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.06,
+          "t": 0.12,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.044800000000000006,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.07,
+          "t": 0.14,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.0576,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.08,
+          "t": 0.16,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.072,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.09,
+          "t": 0.18,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.08800000000000001,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.1,
+          "t": 0.2,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.104,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.11,
+          "t": 0.22,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.11999999999999998,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.12,
+          "t": 0.24,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.136,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.13,
+          "t": 0.26,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.15200000000000002,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.14,
+          "t": 0.28,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.16799999999999998,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.15,
+          "t": 0.3,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.184,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.16,
+          "t": 0.32,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.2,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.17,
+          "t": 0.34,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.21599999999999997,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.18,
+          "t": 0.36,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.23199999999999998,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.19,
+          "t": 0.38,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.248,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.2,
+          "t": 0.4,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.26399999999999996,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.21,
+          "t": 0.42,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.27999999999999997,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.22,
+          "t": 0.44,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.296,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.23,
+          "t": 0.46,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.31199999999999994,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.24,
+          "t": 0.48,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.32799999999999996,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.25,
+          "t": 0.5,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.344,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.26,
+          "t": 0.52,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.36,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.27,
+          "t": 0.54,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.376,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.28,
+          "t": 0.56,
+          "target": -1.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": -0.3919999999999999,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.29,
+          "t": 0.58,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4063999999999999,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.3,
+          "t": 0.6,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.41919999999999985,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.31,
+          "t": 0.62,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.43039999999999984,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.32,
+          "t": 0.64,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4399999999999998,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.33,
+          "t": 0.66,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.44799999999999973,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.34,
+          "t": 0.68,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4543999999999997,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.35000000000000003,
+          "t": 0.7,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.45919999999999966,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.36,
+          "t": 0.72,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.46239999999999964,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.37,
+          "t": 0.74,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4639999999999996,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.38,
+          "t": 0.76,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4639999999999995,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.39,
+          "t": 0.78,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4623999999999995,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.4,
+          "t": 0.8,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.45919999999999944,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.41000000000000003,
+          "t": 0.82,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4543999999999994,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.42,
+          "t": 0.84,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4479999999999994,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.43,
+          "t": 0.86,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.43999999999999934,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.44,
+          "t": 0.88,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.4303999999999993,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.45,
+          "t": 0.9,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.41919999999999924,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.46,
+          "t": 0.92,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.40639999999999926,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.47000000000000003,
+          "t": 0.94,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.39199999999999924,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.48,
+          "t": 0.96,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.3759999999999992,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.49,
+          "t": 0.98,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.3599999999999992,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.5,
+          "t": 1.0,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.3439999999999992,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.51,
+          "t": 1.02,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.3279999999999992,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.52,
+          "t": 1.04,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.31199999999999917,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.53,
+          "t": 1.06,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.29599999999999915,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.54,
+          "t": 1.08,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.27999999999999914,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.55,
+          "t": 1.1,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.2639999999999991,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.56,
+          "t": 1.12,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.24799999999999936,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.5700000000000001,
+          "t": 1.14,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.23199999999999935,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.58,
+          "t": 1.16,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.21599999999999933,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.59,
+          "t": 1.18,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.19999999999999932,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.6,
+          "t": 1.2,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.1839999999999993,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.61,
+          "t": 1.22,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.1679999999999993,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.62,
+          "t": 1.24,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.15199999999999927,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.63,
+          "t": 1.26,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.13599999999999926,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.64,
+          "t": 1.28,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.11999999999999925,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.65,
+          "t": 1.3,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.10399999999999923,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.66,
+          "t": 1.32,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.08799999999999922,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.67,
+          "t": 1.34,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.0719999999999992,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.68,
+          "t": 1.36,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.05599999999999945,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.6900000000000001,
+          "t": 1.38,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.03999999999999943,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.7000000000000001,
+          "t": 1.4,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.02399999999999941,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.71,
+          "t": 1.42,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": -0.00799999999999939,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.72,
+          "t": 1.44,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.008000000000000632,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.73,
+          "t": 1.46,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.024000000000000653,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.74,
+          "t": 1.48,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.040000000000000674,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.75,
+          "t": 1.5,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.056000000000000695,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.76,
+          "t": 1.52,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.07200000000000072,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.77,
+          "t": 1.54,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.08800000000000074,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.78,
+          "t": 1.56,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.10400000000000076,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.79,
+          "t": 1.58,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.12000000000000077,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.8,
+          "t": 1.6,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.1360000000000008,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.81,
+          "t": 1.62,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.15200000000000055,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.8200000000000001,
+          "t": 1.64,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.16800000000000057,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.8300000000000001,
+          "t": 1.66,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.18400000000000058,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.84,
+          "t": 1.68,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.2000000000000006,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.85,
+          "t": 1.7,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.2160000000000006,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.86,
+          "t": 1.72,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.23200000000000062,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.87,
+          "t": 1.74,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.24800000000000064,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.88,
+          "t": 1.76,
+          "target": -1.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": 0.2640000000000007,
+          "limit": [
+            1.5,
+            4.0
+          ],
+          "planned": 0.89,
+          "t": 1.78,
+          "target": -1.0
+        }
+      ]
+    },
+    {
+      "maxRateRadS": 3.0,
+      "name": "no limit follows the plain command",
+      "ticks": [
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.0,
+          "target": 2.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.02,
+          "target": 2.0
+        },
+        {
+          "armed": false,
+          "cap": null,
+          "expected": null,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.04,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.05999999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.06,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.12,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.08,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.18,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.1,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.23999999999999996,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.12,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.30000000000000004,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.14,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.36,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.16,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.41999999999999993,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.18,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.48,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.2,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.5399999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.22,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.5999999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.24,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.6599999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.26,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.72,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.28,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.7799999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.3,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.8399999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.32,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.8999999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.34,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 0.9599999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.36,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.0199999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.38,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.0799999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.4,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.1399999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.42,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.1999999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.44,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.2599999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.46,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.3199999999999996,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.48,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.3799999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.5,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.4399999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.52,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.4999999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.54,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.5599999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.56,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.6199999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.58,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.6799999999999997,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.6,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.7399999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.62,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.7999999999999998,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.64,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.8599999999999999,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.66,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.92,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.68,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 1.9799999999999995,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.7,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 2.0,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.72,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 2.0,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.74,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 2.0,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.76,
+          "target": 2.0
+        },
+        {
+          "armed": true,
+          "cap": null,
+          "expected": 2.0,
+          "limit": null,
+          "planned": 0.0,
+          "t": 0.78,
+          "target": 2.0
+        }
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "acceleration": 6.0,
+      "dt": 0.02,
+      "expectedHeading": 0.0024,
+      "expectedRate": 0.12,
+      "from": 0.0,
+      "lastRate": 0.0,
+      "rate": 2.0,
+      "target": 1.5
+    },
+    {
+      "acceleration": 6.0,
+      "dt": 0.02,
+      "expectedHeading": 0.5336,
+      "expectedRate": 1.6800000000000002,
+      "from": 0.5,
+      "lastRate": 1.8,
+      "rate": 2.0,
+      "target": 0.6
+    },
+    {
+      "acceleration": 4.0,
+      "dt": 0.02,
+      "expectedHeading": 3.0016,
+      "expectedRate": 0.08,
+      "from": 3.0,
+      "lastRate": 0.0,
+      "rate": 1.0,
+      "target": -3.0
+    },
+    {
+      "acceleration": 4.0,
+      "dt": 0.02,
+      "expectedHeading": 0.0484,
+      "expectedRate": 2.42,
+      "from": 0.0,
+      "lastRate": 2.5,
+      "rate": 1.0,
+      "target": 1.0
+    },
+    {
+      "acceleration": 0.0,
+      "dt": 0.02,
+      "expectedHeading": 0.2,
+      "expectedRate": 0.0,
+      "from": 0.2,
+      "lastRate": 0.0,
+      "rate": 0.0,
+      "target": 0.2
+    },
+    {
+      "acceleration": 5.0,
+      "dt": 0.0,
+      "expectedHeading": 0.0,
+      "expectedRate": 0.0,
+      "from": 0.0,
+      "lastRate": 0.0,
+      "rate": 3.0,
+      "target": 2.0
+    }
+  ],
+  "movingPlanRejoin": {
+    "rate": 0.5, "rotationTolerance": 0.05235987755982989, "limit": [4.0, 4.0],
+    "ticks": [
+      {"t": 0.0, "armed": false, "expected": null},
+      {"t": 0.02, "armed": true, "expected": 0.0116},
+      {"t": 0.04, "armed": false, "expected": null}
+    ]
+  },
+  "faceTravelMovingPlanRejoin": {
+    "faceTravel": true, "rate": 0.5, "rotationTolerance": 0.02, "limit": [4.0, 4.0],
+    "ticks": [
+      {"t": 0.0, "armed": false, "expected": null},
+      {"t": 0.02, "armed": true, "expected": 0.0116},
+      {"t": 0.04, "armed": false, "expected": null}
+    ]
+  },
+  "tightMovingPlanRejoin": {
+    "rate": 0.5, "rotationTolerance": 0.005, "limit": [4.0, 4.0],
+    "ticks": [
+      {"t": 0.0, "armed": false, "expected": null},
+      {"t": 0.02, "armed": true, "expected": 0.0116},
+      {"t": 0.04, "armed": false, "expected": 0.0216}
+    ]
+  }
+}

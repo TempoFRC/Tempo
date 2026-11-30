@@ -1,0 +1,48 @@
+---
+// The site header. The user docs carry the gold wordmark and a link into the
+// Contributing book; the Contributing book carries the red wordmark, which leads
+// to its home, and a link back to the user docs.
+import { Icon } from '@astrojs/starlight/components';
+import TempoIcon from './TempoIcon.astro';
+import LanguageControls from './LanguageControls.astro';
+import { inContributing, CONTRIBUTING } from '../nav';
+const contributing = inContributing(Astro.url.pathname);
+---
+<div class:list={['hdr', { 'hdr-contrib': contributing }]}>
+  <button type="button" class="menu-btn" aria-controls="docs-sidebar" aria-expanded="false" aria-label="Navigation menu">
+    <Icon name="bars" size="20px" />
+  </button>
+  <div class="hdr-left">
+    {contributing ? (
+      <a class="wordmark wordmark-contrib" href={CONTRIBUTING} aria-label="Tempo Contributing home">
+        <span class="wordmark-name">Tempo</span>
+        <TempoIcon size={32} />
+        <span class="wordmark-docs">Contributing</span>
+      </a>
+    ) : (
+      <>
+        <a class="wordmark" href="/" aria-label="Tempo documentation home">
+          <span class="wordmark-name">Tempo</span>
+          <TempoIcon size={32} />
+          <span class="wordmark-docs">Docs</span>
+        </a>
+      </>
+    )}
+  </div>
+  <button type="button" class="search-trigger" data-open-search aria-haspopup="dialog" aria-controls="search-palette"
+    aria-keyshortcuts="Control+K Meta+K" aria-label={contributing ? 'Search the contributor docs' : 'Search'}>
+    <span class="search-glyph" aria-hidden="true">⌕</span>
+    <span class="search-text">{contributing ? 'Search the contributor docs' : 'Search pages, methods, console messages'}</span>
+    <kbd class="kbd search-kbd" data-shortcut>Ctrl K</kbd>
+  </button>
+  <div class="hdr-right">
+    {contributing ? (
+      <a class="hdr-switch hdr-back" href="/"><Icon name="left-arrow" size="14px" /><span class="hdr-back-long">User docs</span><span class="hdr-back-short">Docs</span></a>
+    ) : (
+      <LanguageControls />
+    )}
+    <a class="gh" href="https://github.com/TempoFRC" title="Tempo on GitHub" target="_blank" rel="noopener noreferrer">
+      <Icon name="github" size="20px" /><span class="sr-only">Tempo on GitHub (opens in a new tab)</span>
+    </a>
+  </div>
+</div>

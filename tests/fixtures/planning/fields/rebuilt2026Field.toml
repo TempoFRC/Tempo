@@ -1,0 +1,178 @@
+# REBUILT 2026 (FIELD) -- field-faithful Tempo game pack.
+#
+# Authored from the official FIRST REBUILT(TM) 2026 field dimension drawings
+# (FE-2026 Rev B) and the element assembly drawings. This is the pack for a real
+# competition. Its sibling ./rebuilt-2026-sim.toml is sim-faithful: it matches
+# maple-sim Arena2026Rebuilt(false) exactly, including that engine's own quirks,
+# because the sim path needs the planner and the collider to agree. Both packs
+# must exist; do not delete or rename either.
+#
+# Three values this pack corrects against the sim pack, all proven from the
+# drawings: field width is 8.0693 m and not 8.052 (Sheet 3, 317.69 in; the sim
+# number reproduces a maple-sim internal inconsistency); the tower is symmetric
+# rather than carrying a +279 mm red offset (Sheet 11 tags put blue at 155.97 in
+# and red at 161.72 in, summing to exactly the field width, a true mirror pair);
+# and there are four symmetric trench caps, not three (the sim pack omits the
+# red-far cap and builds the blue-near collider twice instead).
+#
+# y = 0 is the scoring-table-side edge. If that assumption is ever wrong, every
+# Y coordinate in this pack mirrors to (width - y).
+#
+# Perimeter is WELDED. AndyMark runs about an inch narrower and shorter, which is
+# a documented divergence rather than a second pack.
+#
+# Three things are not drawing-grounded, and a plan that hugs them deserves a
+# second look: the bump ramp's POSITION is a placeholder (its size is grounded),
+# the depot's corner offset is provisional, and the outpost is not modeled as an
+# obstacle at all, since it sits flush with the alliance wall.
+[meta]
+name = "REBUILT 2026 (field)"
+year = 2026
+version = 1
+
+[field]
+lengthM = 16.541
+widthM = 8.0693
+origin = "alwaysBlue"
+symmetry = "rotational"
+# fieldCenterM.y is the EXACT half of widthM (8.0693 / 2), not a rounded 4.0347:
+# rounding pushes any obstacle or region touching y=0 or y=widthM out of bounds by
+# ~0.1 mm after 180-degree mirroring, and the field-bounds check has zero tolerance.
+fieldCenterM = [8.2705, 4.03465]
+
+# Obstacles (blue/neutral authored; red derived via rotational symmetry unless noted)
+
+# HUB -- Sheet 2 (BOM GE-26300), Sheet 3, Sheet 11 (8 AprilTags per hub).
+# Hexagon. The Y-extent is tag-derived and solid (135.09-182.60 in -> 3.4313-4.6380 m);
+# the X point-tip extent reuses the bundled pack's hexagon geometry, which matches that
+# Y-extent to <0.4 mm, because tags mount on the flat faces and cannot fix the tips.
+[[obstacles]]
+id = "hub"
+shape = "polygon"
+verticesM = [
+    [4.9739, 4.6380],
+    [4.2771, 4.6380],
+    [3.9286, 4.0347],
+    [4.2771, 3.4313],
+    [4.9739, 3.4313],
+    [5.3224, 4.0347]
+]
+
+# TOWER -- Sheet 2 (BOM GE-26500), Sheet 3, Sheet 11. Flush at the alliance wall
+# (Blue tag X = 0.32 in ~ 0). Y-center 3.9616 m is tag-derived and solid; the derived
+# red tower Y-center comes out to 4.1077 m -- an EXACT rotational mirror of blue
+# (Blue + Red Y-centers sum to 8.0693 m = field width), CORRECTING the sim pack's
+# +279mm asymmetric red-tower authoring (this is the second sim-pack correction).
+# Footprint depth (X, into field) = 1.016 m (40.00 in) and width (Y, across field)
+# = 1.1938 m (47.00 in), both from GE-26500 (TOWER) sheet 2. Width is applied
+# symmetrically around the tag-derived Y-center (3.9616 m).
+[[obstacles]]
+id = "tower"
+shape = "rectangle"
+minM = [0.0, 3.3647]
+maxM = [1.016, 4.5585]
+
+# TRENCH CAPS -- Sheet 2 (BOM GE-26200), Sheet 3/7/8, Sheet 11 (AprilTag pairs per
+# cap: blue-right 17/28, blue-left 22/23, red-right 6/7, red-left 1/12). All FOUR
+# caps are authored EXPLICITLY (not symmetry-derived) with center coordinates that
+# are directly tag-grounded and cross-validated by a 180-degree rotation check
+# (blue-right rotates to within 0.2 mm of red-left).
+#
+# Explicit authoring (rather than deriving red from blue via `mirror = true`) is
+# deliberate: the "right"/"left" naming is a Y-BAND label (right = low Y, left =
+# high Y, from the blue driver's view) that does NOT survive a genuine 180-degree
+# rotation -- rotating blue-right's LOW-Y position lands on red-LEFT's HIGH-Y
+# position, not red-right (verified by hand: mirror of [4.6257, 0.6444] about the
+# field center is [11.9153, 7.4250], matching red-LEFT, not red-right). Same-id
+# symmetry derivation would silently mislabel two of the four caps (a red obstacle
+# called "trenchRight" would physically sit at the left Y-band). Explicit authoring
+# avoids that trap while still giving 4 symmetric caps total, CORRECTING the sim
+# pack's missing red-left cap (the third sim-pack correction).
+#
+# Cap footprint = 12x47in (0.3048 x 1.1938 m), from GE-26201 (Trench Hinged Assy)
+# and GE-26202 (Trench Fixed Assy) sheet 2, identical on both. Sheet 8's "22.25in
+# from wall to cap" chain corroborates the 12in depth at the tag-grounded Y-center
+# of 25.37in.
+[[obstacles]]
+id = "trenchRight"
+shape = "rectangle"
+minM = [4.0288, 0.4920]
+maxM = [5.2226, 0.7968]
+mirror = false
+
+[[obstacles]]
+id = "trenchLeft"
+shape = "rectangle"
+minM = [4.0288, 7.2723]
+maxM = [5.2226, 7.5771]
+mirror = false
+
+[[obstacles]]
+id = "trenchRightRed"
+shape = "rectangle"
+minM = [11.3186, 0.4920]
+maxM = [12.5124, 0.7968]
+alliance = "red"
+mirror = false
+
+[[obstacles]]
+id = "trenchLeftRed"
+shape = "rectangle"
+minM = [11.3186, 7.2723]
+maxM = [12.5124, 7.5771]
+alliance = "red"
+mirror = false
+
+# Terrain (crossable zones; blue/neutral authored, red derived via symmetry)
+
+# BUMPS -- Sheet 2 (BOM GE-26100), Sheet 3 (not AprilTag-anchored -- ramps carry no
+# tags). Ids follow the existing assets-pack convention (Left/Right, not Near/Far) --
+# not a Y-band label, so symmetry-derivation can't mislabel the mirrored
+# copy the way a "near/far" name would (see the TRENCH CAPS comment above).
+# Size is grounded: a single ramp is 48.93x6.51in (1.2428x0.1654m) per GE-26100
+# (BUMP) sheet 2. POSITION IS A PLACEHOLDER: no AprilTag anchor and no field-frame
+# dimension chain exists for it in any drawing, so each ramp sits centered in the
+# Y-band between its neighboring hard obstacles (trench cap and hub), which clears
+# the corridor with about 0.354 m to spare. X is centered on the hub's column.
+[[terrain]]
+id = "bumpLeft"
+shape = "rectangle"
+minM = [4.0041, 5.8725]
+maxM = [5.2469, 6.0379]
+
+[[terrain]]
+id = "bumpRight"
+shape = "rectangle"
+minM = [4.0041, 2.0314]
+maxM = [5.2469, 2.1968]
+
+# DEPOT -- Sheet 2 (BOM GE-26600), confirmed a real per-alliance structure but NOT
+# AprilTag-anchored (no Sheet-11 rows). Modeled as terrain (low-risk, crossable
+# game-piece source), matching the existing assets-pack treatment.
+# Coordinates and footprint are NOT independently grounded: reused from the bundled
+# pack's depot, an order-of-magnitude match to a recurring "(49.84)" dimension near
+# the corner ball-hopper icons on Sheets 3/7/9.
+[[terrain]]
+id = "depot"
+shape = "rectangle"
+minM = [0.0, 0.45]
+maxM = [0.8, 1.30]
+
+# OUTPOST -- Sheet 2 (BOM GE-26000), Sheet 11. The structure sits 0.30 in
+# (7.6mm) inside the alliance wall. It is omitted as a planning obstacle because
+# this model treats it as flush with the wall boundary; that omission is a
+# modeling judgment, separate from the measured wall offset.
+
+# Regions (named areas; the two hub walls bound the neutral zone)
+[[regions]]
+id = "neutralZone"
+shape = "rectangle"
+minM = [5.2291, 0.0]
+maxM = [11.3119, 8.0693]
+alliance = "neutral"
+
+[[regions]]
+id = "allianceZone"
+shape = "rectangle"
+minM = [0.0, 0.0]
+maxM = [4.0218, 8.0693]

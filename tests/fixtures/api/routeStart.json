@@ -1,0 +1,15 @@
+{
+  "description": "A route command's start, the same in every binding. A robot loop never builds a route: a start with nothing to adopt has the urgent helper build the runtime while the command holds the chassis at rest, from its initialize on. A start that has held for startHeldAfterS prints startHeld once and keeps holding. A start whose builds fail or land unfit twice fails the drive: the command prints buildFailed ({error} is the binding's own words for a failure, or rejected for a build that landed unfit), runs the first leg's runOnFailure when the failed build left a route to read it from, tells the run's leg-failure listener, and finishes at rest without raising on the robot loop. On a roboRIO whose robot loop thread is not at real-time priority, the first loop Tempo runs on after it is configured prints loopNotRealTime followed by the binding's call that raises the thread.",
+  "startHeldAfterS": 1.0,
+  "messages": {
+    "startHeld": "[Tempo] the route's start has waited 1 s for its runtime to be built; the robot holds at rest until it lands",
+    "buildFailed": "[Tempo] the route's runtime could not be built ({error}); the drive fails",
+    "loopNotRealTime": "[Tempo] the robot loop thread is not at real-time priority, so on a roboRIO other threads can hold a loop for several milliseconds; raise it at the end of robotInit with ",
+    "rejected": "the runtime built for the start no longer matched the route, its game pack or its alliance"
+  },
+  "raiseCalls": {
+    "java": "Threads.setCurrentThreadPriority(true, 99)",
+    "python": "wpilib.setCurrentThreadPriority(True, 99)",
+    "cpp": "frc::SetCurrentThreadPriority(true, 99)"
+  }
+}

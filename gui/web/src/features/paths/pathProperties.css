@@ -1,0 +1,120 @@
+.path-outline { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.path-outline .orow { min-height: 40px; }
+.path-outline .orow__text { flex-direction: column; align-items: stretch; gap: 2px; }
+.path-outline .orow__label { flex-shrink: 0; }
+.path-outline .orow__sub { flex: none; font-variant-numeric: tabular-nums; }
+.path-outline .oadd { min-height: 30px; margin-top: 4px; border: 0; }
+.waypoint-list { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(24px, auto); padding: 6px 0; }
+.waypoint-list > [data-waypoint-row] { grid-column: 1; display: flex; align-items: center; min-width: 0; }
+.waypoint-list .orow { flex: 1; min-width: 0; gap: 4px; margin: 0 3px; padding-left: 3px; }
+.waypoint-list .orow__lead { gap: 3px; }
+.waypoint-list .orow__text { flex-direction: column; align-items: stretch; gap: 3px; }
+.waypoint-list .orow__sub { flex: none; }
+.waypoint-list .orow__actions { position: absolute; right: 2px; top: 1px; background: var(--surface-hover); border-radius: var(--radius-sm); }
+.waypoint-list > .oadd, .waypoint-list > .oempty { grid-column: 1 / -1; }
+.waypoint-link-name { margin-left: 6px; color: var(--tempo-muted); font: var(--fs-micro)/1 var(--font-ui); }
+
+.path-properties { min-width: 0; container-type: inline-size; }
+.path-properties .isec { padding: 10px; }
+.path-properties .isec__head { margin-bottom: 6px; gap: 6px; }
+.path-properties .isec__right { max-width: 100%; }
+.path-properties .isec__body { gap: 6px; }
+.path-properties .isec__body:empty { display: none; }
+.path-properties .isec:has(> .isec__body:empty) .isec__head { margin-bottom: 0; }
+.path-properties .irow { grid-template-columns: minmax(80px, 35%) minmax(0, 1fr); gap: 6px; min-height: 26px; }
+.path-properties .irow--stack { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.path-properties .irow > :last-child { min-width: 0; }
+.path-properties .tempo-select { padding: 5px 8px; }
+.path-properties .disclosure__trigger { min-height: 30px; padding-block: 6px; gap: 6px; }
+.path-properties .disclosure__body { padding-bottom: 8px; }
+.path-properties .isec__body > .disclosure + .disclosure { margin-top: -8px; }
+.path-properties__fields { display: flex; flex-direction: column; gap: 6px; }
+.path-properties__coordinates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.path-properties__crossing-section { display: flex; flex-direction: column; gap: 12px; }
+.path-properties__crossing-title { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 20px; }
+.path-properties__crossing-title > button { flex-shrink: 0; height: 20px; min-height: 20px; }
+.path-properties__crossing-title h4 { font-size: var(--fs-small); }
+.limits-select .tempo-select__value { flex: 1; }
+.limit-option { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.limit-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-variant-numeric: tabular-nums; }
+.limit-values > span { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
+.limit-values small { font: var(--fs-micro)/1.3 var(--font-ui); color: var(--text-muted); }
+.path-properties__scope { color: var(--text-muted); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
+.path-properties .disclosure { border: 0; }
+.path-properties .disclosure__body:not([hidden]) { padding: 4px 0 8px; }
+.path-properties--waypoint > .isec { border: 0; padding: 16px; }
+.path-properties--waypoint > .isec + .isec { border-top: 1px solid var(--border-subtle); }
+.path-properties--waypoint .isec__head { margin-bottom: 12px; gap: 12px; }
+.path-properties--waypoint .isec__body { gap: 12px; }
+.path-properties--waypoint .tempo-select { padding: 7px 9px; }
+/* 116px holds the longest label, Passing speed with its hint, on one line; the rest goes to the control, so Ends at's two choices share a line at 360px. */
+.path-properties--waypoint .irow { grid-template-columns: minmax(116px, 30%) minmax(0, 1fr); min-height: 30px; gap: 10px; }
+.path-properties--waypoint .irow > :last-child { justify-self: stretch; }
+.path-properties--waypoint .irow--stack { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.path-properties--waypoint .irow:not(.irow--stack) > span:last-child { justify-self: end; }
+.path-properties--waypoint .irow input { min-width: 0; flex: 1; }
+.path-properties--waypoint .path-properties__fields { gap: 12px; }
+.path-properties--waypoint .path-properties__coordinates { gap: 12px; }
+.path-properties--waypoint .disclosure__trigger { min-height: 36px; }
+.path-properties--waypoint .disclosure__body:not([hidden]) { padding: 8px 0 0; gap: 12px; }
+.path-properties--waypoint .terrain-crossings { gap: 16px; }
+.path-properties--waypoint .terrain-crossing { gap: 12px; }
+.path-properties__group-title { font: var(--text-label-font); color: var(--text-body); margin: 0; }
+.path-properties--document .isec { border: 0; padding: 8px 10px; }
+.path-properties--document .isec + .isec { padding-top: 4px; }
+.path-properties--document .isec__head { margin-bottom: 6px; }
+.path-properties--document .isec__body { gap: 4px; }
+.path-properties--document .tgl { min-height: 26px; }
+.path-region { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.path-properties__notice { color: var(--text-muted); font-size: var(--fs-micro); line-height: 1.5; }
+.path-properties__empty { margin: 16px; color: var(--text-muted); font-size: var(--fs-small); }
+/* the selected waypoint's settings; disabled while the Code view's draft does not parse. */
+.path-inspector__settings { min-width: 0; margin: 0; padding: 0; border: 0; }
+.path-inspector__settings:disabled { opacity: 0.55; }
+.path-properties--document .irow { grid-template-columns: minmax(0, 1fr) auto; }
+.path-properties--document .irow > :last-child { justify-self: end; }
+.path-properties--document .irow:not(.irow--stack):has(> .tempo-select) { grid-template-columns: 80px minmax(0, 1fr); }
+.path-properties--document .path-extension .irow:has(> .tempo-select) { grid-template-columns: 58px minmax(0, 1fr); }
+.path-properties--document .irow--stack { grid-template-columns: minmax(0, 1fr); }
+.path-properties--document .irow--stack > :last-child { justify-self: stretch; }
+.path-properties--document .isec__title { font-size: var(--fs-small); }
+.path-properties--document .isec__body > .disclosure + .disclosure { margin-top: -4px; }
+.path-properties .terrain-crossing { padding: 0; border: 0; border-radius: 0; }
+.path-properties .terrain-crossing + .terrain-crossing { padding-top: 8px; border-top: 1px solid var(--border-subtle); }
+.path-properties .terrain-crossing__coordinates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.path-properties .terrain-crossing__header { flex-wrap: wrap; }
+.path-properties .terrain-crossing__header > .tempo-select { min-width: 80px; }
+.path-properties--waypoint .terrain-crossing + .terrain-crossing { padding-top: 16px; }
+.path-properties--waypoint .terrain-crossing__coordinates { gap: 12px; }
+
+.path-properties .path-detail-editor { gap: 12px; }
+.path-properties .path-detail-editor .irow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.path-properties .path-detail-editor .irow > :last-child { justify-self: stretch; width: 100%; }
+.path-properties .path-detail-editor .irow input { min-width: 0; flex: 1; }
+.path-properties .path-detail-editor .irow:not(.irow--stack):has(> .tempo-select) { grid-template-columns: 44px minmax(0, 1fr); }
+.path-properties .path-detail-editor .irow--stack { grid-template-columns: minmax(0, 1fr); }
+.path-detail-editor .irow__label:has(> span:nth-child(2)) { justify-content: space-between; }
+.path-detail-editor .rotation-target--editor { border: 0; padding: 0; gap: 12px; }
+.rotation-target__limits { display: flex; flex-direction: column; gap: 8px; }
+.path-detail-editor .rotation-target__coordinates { gap: 8px; }
+.path-detail-editor .rotation-target__position { padding-top: 12px; border-top: 1px solid var(--border-subtle); gap: 8px; }
+.path-properties .terrain-crossing--editor { gap: 12px; }
+.path-properties .terrain-crossing--editor .terrain-crossing__header { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.terrain-crossing--editor .terrain-crossing__ordinal { font-size: var(--fs-small); color: var(--text-muted); }
+.terrain-crossing__order { display: flex; align-items: center; gap: 4px; }
+.terrain-crossing__order > span { flex: 1; color: var(--text-muted); font-size: var(--fs-micro); }
+.terrain-crossing--editor .terrain-crossing__heading { display: flex; flex-direction: column; align-items: stretch; }
+.terrain-crossing--editor .terrain-crossing__heading > span input { width: 100% !important; flex: 1; min-width: 0; }
+.terrain-crossing--editor .terrain-crossing__heading .tgl { flex-wrap: wrap; }
+.path-detail-editor input[type="range"] { appearance: none; height: 4px; border: 0; border-radius: 2px; background: var(--tempo-line-hi); cursor: pointer; margin: 6px 0; }
+.path-detail-editor input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--tempo-accent); }
+.path-detail-editor input[type="range"]::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: var(--tempo-accent); }
+.path-detail-editor input[type="range"]:focus-visible { outline: 1px solid var(--tempo-accent); outline-offset: 4px; }
+
+.optional-number::placeholder { color: var(--text-muted); opacity: 1; }
+
+.drive-ending__extra { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: var(--fs-small); color: var(--state-danger); }
+.drive-ending__extra > span { min-width: 0; overflow-wrap: anywhere; }
+/* the count of an auto's own commands at a waypoint, on its row while the auto edits the path. */
+.waypoint-commands { display: inline-flex; align-items: center; gap: 3px; color: var(--text-muted); }
+.waypoint-commands .icon { color: var(--tempo-purple); }

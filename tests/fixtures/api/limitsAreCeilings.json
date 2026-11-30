@@ -1,0 +1,416 @@
+{
+  "schema": "tempo.limits-are-ceilings/v1",
+  "description": "A stated limit can raise one of the drive model's estimates up to the drivetrain's ceiling and never past it. drivetrain is a swerve robot: one Kraken X60 FOC per module (motorCount) behind gearReduction on a wheelRadiusM wheel, speedAt12VMps as its 12 V speed, the per-motor currentLimitA, wheelCof, massKg, moduleOffsets, and withFrame(width, length).withBumpers(new BumperConfigs().thickness(bumpersM)); a case's drive overrides some of those values. Each case builds that robot (swerve) or a withMecanum(new MecanumConfigs()) robot with the same footprint and no drive model (mecanum), with angular as the [maxAngularVelocity, maxAngularAcceleration] set on its LimitsConfigs (absent or 0: unstated), trajectory as LimitsConfigs' maxVelocity, maxAcceleration, maxCentripetal, maxAngularVelocity and maxAngularAcceleration (absent: unstated), trajectoryOf as LimitsConfigs.of(new TrajectoryConstraints(...)) with its eight values, and measured as new MeasuredConfigs() with maxVelocity and maxAcceleration. The ceilings are simple physics with no loss estimate, as PathPlanner's RobotConfig and Choreo's drivetrain model read a drivetrain: the theoretical wheel free speed (the motor's free speed through the gearing at the wheel; the 12 V speed where that is faster), the force at the current limit from rest over the mass within grip (wheelCof times 9.81), grip for the centripetal acceleration, the free speed over the farthest module for the turn rate, and the angular acceleration the acceleration ceiling gives through the wheels' lever arm and the bumper outline's moment of inertia. A measured value is the ceiling in place of its simple-physics one, and its angular ceilings follow from it. expected.full is Speed.FULL's [velocity, acceleration, centripetal, angular velocity, angular acceleration]: the drive model's estimate where nothing is stated, a stated value at or below its ceiling as stated, and a stated value above it lowered to it. expected.angular is the [velocity, acceleration] angular caps routes run under, with a stated cap lowered to its ceiling and an unstated one the default from Speed.FULL. expected.angularCeilings is the drivetrain's [turn rate, angular acceleration] ceiling, null where unknown. With no drive model and nothing measured, as on mecanum, every stated value stands. expected.commandCeilings is the [velocity, acceleration, centripetal acceleration, turn rate, angular acceleration] every command a route sends is bounded by: the simple-physics ceilings alone, which no measured limit moves: one measured under them is a limit the plans keep to, with feedback keeping the room above it, and one measured above them (measuredAboveTheModel's 6.0 m/s) is a limit of its legs, which no bound on a leg's commands is below, so no plan asks for more than its commands may send. Their speed over their turn rate is the farthest module's radius; null with no drive model, where each leg's limits bound its commands. Values compare to a relative 1e-12.",
+  "drivetrain": {
+    "wheelRadiusM": 0.07493,
+    "speedAt12VMps": 5.69,
+    "wheelCof": 1.1,
+    "motor": "krakenX60FOC",
+    "gearReduction": 8.142857142857142,
+    "currentLimitA": 100.0,
+    "motorCount": 1,
+    "massKg": 52.118,
+    "moduleOffsets": [
+      [
+        0.254,
+        0.254
+      ],
+      [
+        0.254,
+        -0.254
+      ],
+      [
+        -0.254,
+        0.254
+      ],
+      [
+        -0.254,
+        -0.254
+      ]
+    ],
+    "frameWidthLength": [
+      0.686,
+      0.686
+    ],
+    "bumpersM": 0.088
+  },
+  "cases": [
+    {
+      "name": "derived",
+      "drivetrain": "swerve",
+      "expected": {
+        "full": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "angularCeilings": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "atOrBelow",
+      "drivetrain": "swerve",
+      "trajectory": {
+        "velocity": 4.5,
+        "acceleration": 8.0,
+        "centripetal": 9.0
+      },
+      "angular": [
+        12.0,
+        25.0
+      ],
+      "expected": {
+        "full": [
+          4.5,
+          8.0,
+          9.0,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          12.0,
+          25.0
+        ],
+        "angularCeilings": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "velocityAbove",
+      "drivetrain": "swerve",
+      "trajectory": {
+        "velocity": 9.0
+      },
+      "expected": {
+        "full": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "angularCeilings": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "everythingAbove",
+      "drivetrain": "swerve",
+      "trajectory": {
+        "velocity": 9.0,
+        "acceleration": 20.0,
+        "centripetal": 20.0
+      },
+      "angular": [
+        30.0,
+        60.0
+      ],
+      "expected": {
+        "full": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "angularCeilings": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "constraintsAbove",
+      "drivetrain": "swerve",
+      "trajectoryOf": [
+        9.0,
+        20.0,
+        20.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "expected": {
+        "full": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "angularCeilings": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "trajectoryAngularAbove",
+      "drivetrain": "swerve",
+      "trajectory": {
+        "velocity": 4.0,
+        "acceleration": 8.0,
+        "angularVelocity": 40.0,
+        "angularAcceleration": 80.0
+      },
+      "expected": {
+        "full": [
+          4.0,
+          8.0,
+          8.0,
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "angular": [
+          11.135539861205473,
+          23.20467126099231
+        ],
+        "angularCeilings": [
+          15.840305452564786,
+          31.30020094717101
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "measuredAboveTheModel",
+      "drivetrain": "swerve",
+      "trajectory": {
+        "velocity": 9.0
+      },
+      "measured": {
+        "maxVelocityMps": 6.0,
+        "maxAccelerationMps2": 9.0
+      },
+      "expected": {
+        "full": [
+          6.0,
+          9.0,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          16.70330979180821,
+          26.10525516861635
+        ],
+        "angularCeilings": [
+          16.70330979180821,
+          26.10525516861635
+        ],
+        "commandCeilings": [
+          5.69,
+          10.791000000000002,
+          10.791000000000002,
+          15.840305452564786,
+          31.30020094717101
+        ]
+      }
+    },
+    {
+      "name": "lightDriveDerived",
+      "drivetrain": "swerve",
+      "drive": {
+        "speedAt12VMps": 5.35,
+        "currentLimitA": 60.0
+      },
+      "expected": {
+        "full": [
+          5.35,
+          9.160372278374691,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          14.893784564362319,
+          26.57042841849898
+        ],
+        "angularCeilings": [
+          15.559183903603142,
+          28.159340322595526
+        ],
+        "commandCeilings": [
+          5.5890182595669105,
+          9.70816263876391,
+          10.791000000000002,
+          15.559183903603142,
+          28.159340322595526
+        ]
+      }
+    },
+    {
+      "name": "lightDriveBetween",
+      "drivetrain": "swerve",
+      "drive": {
+        "speedAt12VMps": 5.35,
+        "currentLimitA": 60.0
+      },
+      "trajectory": {
+        "velocity": 5.4,
+        "acceleration": 9.5,
+        "centripetal": 9.0
+      },
+      "expected": {
+        "full": [
+          5.4,
+          9.5,
+          9.0,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          15.03297881262739,
+          27.555547122428372
+        ],
+        "angularCeilings": [
+          15.559183903603142,
+          28.159340322595526
+        ],
+        "commandCeilings": [
+          5.5890182595669105,
+          9.70816263876391,
+          10.791000000000002,
+          15.559183903603142,
+          28.159340322595526
+        ]
+      }
+    },
+    {
+      "name": "lightDriveAbove",
+      "drivetrain": "swerve",
+      "drive": {
+        "speedAt12VMps": 5.35,
+        "currentLimitA": 60.0
+      },
+      "trajectory": {
+        "velocity": 9.0,
+        "acceleration": 20.0,
+        "centripetal": 20.0
+      },
+      "angular": [
+        40.0,
+        80.0
+      ],
+      "expected": {
+        "full": [
+          5.5890182595669105,
+          9.70816263876391,
+          10.791000000000002,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          15.559183903603142,
+          28.159340322595526
+        ],
+        "angularCeilings": [
+          15.559183903603142,
+          28.159340322595526
+        ],
+        "commandCeilings": [
+          5.5890182595669105,
+          9.70816263876391,
+          10.791000000000002,
+          15.559183903603142,
+          28.159340322595526
+        ]
+      }
+    },
+    {
+      "name": "mecanumWithoutADriveModel",
+      "drivetrain": "mecanum",
+      "trajectory": {
+        "velocity": 9.0,
+        "acceleration": 20.0,
+        "centripetal": 20.0
+      },
+      "expected": {
+        "full": [
+          9.0,
+          20.0,
+          20.0,
+          0.0,
+          0.0
+        ],
+        "angular": [
+          10.440835266821345,
+          23.201856148491878
+        ],
+        "angularCeilings": [
+          null,
+          null
+        ],
+        "commandCeilings": null
+      }
+    }
+  ]
+}

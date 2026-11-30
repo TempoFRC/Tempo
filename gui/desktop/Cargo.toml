@@ -1,0 +1,47 @@
+[package]
+# the package name is the executable name: target/release/tempo-path-editor,
+# /usr/bin/tempo-path-editor inside the .deb, tempo-path-editor.exe on Windows.
+# Tauri 2 uses the Cargo package name for the executable, not productName.
+name = "tempo-path-editor"
+version = "0.1.0"
+# installer metadata supplies the .deb maintainer/description and MSI manufacturer.
+description = "Tempo Path Editor: path, auto and game-pack authoring for the Tempo FRC planner"
+authors = ["Carter Ryba"]
+license = "MIT OR Apache-2.0"
+edition = "2021"
+rust-version = "1.77.2"
+
+# see more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.2", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+sha2 = "0.10"
+log = "0.4"
+tauri = { version = "2.11.2", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+tempfile = "3"
+tauri-plugin-updater = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.18"
+wayland-client = { version = "0.31", features = ["system"] }
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[dev-dependencies]
+tauri = { version = "2.11.2", features = ["test"] }

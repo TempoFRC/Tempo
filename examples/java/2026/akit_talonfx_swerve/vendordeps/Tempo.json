@@ -1,0 +1,51 @@
+{
+    "fileName": "Tempo.json",
+    "name": "Tempo",
+    "version": "0.9.0",
+    "uuid": "4f4207fb-0f71-4b90-a5e6-03e0fe2782f3",
+    "frcYear": "2026",
+    "mavenUrls": [
+        "https://maven.tempofrc.com"
+    ],
+    "jsonUrl": "https://maven.tempofrc.com/Tempo.json",
+    "javaDependencies": [
+        {
+            "groupId": "com.tempo",
+            "artifactId": "tempo-java",
+            "version": "0.9.0"
+        }
+    ],
+    "jniDependencies": [],
+    "cppDependencies": [
+        {
+            "groupId": "com.tempo",
+            "artifactId": "tempo-cpp",
+            "version": "0.9.0",
+            "libName": "tempo",
+            "headerClassifier": "headers",
+            "sourcesClassifier": "sources",
+            "sharedLibrary": false,
+            "skipInvalidPlatforms": true,
+            "binaryPlatforms": [
+                "linuxathena",
+                "linuxx86-64",
+                "osxuniversal",
+                "windowsx86-64"
+            ]
+        },
+        {
+            "groupId": "com.tempo",
+            "artifactId": "tempo-core",
+            "version": "0.9.0",
+            "libName": "tempo_core",
+            "sharedLibrary": true,
+            "skipInvalidPlatforms": true,
+            "binaryPlatforms": [
+                "linuxathena",
+                "linuxx86-64",
+                "osxuniversal",
+                "windowsx86-64"
+            ]
+        }
+    ]
+}

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "poses": {
+    "startBlueLeft": {
+      "x": 1.5,
+      "y": 6.5,
+      "headingRad": 0.0
+    },
+    "startBlueCenter": {
+      "x": 1.75,
+      "y": 4.03,
+      "headingRad": 0.0
+    },
+    "startBlueRight": {
+      "x": 1.5,
+      "y": 1.5,
+      "headingRad": 0.0
+    },
+    "hubFaceBlue": {
+      "x": 3.3,
+      "y": 4.03,
+      "headingRad": 3.14159
+    },
+    "pickupBlueLeft": {
+      "x": 2.0,
+      "y": 5.5,
+      "headingRad": 0.0
+    },
+    "pickupBlueRight": {
+      "x": 2.0,
+      "y": 2.5,
+      "headingRad": 0.0
+    },
+    "neutralFar": {
+      "x": 8.27,
+      "y": 4.03,
+      "headingRad": 0.0
+    }
+  }
+}

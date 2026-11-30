@@ -1,0 +1,13 @@
+.field-coordinates {
+  position: fixed;
+  z-index: 20;
+  pointer-events: none;
+  padding: 3px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-chrome);
+  color: var(--text-body);
+  font: var(--fs-small)/1.4 var(--font-mono);
+  white-space: pre;
+  user-select: none;
+}

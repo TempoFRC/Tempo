@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "robotpy-tempo"
+description = "Tempo path planning for RobotPy robot projects"
+requires-python = ">=3.10"
+# the wheel also bundles the CORE-MATH notice (tempo/LICENSES/core-math.txt)
+# for the math ported into the Rust core it loads.
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "tempo/LICENSES/core-math.txt"]
+dynamic = ["version"]
+# one wheel set serves RobotPy 2026 and 2027 (SUPPORTED_YEARS in
+# tempo/_wpilib_version.py). A RobotPy project pins robotpy_version exactly,
+# and pip admits that pin's pre-release (2027.0.0a8) under this range.
+dependencies = ["robotpy>=2026,<2028"]
+
+[project.readme]
+content-type = "text/markdown"
+text = """
+# robotpy-tempo
+
+Tempo's path planning for RobotPy robot projects. Add it to `requires` in your
+robot project's `pyproject.toml`, then run `robotpy sync` and `robotpy deploy`:
+
+```toml
+[tool.robotpy]
+components = ["commands2"]
+requires = ["robotpy-tempo==<version>"]
+```
+
+The same release works with RobotPy 2026 on the roboRIO and the RobotPy 2027
+alphas on SystemCore. The
+[installation page](https://docs.tempofrc.com/getting-started/installation/)
+has the full steps.
+"""
+
+[project.urls]
+Documentation = "https://docs.tempofrc.com"
+
+[project.optional-dependencies]
+# run-suites.sh runs the suite twice, once on an interpreter with these and
+# once without, because the tempo.wpi tests skip themselves when commands2 is
+# missing and a skipped adapter still reports green.
+test = [
+    "pytest>=8",
+    "robotpy-commands-v2",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["tempo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
+
+[tool.hatch.metadata.hooks.custom]
+path = "hatch_build.py"
+# The release version, moved by each release.
+# TEMPO_WHEEL_VERSION must match it.
+version = "0.9.0"

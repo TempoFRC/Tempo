@@ -1,0 +1,155 @@
+plugins {
+    id "cpp"
+    id "google-test-test-suite"
+    id "edu.wpi.first.GradleRIO" version "2026.2.1"
+}
+
+def tempoAdapterSanitize = project.hasProperty('tempoAdapterSanitize')
+
+// the adapter tests include Tempo's internal headers, which use nlohmann/json.
+// The Tempo C++ build under java/ fetches it, so the tests read that copy.
+def nlohmannInclude = { ->
+    def include = file('../../../java/build/cpp-dist/fetchcontent/nlohmann_json-src/include')
+    if (!new File(include, 'nlohmann/json.hpp').isFile()) {
+        throw new GradleException('[Tempo] the adapter tests need nlohmann/json from the Tempo ' +
+            'C++ build; run publishCppPublication in java/ first')
+    }
+    include.absolutePath
+}
+if (project.hasProperty('tempoBuildDir')) {
+    buildDir = file(project.property('tempoBuildDir'))
+}
+
+// `vendordeps/Tempo.json` names com.tempo:tempo-cpp and com.tempo:tempo-core.
+// a descriptor with empty "mavenUrls" requires a repository here. This example
+// resolves Tempo only from this checkout's vendordep stage, which
+// `publishCppPublicationToTempoVendordepRepository` and
+// `publishCorePublicationToTempoVendordepRepository` in java/ write, so another
+// checkout's artifacts in Maven local never substitute for it. A team points at
+// the release's `maven/` directory the same way:
+//
+//   repositories { maven { url = uri("/path/to/tempo/vendordep/maven") } }
+//
+// Descriptors that list a hosted repository in "mavenUrls" resolve it directly.
+repositories {
+    maven {
+        name = 'tempoVendordepStage'
+        url = uri(file('../../../java/build/vendordep-stage/maven'))
+        content { includeGroup 'com.tempo' }
+    }
+}
+
+// Deploy
+deploy {
+    targets {
+        roborio(getTargetTypeClass('RoboRIO')) {
+            team = project.frc.getTeamOrDefault(10219)
+            debug = project.frc.getDebugOrDefault(false)
+
+            artifacts {
+                frcCpp(getArtifactTypeClass('FRCNativeArtifact')) {
+                }
+
+                // Deploy the src/main/deploy tree.
+                frcStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('src/main/deploy')
+                    directory = '/home/lvuser/deploy'
+                    deleteOldFiles = false
+                }
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.roborio.artifacts.frcCpp
+
+// simulation GUI + DriverStation.
+wpi.sim.addGui().defaultEnabled = true
+wpi.sim.addDriverstation()
+
+model {
+    components {
+        frcUserProgram(NativeExecutableSpec) {
+            targetPlatform wpi.platforms.roborio
+            targetPlatform wpi.platforms.desktop
+
+            // Robot sources
+            sources.cpp {
+                source {
+                    srcDir 'src/main/cpp'
+                    include 'Main.cpp', 'Robot.cpp', 'subsystems/Drivetrain.cpp'
+                }
+                exportedHeaders {
+                    srcDir 'src/main/include'
+                }
+            }
+
+            // vendordeps/Tempo.json supplies Tempo's published headers,
+            // libtempo.a for linking, and libtempo_core.so for runtime deployment.
+            // Build-only dependencies such as nlohmann/json.hpp belong to the
+            // Tempo distribution build.
+
+            // set deploy task to deploy this component.
+            deployArtifact.component = it
+
+            // enable run/simulation tasks for this component.
+            wpi.cpp.enableExternalTasks(it)
+            wpi.cpp.deps.wpilib(it)
+            wpi.cpp.vendor.cpp(it)
+
+            binaries.all {
+                if (tempoAdapterSanitize) {
+                    cppCompiler.args '-fsanitize=address,undefined',
+                            '-fno-omit-frame-pointer'
+                    linker.args '-fsanitize=address,undefined'
+                }
+            }
+        }
+    }
+    testSuites {
+        frcUserProgramTest(GoogleTestTestSuiteSpec) {
+            testing $.components.frcUserProgram
+
+            // Main.cpp leaves out its main() under RUNNING_FRC_TESTS, which
+            // GradleRIO defines here, so the HAL-initializing GoogleTest main
+            // is the only one. The WPILib version guard test swaps the robot's
+            // GetWPILibVersion with GNU ld's --wrap, which only the Linux
+            // linkers take; elsewhere that test reports itself skipped.
+            binaries.all {
+                if (it.targetPlatform.operatingSystem.linux) {
+                    linker.args '-Wl,--wrap=_Z16GetWPILibVersionv'
+                    cppCompiler.define 'TEMPO_TEST_WRAPS_WPILIB_VERSION'
+                }
+                cppCompiler.args "-I${nlohmannInclude()}"
+                if (tempoAdapterSanitize) {
+                    cppCompiler.args '-fsanitize=address,undefined',
+                            '-fno-omit-frame-pointer'
+                    linker.args '-fsanitize=address,undefined'
+                }
+            }
+
+            sources.cpp {
+                source {
+                    srcDir 'src/test/cpp'
+                    include '**/*.cpp'
+                }
+            }
+
+            wpi.cpp.enableExternalTasks(it)
+            wpi.cpp.vendor.cpp(it)
+            wpi.cpp.deps.wpilib(it)
+            wpi.cpp.deps.googleTest(it)
+        }
+    }
+}
+
+// tempo_core is the second cppDependency in vendordeps/Tempo.json. native-utils
+// treats it as a runtime library: Gradle installs it beside the simulation
+// binary and includes it in the robot deployment.
+
+// the adapter tests step time faster than a robot loop, so every Tempo runtime
+// they build makes each plan in the tick that needs it and repeats tick for
+// tick; on a robot the runtime holds at rest for a plan made off its loop.
+tasks.withType(org.gradle.nativeplatform.test.tasks.RunTestExecutable).configureEach {
+    environment 'TEMPO_PLANNING_MODE', 'replay'
+}

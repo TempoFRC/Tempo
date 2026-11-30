@@ -1,0 +1,6 @@
+# Cloudflare Pages response headers. Files under /_astro/ carry a content hash
+# in their names, so browsers keep them for a year and never revalidate them.
+# Pages, the search index and the rest keep the Pages default (revalidate on
+# every load), so a deploy shows at once.
+/_astro/*
+  Cache-Control: public, max-age=31536000, immutable

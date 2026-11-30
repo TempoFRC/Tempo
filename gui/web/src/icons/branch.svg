@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- a check: one path that splits into a Yes side and a No side -->
+  <path d="M2.5 8h3.5l3-4h4.5M6 8l3 4h4.5"/>
+  <path d="m11.5 2.5 2 1.5-2 1.5M11.5 10.5l2 1.5-2 1.5"/>
+</svg>

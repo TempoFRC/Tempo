@@ -1,0 +1,24 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+
+// The 404 route keeps the header and the numbered book, so a reader who
+// followed a stale link sees every page and can search from the page.
+const frontmatter = {
+  title: 'Page not found',
+  description: 'No documentation page exists at this address.',
+  tableOfContents: false as const,
+  pagefind: false,
+  prev: false as const,
+  next: false as const,
+};
+---
+
+<StarlightPage frontmatter={frontmatter}>
+  <p class="not-found-actions">
+    <button type="button" class="btn btn-primary" data-open-search>Search the docs</button>
+    <a class="btn" href="/">Documentation home</a>
+  </p>
+  <ul>
+    <li><a href="/troubleshooting/">Troubleshooting</a></li>
+  </ul>
+</StarlightPage>

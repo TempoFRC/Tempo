@@ -1,0 +1,18 @@
+{
+  "schema": "tempo.run-windows/v1",
+  "description": "Each case drives a shape, declares a window, a point trigger and runAfter in that order, and finishes one way. Window callbacks append start and end; the point appends point. shape leg (the default) is a straight drive from (2, 2) to (6, 2). shape merged drives (2, 2) to (4, 2) and flows through into (6, 2), so both legs share one plan; the window is on the first leg, and the point and runAfter on the second. shape setlist is a Setlist driving the merged path, with the window, point and runAfter on the whole run, measured along the whole drive. shape arriveWith is the leg with an arriveWith command that appends handoff as it starts and finishes after five executes. Arrival reaches pending positions before runAfter. A leg that gives up skips its runAfter, and endWhen does not. giveUp and endWhen hold the pose at the start and end after 0.2 seconds without reaching pending positions. deadline gives up after 0.5 seconds while the robot keeps driving.",
+  "cases": [
+    {"name": "window ends at its path fraction", "from": 0.2, "to": 0.6, "point": 0.9, "finish": "arrival", "events": ["start", "end", "point", "after"]},
+    {"name": "arrival flushes the window start and point", "from": 1.0, "to": 1.0, "point": 1.0, "finish": "arrival", "events": ["start", "point", "end", "after"]},
+    {"name": "zero length window ends at entry", "from": 0.0, "to": 0.0, "point": 0.5, "finish": "arrival", "events": ["start", "end", "point", "after"]},
+    {"name": "give-up ends an active window", "from": 0.0, "to": 1.0, "point": 0.9, "finish": "giveUp", "events": ["start", "end"]},
+    {"name": "endWhen ends an active window", "from": 0.0, "to": 1.0, "point": 0.9, "finish": "endWhen", "events": ["start", "end", "after"]},
+    {"name": "give-up does not start pending positions", "from": 0.9, "to": 1.0, "point": 0.9, "finish": "giveUp", "events": []},
+    {"name": "endWhen does not start pending positions", "from": 0.9, "to": 1.0, "point": 0.9, "finish": "endWhen", "events": ["after"]},
+    {"name": "a deadline mid-drive ends the window", "from": 0.0, "to": 1.0, "point": 0.9, "finish": "deadline", "events": ["start", "end"]},
+    {"name": "a zero-length window mid-leg starts and ends together", "from": 0.5, "to": 0.5, "point": 0.9, "finish": "arrival", "events": ["start", "end", "point", "after"]},
+    {"name": "a window on a merged leg ends at its waypoint", "shape": "merged", "from": 0.0, "to": 1.0, "point": 0.5, "finish": "arrival", "events": ["start", "end", "point", "after"]},
+    {"name": "a whole-drive window on a Setlist", "shape": "setlist", "from": 0.25, "to": 0.75, "point": 0.5, "finish": "arrival", "events": ["start", "point", "end", "after"]},
+    {"name": "arriveWith ends the window when its command ends", "shape": "arriveWith", "from": 0.0, "to": 1.0, "point": 1.0, "finish": "arrival", "events": ["start", "point", "handoff", "end", "after"]}
+  ]
+}

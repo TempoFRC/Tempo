@@ -1,0 +1,10 @@
+{
+  "schema": "tempo.measured-motion/v1",
+  "description": "A route whose drivetrain reports its motion steps its first command from that motion within the first leg's limits. Each case configures the robot as robot, starts a one-leg route at start toward target with the leg limits [velocity, acceleration, centripetal], reports the robot-relative measured speeds [vx, vy, omega] before the first tick at start, and expects the first command's field-frame velocity to lie within maxStep (m/s) of the measured velocity, robot-relative speeds turned by the start heading. A case with measured null reports nothing, and the first command lies within maxStep of rest.",
+  "robot": {"kind": "swerve", "moduleOffsets": [[0.269875, 0.269875], [0.269875, -0.269875], [-0.269875, 0.269875], [-0.269875, -0.269875]]},
+  "cases": [
+    {"name": "movingAlongTheLeg", "start": [2.0, 1.0, 1.5707963267948966], "target": [2.0, 7.0], "limits": [2.0, 6.0, 8.0], "measured": [1.5, 0.0, 0.0], "maxStep": 0.16},
+    {"name": "movingAcrossTheLeg", "start": [2.0, 1.0, 0.0], "target": [2.0, 7.0], "limits": [2.0, 6.0, 8.0], "measured": [1.5, 0.0, 0.0], "maxStep": 0.16},
+    {"name": "atRest", "start": [2.0, 1.0, 1.5707963267948966], "target": [2.0, 7.0], "limits": [2.0, 6.0, 8.0], "measured": null, "maxStep": 0.16}
+  ]
+}

@@ -1,0 +1,40 @@
+---
+// The Introduction's task index: four groups of tasks, each row naming the
+// page that covers it.
+import { bookPageFor } from '../nav';
+const groups: [string, [string, string][]][] = [
+  ['Shape a route', [
+    ['Face a target or aim while driving', '/robot-code/headings/'],
+    ['Stay inside or keep out of part of the field', '/robot-code/stay-within/'],
+    ['Cross a bump or ramp', '/robot-code/terrain/'],
+  ]],
+  ['Run mechanisms', [
+    ['Run an intake or shooter during a route', '/robot-code/hooks-and-triggers/'],
+    ['Let a vision align drive the last stretch', '/robot-code/arrive-with/'],
+    ['Chain routes into one auto', '/robot-code/setlists/'],
+  ]],
+  ['Run autos', [
+    ['Pick an auto from the dashboard', '/robot-code/auto-chooser/'],
+    ['Run one auto on both alliances', '/concepts/alliance-flip/'],
+    ['Recover after the robot is bumped', '/concepts/replanning/'],
+  ]],
+  ['Test and fix', [
+    ['Test an auto in simulation', '/robot-code/testing-autos/'],
+    ['Look up a route method', '/reference/api/composer/'],
+    ['Fix a console error', '/troubleshooting/'],
+  ]],
+];
+---
+<section class="home-topics">
+  <h2 id="find-a-topic">Find a topic</h2>
+  <div class="topic-grid">
+    {groups.map(([title, items]) => (
+      <div class="topic-group">
+        <div class="topic-title">{title}</div>
+        {items.map(([task, href]) => (
+          <a class="topic-row" href={href}><span class="topic-task">{task}</span><span class="topic-where">{bookPageFor(href)?.label ?? href} →</span></a>
+        ))}
+      </div>
+    ))}
+  </div>
+</section>
