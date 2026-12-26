@@ -11,22 +11,18 @@ import math
 
 import pytest
 
-from _year import Pose2d, Rotation2d, call, cmd, now
+from _year import call, cmd, now
+from field import on, pose
 from harness import distance
 from mechanisms import Mechanism, Timeline
 from swerve import SwerveRobot
-from test_alliance import red
 
 from tempo import Alliance, Arrival, Composer, Condition, Setlist
 
-START = Pose2d(2.0, 0.65, Rotation2d(0.0))
-P1 = Pose2d(5.0, 0.65, Rotation2d(0.0))
-P2 = Pose2d(7.5, 0.65, Rotation2d(0.0))
+START = pose(2.0, 0.65)
+P1 = pose(5.0, 0.65)
+P2 = pose(7.5, 0.65)
 NEUTRAL_ZONE_MIN_X = 5.2291
-
-
-def on(station: str, pose: Pose2d) -> Pose2d:
-    return red(pose) if station.startswith("Red") else pose
 
 
 class HookRobot(SwerveRobot):
@@ -80,7 +76,7 @@ def test_blocking_hooks_hold_the_robot_and_run_in_order(sim_factory, station):
         "deploy:end", "intake:start", "intake:interrupted", "finally:action"], timeline.labels()
 
     raise_start = timeline.first("raise", "start")
-    halfway = on(station, Pose2d(3.5, 0.65, Rotation2d()))
+    halfway = on(station, pose(3.5, 0.65))
     assert distance(raise_start.pose, halfway) < 0.25, raise_start
 
     score_start, score_end = timeline.first("score", "start"), timeline.first("score", "end")
@@ -128,7 +124,7 @@ def test_conditions_fire_on_time_zone_distance_and_sensors(sim_factory, station)
     sim.select_autonomous_disabled(0.2)
     sim.autonomous()
     # a sensor reports a piece once the robot is well inside the neutral zone.
-    deep = on(station, Pose2d(6.4, 0.65, Rotation2d()))
+    deep = on(station, pose(6.4, 0.65))
     sim.run_until(lambda: distance(robot.drive.get_pose(), deep) < 0.2, 10.0, "reaching x = 6.4")
     robot.intake.piece = True
     sim.run_until(robot.auto_done, 15.0, "the auto finishing")
@@ -139,8 +135,8 @@ def test_conditions_fire_on_time_zone_distance_and_sensors(sim_factory, station)
         "matchTime counts from the auto's start"
 
     entered = timeline.first("entered", "action").pose
-    zone_edge = NEUTRAL_ZONE_MIN_X if station.startswith("Blue") else 16.541 - NEUTRAL_ZONE_MIN_X
-    assert abs(entered.x - zone_edge) < 0.15, entered
+    zone_edge = on(station, pose(NEUTRAL_ZONE_MIN_X, 0.65))
+    assert abs(entered.x - zone_edge.x) < 0.15, entered
 
     remaining = timeline.first("remaining", "action").pose
     assert abs(distance(remaining, on(station, P2)) - 1.0) < 0.15, remaining
@@ -161,15 +157,15 @@ class Joins(HookRobot):
     a drivetrain command between the second and third moves the robot."""
 
     def build_autos(self) -> None:
-        first = (self.route().arrival(Arrival.STOP).to(4.0, 0.65, 0.0))
-        second = (Composer.start_at(Pose2d(4.0, 0.65, Rotation2d())).origin_alliance(Alliance.BLUE)
-                  .arrival(Arrival.STOP).to(6.0, 0.65, 0.0).arrive_within(0.3, math.radians(10)))
+        first = (self.route().arrival(Arrival.STOP).to(pose(4.0, 0.65)))
+        second = (Composer.start_at(pose(4.0, 0.65)).origin_alliance(Alliance.BLUE)
+                  .arrival(Arrival.STOP).to(pose(6.0, 0.65)).arrive_within(0.3, math.radians(10)))
         # starts 0.2 m from where the second ends: within its 0.3 m arrival tolerance.
-        third = (Composer.start_at(Pose2d(6.2, 0.65, Rotation2d())).origin_alliance(Alliance.BLUE)
-                 .arrival(Arrival.STOP).to(7.0, 0.65, 0.0))
+        third = (Composer.start_at(pose(6.2, 0.65)).origin_alliance(Alliance.BLUE)
+                 .arrival(Arrival.STOP).to(pose(7.0, 0.65)))
         # starts where the third ends, but a drivetrain command moves the robot first.
-        fourth = (Composer.start_at(Pose2d(7.0, 0.65, Rotation2d())).origin_alliance(Alliance.BLUE)
-                  .arrival(Arrival.STOP).to(8.0, 0.65, 0.0))
+        fourth = (Composer.start_at(pose(7.0, 0.65)).origin_alliance(Alliance.BLUE)
+                  .arrival(Arrival.STOP).to(pose(8.0, 0.65)))
         drive = self.drive
         sidestep = call(cmd("run")(lambda: drive.drive_field_relative(0.0, 0.5, 0.0), drive),
                         "withTimeout", 1.0)
@@ -185,6 +181,6 @@ def test_connecting_drives_follow_the_route_join_rules(sim_factory, station):
     connects = robot.recorder.connects
     # only the route after the drivetrain command connects.
     assert [c.step for c in connects] == [3], connects
-    assert distance(connects[0].to_pose, on(station, Pose2d(7.0, 0.65, Rotation2d()))) < 1e-6
-    assert distance(connects[0].from_pose, on(station, Pose2d(7.0, 0.65, Rotation2d()))) > 0.3
-    assert distance(robot.drive.get_pose(), on(station, Pose2d(8.0, 0.65, Rotation2d()))) < 0.06
+    assert distance(connects[0].to_pose, on(station, pose(7.0, 0.65))) < 1e-6
+    assert distance(connects[0].from_pose, on(station, pose(7.0, 0.65))) > 0.3
+    assert distance(robot.drive.get_pose(), on(station, pose(8.0, 0.65))) < 0.06

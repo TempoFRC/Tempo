@@ -19,8 +19,10 @@ import { autosRegister } from "../robotCode/destinations";
 import { navigate } from "../../app/router";
 import { buildNamedCommandLookup } from "../bindings/commandLookup";
 import { buildSensorLookup } from "../bindings/sensorLookup";
+import { buildEffectMap } from "../bindings/extensionResolve";
 import type { AutoCodegenLookup } from "../../code/autoIr";
 import { emitDocumentCode, parseAutoCode } from "../../code";
+import { FOOTPRINTS_HEADER } from "../../code/codegen";
 import { waitExample } from "../../code/lowerSetlist";
 import type { AutoError } from "./validate";
 import { findNode, type SetlistNode } from "./tree";
@@ -60,6 +62,7 @@ export function AutoCodeMode({ issues, active, onFix }: { issues: readonly AutoE
   const angleUnit = useSettingsStore((s) => s.angularUnit);
   // the auto as the robot project writes it: unnamed when autos stay out of the chooser.
   const chooser = useSettingsStore((s) => autosRegister(s.robotCode[s.defaultLang], s.defaultLang));
+  const commandsVersion = useSettingsStore((s) => s.commandsVersion);
   const pathDefaultsKey = useSettingsStore((s) => `${JSON.stringify(s.autoPathLimits)}|${s.maxV}|${s.maxA}|${s.maxC}`);
   const namedCommands = useMemo(() => buildNamedCommandLookup(bindingCommands), [bindingCommands]);
   const sensors = useMemo(() => buildSensorLookup(bindingSensors), [bindingSensors]);
@@ -69,6 +72,9 @@ export function AutoCodeMode({ issues, active, onFix }: { issues: readonly AutoE
   const poses: PoseLibrary = useMemo(() => ({ poses: sortedPoses(savedPoses), destinations }), [savedPoses, destinations]);
   const posesKey = useMemo(() => JSON.stringify([poses.poses.map((pose) => [pose.id, pose.kind, pose.name]),
     destinations[lang].homes]), [poses, destinations, lang]);
+  // a path's legs carry the footprint its own commands give them, as the path's own code and the autos file write them,
+  // and a run whose own commands give it other legs binds their footprints.
+  const effects = useMemo(() => buildEffectMap(bindingCommands, robot.extensions ?? []), [bindingCommands, robot.extensions]);
   const codegenLookup: AutoCodegenLookup = useMemo(() => ({
     allianceGeometry: pack ?? undefined,
     composer: (id: string) => paths[id],
@@ -76,19 +82,21 @@ export function AutoCodeMode({ issues, active, onFix }: { issues: readonly AutoE
     namedCommands,
     sensors,
     poses,
-  }), [paths, autos, namedCommands, sensors, pack, poses]);
+    effects,
+  }), [paths, autos, namedCommands, sensors, pack, poses, effects]);
 
   // anything that changes the emitted text: the document, the language, the
   // robot configuration, path defaults, bindings, and referenced paths and autos.
   const emitKey = useMemo(() => [
-    lang, wpilibYear, angleUnit, chooser, auto?.id, auto?.semanticRevision, pack?.id, pack?.updatedAt,
+    lang, wpilibYear, commandsVersion, angleUnit, chooser, auto?.id, auto?.semanticRevision, pack?.id, pack?.updatedAt,
     JSON.stringify(robot), pathDefaultsKey, JSON.stringify(bindingCommands), JSON.stringify(bindingSensors), posesKey,
     JSON.stringify(Object.values(paths).map((p) => [p.id, p.updatedAt, p.name, p.codeName])),
     JSON.stringify(Object.values(autos).filter((a) => a.id !== auto?.id).map((a) => [a.id, a.semanticRevision, a.name, a.codeName])),
-  ].join("|"), [lang, wpilibYear, angleUnit, chooser, auto?.id, auto?.semanticRevision, pack, robot, pathDefaultsKey, bindingCommands, bindingSensors, paths, autos, posesKey]);
+  ].join("|"), [lang, wpilibYear, commandsVersion, angleUnit, chooser, auto?.id, auto?.semanticRevision, pack, robot, pathDefaultsKey, bindingCommands, bindingSensors, paths, autos, posesKey]);
 
-  const emitNow = useCallback(() => auto ? emitDocumentCode("auto", auto, lang, { auto: codegenLookup, year: wpilibYear, angleUnit, ...(chooser ? {} : { chooser: false }) }) : null,
-    [auto, lang, codegenLookup, wpilibYear, angleUnit, chooser]);
+  const emitNow = useCallback(() => auto ? emitDocumentCode("auto", auto, lang, { auto: codegenLookup, year: wpilibYear, angleUnit, effects,
+    commands: commandsVersion, ...(chooser ? {} : { chooser: false }) }) : null,
+  [auto, lang, codegenLookup, wpilibYear, angleUnit, chooser, effects, commandsVersion]);
   const emitted = useMemo(emitNow, [emitKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Changing Simple names refreshes the emitter's messages without replacing
   // the typed code in the buffer.
@@ -202,8 +210,10 @@ export function AutoCodeMode({ issues, active, onFix }: { issues: readonly AutoE
   const waiting = due || sync?.state === "pending" || sync?.state === "blocked";
   // the paths and autos the auto runs that the file does not have yet are copied with it.
   const referenced = buffer.regions ? referencedBlocks(buffer.regions, lang) : [];
-  const missing = referenced.filter((block) => !(existing.readable && existing.statements.has(block.symbol)));
-  const copyText = [...missing.map((block) => block.text), buffer.authored].join("\n\n");
+  const missing = referenced.filter((block) => block.symbol != null && !(existing.readable && existing.statements.has(block.symbol)));
+  // the footprints the auto's runs bind go with it, after the definitions they name and before the Setlists.
+  const footprints = referenced.filter((block) => block.symbol == null).map((block) => block.text);
+  const copyText = [...missing.map((block) => block.text), ...footprints, buffer.authored].join("\n\n");
   const errors = viewIssues.length > 0 || buffer.error != null;
   const usable = emitted?.ok === true && !errors && !buffer.pending;
   const copy = useCopyText(usable ? copyText : null);
@@ -279,22 +289,26 @@ export function AutoCodeMode({ issues, active, onFix }: { issues: readonly AutoE
   );
 }
 
-const HEADER = /^(?:\/\/|#) (Composer|Setlist): "(.*)"[ \t]*$/;
+const HEADER = new RegExp(`^(?://|#) (?:(Composer|Setlist): "(.*)"|(${FOOTPRINTS_HEADER}))[ \\t]*$`);
 
-/** the definitions an auto file repeats ahead of its own, one per `// Composer: "Name"` header. Imports stay out. */
+/**
+ * the definitions an auto file repeats ahead of its own, one per `// Composer: "Name"` header,
+ * and the footprints its runs bind (FOOTPRINTS_HEADER), which have no symbol
+ * and are always copied. Imports stay out.
+ */
 function referencedBlocks(regions: readonly CodeRegion[], lang: CodeLang) {
-  const blocks: { name: string; symbol: string; text: string }[] = [];
+  const blocks: { name: string; symbol: string | null; text: string }[] = [];
   for (const region of regions) {
     if (region.kind !== "scaffold") continue;
-    let current: { name: string; lines: string[] } | null = null;
+    let current: { name: string; footprints: boolean; lines: string[] } | null = null;
     const flush = () => {
       const text = current?.lines.join("\n").trim();
-      const symbol = text ? [...definitionStatements(text, lang).keys()][0] : undefined;
-      if (current && text && symbol) blocks.push({ name: current.name, symbol, text });
+      const symbol = text && !current?.footprints ? [...definitionStatements(text, lang).keys()][0] : undefined;
+      if (current && text && (symbol || current.footprints)) blocks.push({ name: current.name, symbol: symbol ?? null, text });
     };
     for (const line of region.text.split("\n")) {
       const header = HEADER.exec(line);
-      if (header) { flush(); current = { name: header[2], lines: [] }; }
+      if (header) { flush(); current = { name: header[2] ?? header[3], footprints: header[3] != null, lines: [] }; }
       else current?.lines.push(line);
     }
     flush();

@@ -42,6 +42,15 @@ test("renders a card per path and per auto", () => {
   expect(screen.getByText("Depot Sweep")).toBeInTheDocument();
 });
 
+test("an empty list names the state, with what its kind of item is and which button makes one behind its \"?\"", () => {
+  useProjectStore.setState({ paths: {}, autos: {} });
+  render(<HomeScreen />);
+  expect(screen.getByText("No paths")).toHaveTextContent(/^No paths\?$/);
+  expect(screen.getByText("No autos")).toHaveTextContent(/^No autos\?$/);
+  expect(screen.getByRole("note", { name: "A path is one drive across the field. Press New path to draw one." })).toBeInTheDocument();
+  expect(screen.getByRole("note", { name: "An auto is the steps the robot runs in autonomous. Press New auto to build one." })).toBeInTheDocument();
+});
+
 test("empty paths and autos both show the field", () => {
   render(<HomeScreen />);
   const path = Object.values(useProjectStore.getState().paths)[0];

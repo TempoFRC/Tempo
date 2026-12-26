@@ -38,7 +38,7 @@ repositories {
 
 def verifyTempoPublication = tasks.register('verifyTempoPublication') {
     doLast {
-        def publication = new File(tempoMaven, 'com/tempo/tempo-java/0.9.0/tempo-java-0.9.0.pom')
+        def publication = new File(tempoMaven, 'com/tempo/tempo-java/0.10.0/tempo-java-0.10.0.pom')
         if (!publication.isFile()) {
             throw new GradleException(
             "Tempo's WPILib 2026 publication is missing. From the repository root, run " +
@@ -125,9 +125,9 @@ dependencies {
     nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
     simulationRelease wpi.sim.enableRelease()
 
-    implementation 'com.tempo:tempo-java:0.9.0'
+    implementation 'com.tempo:tempo-java:0.10.0'
     // checks @TempoCommand and @TempoSensor fields and methods and writes the list the editor imports.
-    annotationProcessor 'com.tempo:tempo-java:0.9.0'
+    annotationProcessor 'com.tempo:tempo-java:0.10.0'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

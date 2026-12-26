@@ -1,0 +1,51 @@
+{
+    "fileName": "Tempo-wpilib2027-beta1.json",
+    "name": "Tempo (WPILib 2027.1-1.0-beta)",
+    "version": "0.10.0-wpilib2027-beta1",
+    "uuid": "217fd77f-5e94-40ea-8ce6-f5a6758e65dc",
+    "wpilibVersion": "2027.1-1",
+    "mavenUrls": [
+        "https://maven.tempofrc.com"
+    ],
+    "jsonUrl": "https://maven.tempofrc.com/Tempo-wpilib2027-beta1.json",
+    "javaDependencies": [
+        {
+            "groupId": "com.tempo",
+            "artifactId": "tempo-java",
+            "version": "0.10.0-wpilib2027-beta1"
+        }
+    ],
+    "jniDependencies": [],
+    "cppDependencies": [
+        {
+            "groupId": "com.tempo",
+            "artifactId": "tempo-cpp",
+            "version": "0.10.0-wpilib2027-beta1",
+            "libName": "tempo",
+            "headerClassifier": "headers",
+            "sourcesClassifier": "sources",
+            "sharedLibrary": false,
+            "skipInvalidPlatforms": true,
+            "binaryPlatforms": [
+                "linuxsystemcore",
+                "linuxx86-64",
+                "osxuniversal",
+                "windowsx86-64"
+            ]
+        },
+        {
+            "groupId": "com.tempo",
+            "artifactId": "tempo-core",
+            "version": "0.10.0-wpilib2027-beta1",
+            "libName": "tempo_core",
+            "sharedLibrary": true,
+            "skipInvalidPlatforms": true,
+            "binaryPlatforms": [
+                "linuxsystemcore",
+                "linuxx86-64",
+                "osxuniversal",
+                "windowsx86-64"
+            ]
+        }
+    ]
+}

@@ -1,22 +1,16 @@
 # Working on Tempo
 
-This is the day-to-day workflow for a change to Tempo, and it should be read
-before opening a first pull request. It covers branches and pull requests, commit
-messages, the checks to run before pushing, the prose and comment rules, what never
-gets committed, and a reading order for a first week in the codebase.
+For a first change, start with the [reading plan](#a-first-week-in-the-codebase).
+For a branch ready to share, run the [pre-push checks](#before-pushing)
+and review [what to leave out](#what-never-gets-committed).
 
 ## Branches and pull requests
 
-Each change goes on its own branch and reaches `master` through a reviewed pull
-request:
-
-- Start each change on a fresh branch from the commit it builds on, and keep
-  unrelated local edits out of it.
-- Pull requests target `master`.
+- Start each change on a fresh branch from the commit it builds on.
+  Keep unrelated local edits out.
+- Open a pull request against `master`. Merge only after review and
+  [the checks for each affected component](testing.md) pass on the latest revision.
 - Never force-push or delete a remote branch.
-- A pull request merges once review is done and the gates for every component
-  it touches pass on its latest revision
-  ([Building and testing](testing.md)).
 
 Merged branches in the history follow a `<kind>/<topic>` shape, for example
 `fix/cpp-tests-windows-macos`, `docs/home-example-gui-style` and
@@ -50,7 +44,6 @@ behavior that moved ([testing.md](testing.md#fixtures-and-when-to-regenerate-the
 
 ## Before pushing
 
-Tests do not read prose or check fixture closure, so a green suite is not enough.
 Run these from the repository root before each push:
 
 ```sh
@@ -71,7 +64,7 @@ Then run the suites for every language the change reaches
 | `tools/packs/sync-bundled-pack.py --check` | the files generated from `assets/fields/manifest.tsv` and `assets/fields/DEFAULT` match (see below) |
 | `tools/packs/test_bundled_packs.py` | registry validation and season stability under additions and reordering |
 
-The prose and comment rules below have no command; review checks them.
+Review [prose and comments](#prose-and-comment-rules) separately.
 
 ### Generated bundled-pack files
 
@@ -114,13 +107,11 @@ not carry. Existing embed sites stay compile-time inputs.
 
 ## Prose and comment rules
 
-These rules apply to every tracked Markdown page and every source comment, and the
-[docs style guide](docs-style.md#writing-rules) explains them.
+Follow the [writing rules](docs-style.md#writing-rules) in tracked
+Markdown and source comments:
 
-- Write as if no conversation produced the text. A reader must not be able to
-  tell that a change was requested, argued about, or chose among alternatives.
-- Describe what is. History belongs in commit messages and dated records, not in
-  maintained guides or comments.
+- Describe current behavior without referring to the conversation that
+  led to a change. Keep history in commit messages and dated records.
 - State the invariant a check or branch pins, not a label from a review or a plan.
 - Keep what a reader can verify: references to public upstream issues and
   commits, mathematical and physical justifications, and cross-language parity
@@ -177,9 +168,6 @@ git ls-files
 ```
 
 ## A first week in the codebase
-
-Read in this order, where each step names the chapter and the source to open next
-to it.
 
 ### Day 1: the shape of the project
 

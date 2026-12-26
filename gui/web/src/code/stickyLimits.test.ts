@@ -160,26 +160,28 @@ describe.each(LANGUAGES)("forward Composer limits in %s", (lang) => {
       .toMatchObject({ ok: true, doc });
   });
 
-  it("emits inherited defaults when native FULL would clamp a configured cap", () => {
+  it("writes no limits for a path on the robot's defaults where the runtime's FULL holds a configured cap at its ceiling", () => {
     useSettingsStore.setState({ autoPathLimits: false, maxV: 4.5, maxA: 3, maxC: 20 });
     const doc = { ...path(), robotLimits: true,
       waypoints: path().waypoints.map(({ maxVel, maxAccel, maxCentripetal, ...waypoint }) => waypoint) };
     expect(deriveConstraints(useRobotStore.getState().config).maxCentripetalMps2).toBeLessThan(20);
+    // the path runs the robot's Speed.FULL, which holds the 20 m/s^2 default at grip
+    expect(resolvedPathLimits(doc)).toEqual({ maxV: 4.5, maxA: 3, maxC: 8.819 });
     const generated = generatePathSource(doc, lang);
-    expect(generated.source.match(/\.limits\(/g)).toHaveLength(1);
-    expect(generated.source).toContain(".limits(4.5, 3, 20)\n    .to(2, 0)");
+    expect(generated.source).not.toContain(".limits(");
     expect(parsePathCode(generated.source, lang, { current: doc, effects: noEffects }))
       .toMatchObject({ ok: true, doc, lines: generated.regions[0].lines });
   });
 
-  it("emits preset numbers when a custom global ceiling would alter native Speed", () => {
+  it("gives a speed level the team's default limits, written as numbers where the level does not print exactly", () => {
     useSettingsStore.setState({ autoPathLimits: false, maxV: 4.5, maxA: 1, maxC: 20 });
     const doc = path();
     doc.waypoints = doc.waypoints.map((waypoint, index) => index === 0 ? waypoint
       : index === 1 ? { x: waypoint.x, y: waypoint.y, heading: waypoint.heading, preset: "CAREFUL" }
         : { x: waypoint.x, y: waypoint.y, heading: waypoint.heading, inheritLimits: true });
+    // the runtime's CAREFUL: the stated 4.5 m/s and 1 m/s^2 under its budgets, and 90% of grip
     const expected = presetLimits("CAREFUL", configuredRobotLimits());
-    expect(expected.maxA).toBeGreaterThan(1);
+    expect(expected).toEqual({ maxV: 4.5, maxA: 1, maxC: 7.937 });
     const generated = generatePathSource(doc, lang);
     expect(generated.source).not.toContain(".speed(");
     expect(generated.source.match(/\.limits\(/g)).toHaveLength(1);
@@ -194,26 +196,26 @@ describe.each(LANGUAGES)("forward Composer limits in %s", (lang) => {
     if (imported.ok) expect(pathLegLimits(imported.doc).slice(1).map((leg) => leg.maxA)).toEqual([1, 1, 1, 1]);
   });
 
-  it("writes a FULL leg's hardware limits once stated defaults raise the runtime's Speed.FULL", () => {
+  it("names a FULL leg Speed.FULL where stated defaults raise the runtime's Speed.FULL past the estimate", () => {
     useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), driveSpeedAt12V: "4.8 m/s" } });
     useSettingsStore.setState({ autoPathLimits: false, maxV: 20, maxA: 20, maxC: 20 });
     const doc = path();
     doc.waypoints = doc.waypoints.map((waypoint, index) => index === 0 ? waypoint
       : index === 1 ? { x: waypoint.x, y: waypoint.y, heading: waypoint.heading, preset: "FULL" }
         : { x: waypoint.x, y: waypoint.y, heading: waypoint.heading, inheritLimits: true });
-    const expected = presetLimits("FULL", configuredRobotLimits());
-    expect(expected.maxV).toBe(4.8);
-    // a stated 20 m/s rises past the 4.8 m/s estimate to the theoretical free speed
+    // a stated 20 m/s rises past the 4.8 m/s estimate to the theoretical free speed, and the
+    // leg's level is that Speed.FULL
     const free = deriveConstraints(useRobotStore.getState().config).ceilings.velocityMps;
     expect(nativeSpeedLimits().maxV).toBe(free);
     expect(free).toBeGreaterThan(4.8);
-    expect(nativeSpeedLimits().maxA).not.toBe(expected.maxA);
+    const expected = presetLimits("FULL", configuredRobotLimits());
+    expect(expected.maxV).toBe(quantizeDocument({ maxV: free }).maxV);
     expect(nativeSpeedLimits().maxA.toFixed(3)).toBe(expected.maxA.toFixed(3));
     const generated = generatePathSource(doc, lang);
-    expect(generated.source.match(/\.limits\(/g)).toHaveLength(1);
-    expect(generated.source).not.toContain(".speed(");
+    expect(generated.source).not.toContain(".limits(");
+    expect(generated.source).toContain(lang === "cpp" ? ".speed(tempo::Speed::Full)" : ".speed(Speed.FULL)");
     expect(parsePathCode(generated.source, lang, { current: doc, effects: noEffects }))
-      .toMatchObject({ ok: true, lines: generated.regions[0].lines });
+      .toMatchObject({ ok: true, doc, lines: generated.regions[0].lines });
   });
 
   it("retains inherited defaults when the first destination has an explicit override", () => {
@@ -427,13 +429,16 @@ describe.each(LANGUAGES)("mecanum robot-default limits in %s", (lang) => {
     expect(parsePathCode(source, lang, { current: doc, effects: noEffects })).toMatchObject({ ok: true, doc });
   });
 
-  it("writes a FULL leg's hardware limits instead of Speed.FULL below a hand-set ceiling", () => {
+  it("names a FULL leg Speed.FULL under a hand-set ceiling, which is the runtime's FULL", () => {
     useRobotStore.setState({ config: mecanum() });
     useSettingsStore.setState({ autoPathLimits: false, maxV: 20, maxA: 30, maxC: 30 });
     const doc = plain({ ...path(), robotLimits: true });
     doc.waypoints[1] = { ...doc.waypoints[1], preset: "FULL" };
+    expect(presetLimits("FULL", configuredRobotLimits())).toMatchObject({ maxV: 20, maxA: 30, maxC: 30 });
     const source = generatePathSource(doc, lang).source;
-    expect(source).not.toContain(".speed(");
-    expect(source).toContain("    .limits(5.042, 8.819, 8.819)\n    .to(2, 0)");
+    expect(source).toContain(`    ${lang === "cpp" ? ".speed(tempo::Speed::Full)" : ".speed(Speed.FULL)"}\n    .to(2, 0)`);
+    // the legs after it go back to the path's defaults, the same ceiling
+    expect(source.match(/\.limits\(/g)).toHaveLength(1);
+    expect(source).toContain("    .limits(20, 30, 30)\n    .to(4, 0)");
   });
 });

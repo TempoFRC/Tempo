@@ -113,6 +113,19 @@ TEST_F(NativeSequencerTest, ControllerAndEndWhenReplayTheFrozenTraces) {
                 .to(Translation2d{2.5, 6.0});
         }
         auto runtime = tempo::detail::ComposerAccess::new_runtime(route);
+        // the traces were recorded on the stock curves
+        auto document =
+            nlohmann::json::parse(*tempo::TempoAutoTestAccess::route_json(*runtime));
+        document["config"]["planningMode"] = "replay";
+        document["config"]["fastestCurves"] = false;
+        const std::string text = document.dump();
+        void* on_stock_curves =
+            sym.auto_new(tempo::Tempo::pack().handle(),
+                         reinterpret_cast<const uint8_t*>(text.data()),
+                         static_cast<uint32_t>(text.size()), 0);
+        ASSERT_NE(on_stock_curves, nullptr) << sym.last_error();
+        sym.auto_free(
+            tempo::TempoAutoTestAccess::exchange_native(*runtime, on_stock_curves));
         auto free_sim = [&sym](void* sim) { sym.sim_physics_free(sim); };
         std::unique_ptr<void, decltype(free_sim)> sim(
             sym.sim_physics_new(1.5, 6.5, 0.0, 0.02, 0, 0, 0, 0, 0, 42), free_sim);

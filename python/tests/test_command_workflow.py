@@ -464,7 +464,7 @@ def test_a_setlist_run_watches_its_states_through_the_route(robot):
     auto = (Setlist.named("whole run")
             .drive(_route().to(_Point(6.0, 2.0)).to(_Point(6.0, 4.0)))
             .run_while(Condition.when(lambda: flag[0]), count("start"), count("end"))
-            .run(Condition.near((6.0, 3.0), 0.3), script.note("near")))
+            .run(Condition.near((6.0, 2.0), 0.3), script.note("near")))
 
     def toggle():
         flag[0] = (script.loop // 10) % 2 == 1

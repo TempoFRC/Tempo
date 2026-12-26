@@ -28,8 +28,6 @@ final class TreeSlots {
 
     /** Immutable check numbering and leg membership shared by every run of a frozen route. */
     static final class Layout {
-        /** the route's tree checks, by slot. */
-        private final List<BooleanSupplier> checks;
         // per leg: the distinct checks a loop on it asks, and where each answer goes: the tree
         // slot (or -1) of each, the check index of each plain when trigger and aim (or -1), and of
         // the leg's endWhen (or -1).
@@ -50,16 +48,17 @@ final class TreeSlots {
                 for (TimedTrigger t : spec.timedTriggers()) {
                     Condition c = t.condition();
                     if (c == null || !c.isTree()) continue;
-                    long mask = slotsOf(c, checks);
+                    long mask = c.treeSlots(checks);
                     if (c.routeWideTree()) wide[leg] |= mask;
                     else own[leg] |= mask;
                 }
                 for (Aim a : spec.aims()) {
                     if (a.condition() != null && a.condition().isTree()) {
-                        own[leg] |= slotsOf(a.condition(), checks);
+                        own[leg] |= a.condition().treeSlots(checks);
                     }
                 }
             }
+            requireBudget(segments, checks.size());
             legChecks = new BooleanSupplier[legs][];
             legSlots = new int[legs][];
             triggerChecks = new int[legs][];
@@ -95,8 +94,6 @@ final class TreeSlots {
                 most = Math.max(most, asked.size());
             }
             answerCount = most;
-            this.checks = List.copyOf(checks);
-            requireBudget(segments);
         }
 
         /** the check index of a plain {@code when} condition, adding its check; else -1. */
@@ -116,31 +113,18 @@ final class TreeSlots {
             return asked.size() - 1;
         }
 
-        /** the slots {@code condition}'s tree reads, numbering checks met for the first time. */
-        private static long slotsOf(Condition condition, List<BooleanSupplier> checks) {
-            condition.tree(checks);
-            long mask = 0;
-            List<Condition> leaves = new ArrayList<>(condition.leaves());
-            for (Condition leaf : leaves) {
-                if (leaf.kind() != Condition.Kind.PREDICATE) continue;
-                mask |= 1L << checks.indexOf(leaf.predicate());
-            }
-            if (condition.resumes()) mask |= 1L << condition.resumeSlot(checks);
-            return mask;
-        }
-
         /**
          * refuse a route whose checks and one leg's triggers or aims need more than 64 answers in
          * one loop.
          */
-        private void requireBudget(List<Composer.SegmentSpec> segments) {
+        private static void requireBudget(List<Composer.SegmentSpec> segments, int checkCount) {
             int most = 0;
             for (Composer.SegmentSpec spec : segments) {
                 most = Math.max(most, Math.max(spec.timedTriggers().size(), spec.aims().size()));
             }
-            if (checks.size() + most > 64) {
+            if (checkCount + most > 64) {
                 throw new IllegalArgumentException(BUDGET
-                    .replace("{checks}", String.valueOf(checks.size()))
+                    .replace("{checks}", String.valueOf(checkCount))
                     .replace("{triggers}", String.valueOf(most)));
             }
         }

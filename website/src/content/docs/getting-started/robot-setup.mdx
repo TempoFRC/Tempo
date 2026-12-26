@@ -1,6 +1,6 @@
 ---
 title: Configure the robot
-description: The drivetrain, footprint and field data Tempo reads at robot startup.
+description: Set the drivetrain dimensions and limits, then check which game pack the robot loads.
 pageLayout: guide
 tableOfContents: false
 prev:
@@ -15,14 +15,15 @@ import CodeTabs from '../../../components/CodeTabs.astro';
 import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
-import Callout from '../../../components/Callout.astro';
-
-Tempo needs to know about your drivetrain, how big the robot is with
-bumpers, and what field it's on before it can plan a path.
 
 ## 1. Describe the robot
 
-Add this to your robot code.
+For [mecanum](/robot-code/mecanum-drive/) or
+[differential drive](/robot-code/differential-drive/), use the config in
+that guide. Mecanum needs both a speed and an acceleration limit.
+
+For swerve, replace the example values with your robot's measurements.
+If [Tempo's GUI](/gui/export/) generated the config, use that one.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -71,77 +72,59 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
   </Fragment>
 </CodeTabs>
 
-The example is a 55 kg robot on SDS MK4i L2 modules with Kraken X60s and a
-60 A stator current limit per drive motor, so replace the numbers with your
-robot's.
+The example uses [SDS MK4i L2 modules](/robot-code/swerve-drive/#pick-the-module)
+with Kraken X60s and a 60 A stator limit per drive motor.
 
-- Weigh the robot with the battery and bumpers on.
-- Module offsets are measured from the center of the frame, with +x toward
-  the front of the robot and +y toward its left. They go in the order
-  front-left, front-right, back-left, back-right.
-- The frame size is the width (left to right), then the length (front to
-  back). It doesn't include the bumpers, and the bumper value is how thick
-  they are.
+- Measure each module from the center of the frame. Positive x points forward
+  and positive y points left. List them front-left, front-right, back-left,
+  back-right.
+- Include the battery and bumpers when weighing the robot.
+- Enter frame width first, then length. Measure bumper thickness separately.
 
-If your modules or motors aren't the ones shown, pick yours from the list
-on [Swerve drive](/robot-code/swerve-drive/#pick-the-module).
+<LangOnly langs="java">
 
-`CONFIG` (`kConfig` in C++) is passed to `Tempo.configure(...)` on the next
-page, [Connect the drivetrain](/getting-started/wpilib-wiring/).
+For WPILib 2027, import `org.wpilib.math.geometry.Translation2d`,
+`org.wpilib.math.system.DCMotor` and `static org.wpilib.units.Units.*`.
 
-<Callout type="info" langs="python">
+</LangOnly>
 
-Python takes plain numbers in SI units (meters, kilograms, amps and
-radians), and if you have inches or degrees you can convert them with
-`Distances.inches(...)` and `Angles.deg(...)`. Method names are the Java
-names in snake_case, so `withModuleOffsets` is `with_module_offsets`.
+<LangOnly langs="python">
 
-</Callout>
+Use SI units for plain numbers. On RobotPy 2027, import `DCMotor` from
+`wpimath`. On alpha-7 and later, use `DCMotor.kraken_x60_foc(1)`.
 
-If you have a mecanum or differential-drive robot, use `withMecanum(...)`
-or `withTank(...)` in place of `withModule(...)`. See [Mecanum drive](/robot-code/mecanum-drive/)
-and [Differential drive](/robot-code/differential-drive/).
-
-Tempo's GUI can also write this code for you from its Robot screen. See
-[Export robot code](/gui/export/).
+</LangOnly>
 
 ## 2. Add the field
 
-The field comes from a game pack, which is a `game.toml` file in your
-project's deploy folder. The **Field** screen in the desktop app of Tempo's GUI
-copies one into your project
-([Sending the pack to the robot](/gui/game-packs/#sending-a-pack-to-the-robot)).
+Tempo uses the first available [game pack](/concepts/game-packs/):
+
+1. A pack picked in robot code with
+   [`withGamePack`](/reference/api/tempo-config/#game-pack).
+2. `tempo/game.toml` in the deploy folder.
+3. The pack that comes with Tempo for your WPILib year. Both 2026 and the
+   supported 2027 releases default to REBUILT 2026.
+
+For the [first auto](/getting-started/first-auto/#before-you-start), use
+REEFSCAPE 2025. The desktop app can [copy the pack](/gui/game-packs/#sending-a-pack-to-the-robot)
+into your project. If you copy it yourself, put it here:
 
 | Language | Pack file |
 |---|---|
 | Java, C++ | `src/main/deploy/tempo/game.toml` |
 | Python | `deploy/tempo/game.toml`, with `deploy` next to `robot.py` |
 
-Tempo looks for a game pack in this order and uses the first one it finds:
-
-1. A pack picked in robot code. See
-   [game pack selection](/reference/api/tempo-config/#game-pack).
-2. `tempo/game.toml` in the deploy folder.
-3. The pack that comes with Tempo for your WPILib year, which is REBUILT 2026
-   on both 2026 and Alpha 2027.
-
-If your robot is playing the game in that pack you can skip this step, but on any other
-field you need to add that field's pack or Tempo will plan around obstacles
-that aren't there. The examples in these docs are on the REEFSCAPE 2025
-field, and [Write the first auto](/getting-started/first-auto/#before-you-start)
-has that pack to download.
-
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="Paths avoid obstacles that aren't on your field" href="#2-add-the-field">
 
-No game pack was found, so Tempo used the pack that comes with it for your WPILib year. Put your pack at `tempo/game.toml` in the deploy folder.
+Check for a pack selected in code before replacing `tempo/game.toml`. Without either, the robot uses its default pack.
 
 </Fail>
 <Fail symptom="A custom game pack won't load" href="/troubleshooting/#a-custom-game-pack-wont-load">
 
-The pack file failed to parse or validate.
+Check the file path and the validation message.
 
 </Fail>
 </IfItFails>

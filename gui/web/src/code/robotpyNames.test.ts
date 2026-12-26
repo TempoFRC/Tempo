@@ -86,7 +86,7 @@ afterEach(() => setProjectRobotpy(null));
 
 describe("generated Python for a WPILib 2027 project", () => {
   it("records the RobotPy 2027 releases Tempo supports", () => {
-    expect(RELEASES).toEqual(["2027.0.0a6.post1", "2027.0.0a7", "2027.0.0a8"]);
+    expect(RELEASES).toEqual(["2027.0.0a6.post1", "2027.0.0a7", "2027.0.0a8", "2027.1.0b1"]);
     for (const release of RELEASES) {
       expect(recorded.releases[release].modules).toEqual(["wpimath", "wpilib", "commands2"]);
       expect(recorded.releases[release].wpimath).toEqual(expect.arrayContaining([...CLASSES]));
@@ -105,11 +105,12 @@ describe("generated Python for a WPILib 2027 project", () => {
 
   it("writes snake_case from 2027.0.0a7 and for a project that names no release, camelCase before", () => {
     expect(robotpyNames("2027", null)).toBe("2027");
+    expect(robotpyNames("2027", "2027.1.0b1")).toBe("2027");
     expect(robotpyNames("2027", "2027.0.0a8")).toBe("2027");
     expect(robotpyNames("2027", "2027.0.0a7")).toBe("2027");
     expect(robotpyNames("2027", "2027.0.0a6.post1")).toBe("2027a6");
     expect(robotpyNames("2026", "2027.0.0a8")).toBe("2026");
-    for (const release of ["2027.0.0a7", "2027.0.0a8"] as const) {
+    for (const release of ["2027.0.0a7", "2027.0.0a8", "2027.1.0b1"] as const) {
       const members = Object.values(recorded.releases[release].members).flat();
       for (const [camel, snake] of Object.entries(PYTHON_MEMBERS)) {
         expect(members, `${snake} in ${release}`).toContain(snake);

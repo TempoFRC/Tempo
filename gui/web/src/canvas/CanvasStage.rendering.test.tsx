@@ -6,6 +6,7 @@ import { draw as drawRobot } from "./robot/robotArt";
 import { useEditorStore } from "../features/paths/pathEditorStore";
 import { useProjectStore } from "../workspace/projectStore";
 import { usePackStore } from "../features/packs/packStore";
+import { PRESETS, PRESET_DOCS } from "../features/packs/presets";
 import { useRobotStore } from "../features/robot/robotStore";
 import { useSettingsStore } from "../features/settings/settingsStore";
 import { useBindingsStore } from "../features/bindings/bindingsStore";
@@ -71,6 +72,30 @@ it("keeps field and foreground aligned through focus and zoom", () => {
   const robot = vi.mocked(drawRobot).mock.calls.at(-2)!;
   expect(robot.slice(1, 3)).toEqual(transform.fieldToPx(8, 4));
   expect(robot[3]).toBe(transform.scale);
+});
+
+it("uses the active pack for the camera and backdrop, retaining the path size as a fallback", () => {
+  const before = useEditorStore.getState();
+  render(<CanvasStage />); frame();
+  const packs = Object.fromEntries(PRESET_DOCS.map(doc => [doc.id, doc]));
+  for (const { id, fieldLen, fieldWid, origin } of PRESETS) {
+    // the pack's low corner: the origin itself, or half a field from it.
+    const [x, y] = origin === "fieldCenter" ? [-fieldLen / 2, -fieldWid / 2] : [0, 0];
+    act(() => usePackStore.setState({ packs, activePackId: id })); frame();
+    const [, transform, backdrop] = vi.mocked(drawFieldBackdrop).mock.lastCall!;
+    expect(transform).toMatchObject({ minX: x, minY: y, maxX: x + fieldLen, maxY: y + fieldWid });
+    expect(backdrop).toMatchObject({ fieldLen, fieldWid, pack: { id } });
+    expect(transform.pxToField(400, 300)[0]).toBeCloseTo(x + fieldLen / 2, 6);
+    expect(transform.pxToField(400, 300)[1]).toBeCloseTo(y + fieldWid / 2, 6);
+  }
+  const broken = { ...PRESET_DOCS[0], toml: "[field" };
+  for (const activePackId of [broken.id, null]) {
+    act(() => usePackStore.setState({ packs: { [broken.id]: broken }, activePackId })); frame();
+    const [, transform, backdrop] = vi.mocked(drawFieldBackdrop).mock.lastCall!;
+    expect(transform).toMatchObject({ minX: 0, minY: 0, maxX: 16, maxY: 8 });
+    expect(backdrop).toMatchObject({ fieldLen: 16, fieldWid: 8, pack: null });
+  }
+  expect(useEditorStore.getState()).toBe(before);
 });
 
 it("repaints after the field image decodes without another edit", () => {

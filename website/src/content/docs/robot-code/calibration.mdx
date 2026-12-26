@@ -1,6 +1,6 @@
 ---
 title: Calibrate the drivetrain
-description: Measure the robot's top speed, acceleration, turn rate, command lag and wheel radius, and plan routes with them.
+description: Run the drivetrain calibration autos and use the measured limits, lag and wheel radius in your config.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -8,19 +8,18 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-The calibration autos drive the robot and measure its top speed, acceleration, braking, turn
-rate, command lag and wheel radius. Once the results are [in the config](#use-the-results),
-routes plan with the measured values in place of the ones Tempo derives from the motor, gearing,
-current limit and mass.
+Calibration drives the robot at full speed and spins it in place. Check the
+[configured limits](#configured-limits) and [floor space](#run-them) before enabling.
 
-Calibrate before you tune [`through` arrivals](/robot-code/junctions-and-presets/#arrivals),
-because a corner planned with more acceleration than the robot has pulls it off the path.
+Calibrate before tuning [`through` arrivals](/robot-code/junctions-and-presets/#arrivals).
+If the plan calls for more acceleration than the drivetrain can deliver, the robot
+can drift off the path in a turn.
 
 ## Add the autos
 
-Make the calibration auto once at startup, after `Tempo.configure(...)`. If you have your own
-chooser of commands, add the auto's command to it. [Tempo's chooser](#tempos-chooser) lists the
-auto without that line. This example is a CTRE Tuner X swerve drivetrain:
+Create the calibration auto once after `Tempo.configure(...)`. This CTRE Tuner X
+swerve example adds it to a chooser of commands. Skip the
+`addOption` call if you use [Tempo's chooser](#tempos-chooser).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -62,32 +61,24 @@ autoChooser_.AddOption("Calibrate", calibrateCommand_->get());  // a SendableCho
   </Fragment>
 </CodeTabs>
 
-The autos drive the drivetrain you gave to `Tempo.configure(...)`. The module positions are only
-for the wheel radius routine, and if you leave them out that routine is skipped. That routine
-also needs the wheel radius in the Tempo config to be the same number your drivetrain uses to
-turn wheel rotations into meters. A Tuner X project has the same value in both when the Tempo
-config reads the radius from `TunerConstants`.
-
-`command()` works with any chooser that holds commands, and on a button with
-`controller.a().whileTrue(calibrate.command())`.
+The wheel radius routine needs module positions and the same wheel radius your
+drivetrain uses to convert rotations to meters. Without module positions, this
+example skips that routine.
 
 <LangOnly langs="cpp">
 
-The command is `tempo::wpi::command(routine)`. Make it after `tempo::wpi::configure(...)`, and
-keep the routine and its `CommandPtr` as members for as long as the chooser lists them.
+Keep the routine and its `CommandPtr` as members for as long as the chooser lists them.
 
 </LangOnly>
 
-### Tempo's chooser
+<span id="tempos-chooser"></span>
 
-Each calibration auto registers itself under its name when it's made, and
-`TempoAutos.chooser()` lists it with the other autos. `all()` is listed as
-**Tempo Calibration: All**.
+By default, `TempoAutos.chooser()` lists calibration autos by the names in
+[the table below](#the-autos).
 
 ### Without the command scheduler
 
-If your robot runs its autos with `start()`, keep the calibration auto in a field and run it
-the same way:
+Keep the auto in a field and call `start()` as you would for a driving auto:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -118,12 +109,12 @@ void Robot::DisabledInit() { tempo::Tempo::stop(); }
 
 ### Other drivetrains
 
-`modulePositions` takes WPILib `SwerveModulePosition`s. On any other drivetrain, give
-`wheelDistances(...)` with each drive wheel's distance in meters, or `wheelPositions(...)` with
-each drive wheel's total rotation in radians.
+`modulePositions` takes WPILib `SwerveModulePosition`s. On other drivetrains,
+use `wheelDistances(...)` for each wheel's travel in meters or `wheelPositions(...)`
+for its total rotation in radians.
 
-A mecanum config has no wheel radius, so on mecanum give `wheelPositions(...)` and set the
-config's [`wheelOffsets`](/robot-code/mecanum-drive/), or the wheel radius routine is skipped.
+Mecanum has no configured wheel radius. Supply `wheelPositions(...)` and set
+[`wheelOffsets`](/robot-code/mecanum-drive/) to include the wheel radius routine.
 
 ### The autos
 
@@ -137,57 +128,43 @@ config's [`wheelOffsets`](/robot-code/mecanum-drive/), or the wheel radius routi
 | `wheelRadius()` | Tempo Calibration: Wheel Radius | Wheel radius |
 | `topSpeed()` | Tempo Calibration: Top Speed | Top speed, on its own ([Measuring top speed](#measuring-top-speed)) |
 
-Each auto takes the same options. `space(...)` is the total length of clear floor in a straight
-line, and it's 3 m if you don't set it. The other options are under
-[Saving on the robot](#saving-on-the-robot), [Configured limits](#configured-limits) and
-[TempoCalibration](/reference/api/measured-limits/#tempocalibration).
+All calibration autos take the same options. `space(...)` is the total length
+of clear floor in meters, not the distance in each direction.
 
-<LangOnly langs="python cpp">
+### Configured limits
 
-Python and C++ spell every option and auto in snake_case, like `module_positions`,
-`save_to_robot` and `top_speed()`.
+By default the routines ignore `LimitsConfigs` and can request more than the
+motor model predicts. Leave the limits in your config. They still cap the
+measured values when planning routes.
 
-</LangOnly>
+Use `respectLimits()` to cap commands at your configured speed, acceleration,
+turn rate and angular acceleration. The report flags readings that reach a cap.
+
+A speed cap in your drivetrain code also limits the top speed you can measure.
 
 ## Run them
 
-1. Aim the robot at clear floor. The translation routine drives straight forward and back at
-   full speed in the direction the robot faces when the auto starts.
-2. Put the robot in the middle of the space. The drives brake to stay within half of it either
-   way, measured at the robot's center, so leave extra floor for the bumpers and for overshoot.
-3. Enable the robot and run the auto, from the chooser in autonomous or from its button.
-4. Leave it enabled until it prints its results. If you disable the robot it stops at once with a
-   zero command, and the readings taken so far are kept.
+1. Clear the floor in front of and behind the robot. Leave room for the corners
+   to swing when it spins.
+2. Start in the middle, facing along the clear stretch. With the default
+   `space(3.0)`, the robot brakes to keep its center within 1.5 m of the start
+   in either direction. Leave extra room for the bumpers and overshoot.
+3. Select the auto and enable autonomous, or run it from its button.
+4. Wait for the report. Disabling sends a zero command immediately and keeps
+   the readings taken so far.
 
-`all()` runs the straight drives first and then the routines that turn the robot, and each of
-those ends with a slow turn back to the heading the auto started at. A turning routine that was
-stopped early doesn't turn back, so check the heading before you start the next auto.
+`all()` starts with straight drives. The turning routines end with a slow turn
+back to the starting heading. If you stop one early, check the heading before
+the next run.
 
-If the robot ends up more than 0.3 m past its half of the space, or the robot loop stalls for
-more than 0.25 s while the robot is sent motion, the auto stops and commands zero.
-
-Each routine has a time limit: 90 s for translation and turning, 60 s for wheel radius and top
-speed and 40 s for command lag and rotation. A routine that runs past its limit ends with a zero
-command and a note in the result.
-
-### Floor space
-
-The more floor the translation drives have, the faster the robot gets before it has to brake.
-When a drive brakes before the speed settles, the acceleration is only measured up to the fastest
-speed reached. Above that speed the curve and the top speed are estimated, and the report marks
-those points "(extrapolated)" and prints the top speed as "(estimated)".
-Without a motor model in the config nothing is estimated, and the curve ends at the fastest
-speed reached.
-
-The turning drives are held to the speeds the space allows, and the report notes when the
-faster ones were lowered. The spins turn the robot in place, so keep the floor clear as far out
-as its corners swing.
+If the robot has to brake before its speed settles, the report marks acceleration
+points above the fastest speed reached as "(extrapolated)" and top speed as
+"(estimated)".
 
 ### Measuring top speed
 
-`topSpeed()` (`top_speed()` in Python and C++) measures the top speed in place of the estimate.
-It drives forward once and holds until the speed stops changing and then brakes. Add it the same
-way as the other autos, with the same options:
+If the report says "(estimated)" and you have more room, run `topSpeed()`.
+It drives forward once, holds until the speed settles, then brakes.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -213,55 +190,28 @@ autoChooser_.AddOption("Calibrate top speed", topSpeedCommand_->get());
   </Fragment>
 </CodeTabs>
 
-Use it when there's room and the report printed the top speed as "(estimated)". It needs enough
-floor to reach about 98% of the motor's free speed, hold it for about 0.6 s and brake. If the
-space is too short, the report prints "at least" the fastest speed reached and the floor the
-auto needs, and the measured top speed isn't changed.
-
-With `saveToRobot()` on, a settled top speed replaces an estimated one in the saved file,
-whichever of the two runs came first.
-
-### Configured limits
-
-The routines don't use the limits stated in `LimitsConfigs`, and they command more than the
-motor model says the robot can do. After calibration the stated limits still lower the measured
-ones when routes plan, so they can stay in the config while you calibrate.
-
-If the floor is small or crowded, `respectLimits()` keeps every command within the stated top
-speed, acceleration, turn rate and angular acceleration. A reading at one of those limits is
-marked capped in the result and in the report, because the robot can do more than that reading
-shows.
-
-If your drivetrain code caps the speed, the cap is what gets measured as the top speed. When the
-top speed settles well below the motor's free speed, the report notes that a drivetrain speed
-cap or wheel speed desaturation may be limiting it.
+If the run is too short, the report shows "at least" the fastest speed reached
+and how much floor the auto needs. The measured top speed stays unchanged.
 
 ## What each routine does
 
-- Translation makes six drives, three each way, or four with 4 m of floor or more. Each one
-  commands more than the top speed, holds once the speed stops rising or the space runs out and
-  then brakes.
-- Command lag ramps the speed up and back down and finds how far behind the commands the robot
-  moves. This becomes the
-  [follower latency](/robot-code/followers/#tuning-against-a-repeatable-route). On a swerve
-  drive the robot then weaves out and back to read the steering lag. The weave is left out when
-  the space or a limit leaves it under 0.3 m/s, and the report then has no steering lag.
-- Turning makes one drive at each fraction of the top speed and ramps the turn rate up while it
-  drives.
-- Rotation makes four spins in place, two each way.
-- Wheel radius spins slowly in place for two turns and compares the gyro's turn with the turn
-  the wheels report. If the radius is more than 2% off the configured one it prints a note. Fix
-  it in the drivetrain's odometry and in the module config and then run the other routines
-  again, because they measure distance through it.
+- Translation drives three times each way, or four times total with 4 m or more of floor.
+- Command lag compares the commanded speed with the measured speed as the robot speeds
+  up and slows down. A swerve drive also weaves to measure steering lag.
+- Turning ramps up the turn rate once at each speed in the table.
+- Rotation spins twice in each direction.
+- Wheel radius compares the gyro and wheel readings over two slow turns in place.
+  If the radius is off by more than 2%, the report flags it. Correct the radius in
+  odometry and the module config, then rerun the other routines. They use that
+  radius to measure distance.
 
-The routines need a drivetrain that follows the robot-relative speeds it's sent. They don't read
-the drivetrain's gains, so WPILib's SysId can run before or after. Run the routines again after
-you retune the feedforward, because that changes how the robot follows commands.
+The drivetrain must follow robot-relative speed commands. You can run WPILib
+SysId before or after calibration. Repeat calibration after retuning feedforward.
 
 ## Use the results
 
-Every report ends with a `MeasuredConfigs` call chain in your robot code's language. Paste
-it into `withMeasured(...)` on your config. This report is from a Java robot:
+Paste the report's `MeasuredConfigs` into `withMeasured(...)` to plan with the
+measured values. Set the wheel radius separately on the module. Here's a Java report:
 
 ```text
 [Tempo] Calibration finished.
@@ -325,19 +275,18 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
   </Fragment>
 </CodeTabs>
 
-If you run one routine the chain only has that routine's readings, so keep the calls from an
-earlier run's chain when you paste a later one.
+By default, the report includes only this run's readings. When you paste results
+from a single routine, keep any other measurements already in your config.
 
-The wheel radius isn't in the chain. It prints on its own `Set this on the module` line, and it
-goes on the module with `wheelRadius(...)` (`wheel_radius(...)` in Python and C++).
+If a measured limit differs from the motor model by more than 25%, Tempo prints
+a warning. Check the gearing, current limit and mass in your config.
 
 ### Saving on the robot
 
-`saveToRobot()` (`save_to_robot()` in Python and C++) makes each run merge its readings into a
-file on the robot, and the chain it prints then holds every reading in that file. Without it
-nothing is written.
+Add `saveToRobot()` to merge each run's readings into a file on the robot.
+The report then includes all the saved readings.
 
-Load the file with `MeasuredConfigs.saved()` in place of the pasted chain:
+Use `MeasuredConfigs.saved()` to load them:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -363,44 +312,24 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
   </Fragment>
 </CodeTabs>
 
-The file is `/home/lvuser/tempo/calibration.json` on a roboRIO and
-`/home/systemcore/tempo/calibration.json` on a SystemCore, and it stays there across deploys.
-In simulation it's `tempo/calibration.json` in the project folder.
+The file persists across deploys at `/home/lvuser/tempo/calibration.json` on a
+roboRIO or `/home/systemcore/tempo/calibration.json` on a SystemCore. Simulation
+uses `tempo/calibration.json` in the project folder.
 
-To keep the readings with the robot code, for simulation and for a new controller, copy the
-file into <LangOnly langs="java cpp" inline>`src/main/deploy/tempo/`.</LangOnly><LangOnly langs="python" inline>`deploy/tempo/`
-beside `robot.py`.</LangOnly> `saved()` reads the file on the controller first and the deployed
-copy when the controller has none or its file can't be read. With neither file it prints a line and the config keeps its
-derived limits.
-
-A saved file isn't removed when the controller moves to another robot or the drivetrain is
-regeared, so Tempo reads it only when the config calls `saved()`.
-
-The measured values replace the ones Tempo derives, and they are ceilings. A limit stated in
-`LimitsConfigs` can lower them but not raise them. The measured lag becomes the follower latency
-unless `withLag` states one. What each reading does to a route is listed on
-[Measured limits](/reference/api/measured-limits/).
-
-Tempo prints a warning when a measured limit is more than 25% away from what the motor model
-gives. A large gap usually means the gearing, current limit or mass in the config is wrong.
-
-The results also go to `TempoLogging.calibration(...)`, and `TempoLogging.everything(...)`
-writes them under `Calibration/` ([TempoLogging](/reference/api/tempo-logging/)).
+To use the readings in simulation or on a new controller, copy the file to
+<LangOnly langs="java cpp" inline>`src/main/deploy/tempo/`.</LangOnly><LangOnly langs="python" inline>`deploy/tempo/` beside `robot.py`.</LangOnly>
 
 ## If it fails...
 
 <IfItFails>
   <Fail symptom="Only &quot;[Tempo] Calibration finished.&quot; shows in the console" href="#use-the-results">
-    The rest of the report prints on the lines right after it. Scroll the Driver Station console
-    back to it, or read `/var/local/natinst/log/FRC_UserProgram.log` on the roboRIO, which keeps
-    the robot program's console. Run with `saveToRobot()` (`save_to_robot()` in Python and C++)
-    to keep every reading in the robot's calibration file, or log them with
-    `TempoLogging.everything(...)`, which writes them under `Calibration/`.
+    Scroll down from that line in the Driver Station console. On a roboRIO, check
+    `/var/local/natinst/log/FRC_UserProgram.log`. To keep readings, use `saveToRobot()`
+    or log `Calibration/` with `TempoLogging.everything(...)`.
   </Fail>
   <Fail symptom="The routine stops right away with &quot;the robot left the 1.50 m space&quot;" href="#run-them">
-    The robot braked too late, or the pose jumped. Give it more space, and check that the pose
-    getter given to `Tempo.configure(...)` reads meters and doesn't jump during the run. The length in the message is half of `space(...)`,
-    the distance the robot may drive each way from where it started.
+    The message gives half of `space(...)`. Check that the pose getter reports meters
+    and doesn't jump. If the robot braked too late, allow more stopping distance.
   </Fail>
   <Fail symptom="The top speed prints with &quot;(estimated)&quot;" href="#measuring-top-speed">
     The space ended every drive before the speed settled, so the curve above the fastest speed
@@ -412,11 +341,11 @@ writes them under `Calibration/` ([TempoLogging](/reference/api/tempo-logging/))
     rotations.
   </Fail>
   <Fail symptom="A reading is listed as at a configured limit" href="#configured-limits">
-    The auto ran with `respectLimits()`. Run it without that option to measure the robot.
+    With `respectLimits()`, this reading reflects the configured cap. The robot may be
+    capable of more.
   </Fail>
   <Fail symptom="A routine ends with &quot;it did not finish within&quot;" href="#run-them">
     The drivetrain didn't follow the commands well enough to finish the routine in its time limit.
     Check that the drivetrain drives when it's sent robot-relative speeds.
   </Fail>
 </IfItFails>
-

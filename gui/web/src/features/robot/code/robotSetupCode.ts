@@ -2,8 +2,8 @@ import type { Lang } from "../../../planner/types";
 import type { RobotConfig } from "../robotStore";
 import type { KeptCall } from "../tuning";
 import {
-  javaImport, javaStaticImport, javaWpilibName, PYTHON_MEMBERS, pythonMember, pythonWpimathImport,
-  type PythonWpilibMember, type WpilibYear,
+  JAVA_MEMBERS, javaImport, javaMember, javaStaticImport, type JavaWpilibMember, javaWpilibName,
+  PYTHON_MEMBERS, pythonMember, type PythonWpilibMember, pythonWpimathImport, type WpilibYear,
 } from "../../../code/wpilibNames";
 import { sourceMask } from "../../../code/existing";
 import { SWERVE_PRESETS } from "../swervePresets";
@@ -66,12 +66,13 @@ export function withRespelledCode(config: RobotConfig, language: Lang, year: Wpi
 export function robotSetupCode(config: RobotConfig, language: Lang, year: WpilibYear, defaults?: RobotPathLimits, spelling: CodeSpelling = {}) {
   const team = config.writtenCode?.[language] ?? config.keptCode?.[language];
   const named = spelling.respell ? year : spelling.fileYear ?? (team?.years?.length === 1 ? team.years[0] : year);
-  // the config emitter writes the 2026 names; a DCMotor factory is the only wpimath member a Python config calls.
+  // the config emitter writes the 2026 names; a DCMotor factory is the only wpimath member a Java or Python config calls by a name that changes.
   const pythonMotors = new RegExp(String.raw`\bDCMotor\.(${Object.keys(PYTHON_MEMBERS).join("|")})\(`, "g");
+  const javaMotors = new RegExp(String.raw`\bDCMotor\.(${Object.keys(JAVA_MEMBERS).join("|")})\(`, "g");
   const forYear = (code: string) => language === "java" ? code.replace(
     /\.in\(\s*(?:edu\.wpi\.first|org\.wpilib)\.units\.Units\./g,
     `.in(${javaWpilibName("edu.wpi.first.units.Units", named)}.`,
-  ) : language === "python" ? code.replace(pythonMotors, (_written, member: PythonWpilibMember) => `DCMotor.${pythonMember(member, named)}(`) : code;
+  ).replace(javaMotors, (_written, member: JavaWpilibMember) => `DCMotor.${javaMember(member, named)}(`) : language === "python" ? code.replace(pythonMotors, (_written, member: PythonWpilibMember) => `DCMotor.${pythonMember(member, named)}(`) : code;
   // a WPILib name with no translation for the new year is reported.
   const scope = [...team?.unitImports ?? [], ...team?.imports ?? []].join("\n");
   const untranslated = new Set<string>();
@@ -99,6 +100,11 @@ export function robotSetupCode(config: RobotConfig, language: Lang, year: Wpilib
     "#include <tempo/TempoConfig.h>",
     ...["SwerveModules", "WheelTread"].filter(used).map((name) => `#include <tempo/${name}.h>`),
   ];
-  return { config: configuration, imports: [...new Set([...imports, ...keptImports])].join("\n"), configurationError, ready: configurationError === null,
+  // a Java import kept from the team's file gives way to one of the config's own that brings the same name from
+  // elsewhere, as a gear's member does after the module changes, so the name has one meaning.
+  const javaName = (line: string) => /([\w$]+)\s*;\s*$/.exec(line)?.[1];
+  const own = new Set(language === "java" ? imports.map(javaName) : []);
+  const kept = keptImports.filter((line) => imports.includes(line) || !own.has(javaName(line)));
+  return { config: configuration, imports: [...new Set([...imports, ...kept])].join("\n"), configurationError, ready: configurationError === null,
     untranslated: [...untranslated], edit: written.edit, saveError: written.saveError };
 }

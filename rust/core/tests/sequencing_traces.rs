@@ -146,6 +146,8 @@ fn replay(name: &str) -> Replay {
     let route: Value = serde_json::from_str(&json).expect("route parses");
     let (mut config, start_pose, segments) = route_from_json(&json).expect("route parses");
     config.planning_mode = tempo_core::auto_runtime::PlanningMode::Replay;
+    // the traces were recorded on the stock curves
+    config.fastest_curves = false;
     let translation_tol = config.default_translation_tolerance_m;
     let mut rt = AutoRuntime::new(
         pack(),
@@ -429,6 +431,7 @@ fn ffi_replay(name: &str) -> Replay {
     // the replay runs the route as a host replaying a trace does: each plan
     // lands on the tick that asks for it
     route["config"]["planningMode"] = "replay".into();
+    route["config"]["fastestCurves"] = false.into();
     let json = route.to_string();
     let (config, _start_pose, segments) = route_from_json(&json).expect("route parses");
     let translation_tol = config.default_translation_tolerance_m;

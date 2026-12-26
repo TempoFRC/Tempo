@@ -18,7 +18,7 @@ const project: PathProject = {
 };
 
 beforeEach(() => {
-  useSettingsStore.setState({ units: "m", angularUnit: "deg" });
+  useSettingsStore.setState({ units: "m", angularUnit: "deg", maxV: 4.5, maxA: 3, maxC: 8.1, autoPathLimits: { maxV: true, maxA: true, maxC: true } });
   localStorage.clear();
   usePackStore.setState(usePackStore.getInitialState(), true);
   useProjectStore.setState({ paths: { p1: structuredClone(project) }, autos: {}, hydrated: true });
@@ -42,6 +42,21 @@ const commit = (label: string, value: string) => {
 };
 
 describe("default limits", () => {
+  it("show the limits the path runs where the robot's Speed.FULL is under its own", () => {
+    useSettingsStore.setState({ maxV: 3, autoPathLimits: { maxV: false, maxA: true, maxC: true } });
+    useEditorStore.setState({ maxV: 4.5, maxA: 3, maxC: 8.1, robotLimits: false });
+    show();
+    open(/^Default limits/);
+    expect(screen.getByLabelText("max velocity")).toHaveValue("4.5");
+    const status = screen.getByTestId("robot-default-limits");
+    expect(status).toHaveTextContent("Robot limits");
+    expect(status).toHaveTextContent("Velocity3 m/sAcceleration3 m/s²Centripetal8.1 m/s²");
+    // a path on the robot's defaults holds them already
+    act(() => useEditorStore.getState().useRobotLimits());
+    expect(screen.getByLabelText("max velocity")).toHaveValue("3");
+    expect(screen.queryByTestId("robot-default-limits")).toBeNull();
+  });
+
   it("refuse a limit that is not a positive number and snap the field back", () => {
     show();
     open(/^Default limits/);

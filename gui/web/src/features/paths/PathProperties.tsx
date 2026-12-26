@@ -19,6 +19,9 @@ import { useNames } from "../../vocabulary/names";
 import { useEditorStore, selectPathItem, type Waypoint } from "./pathEditorStore";
 import { WaypointList, addWaypointAfterSelection } from "./WaypointList";
 import { acceptLimit } from "./pathLimitIssues";
+import { configuredRobotLimits, withinRobotLimits } from "./pathLimits";
+import { SHOWN_TOLERANCE } from "../robot/runtimeLimits";
+import { LimitValues } from "./WaypointInspector";
 import { deletePathItem, pathItemRows, type ItemTone } from "./pathItems";
 import { RemoveButton } from "../../components/RemoveButton";
 import { SPEED_LEVELS, type SpeedLevel } from "./speedLevels";
@@ -109,16 +112,27 @@ function DefaultLimitsSection() {
   const maxA = useEditorStore((s) => s.maxA);
   const maxC = useEditorStore((s) => s.maxC);
   const robotLimits = useEditorStore((s) => s.robotLimits);
+  const robot = useRobotStore((s) => s.config);
   const set = (patch: { maxV?: number; maxA?: number; maxC?: number }) => useEditorStore.getState().setConstraints(patch);
-  const measure = useMeasurements();
-  const row = (label: string, aria: string, si: string, value: number, key: "maxV" | "maxA" | "maxC") => <PanelRow label={`${label} (${measure.unit(si)})`}>
+  // the box shows each limit's unit after it, so the label carries none.
+  const row = (label: string, aria: string, si: string, value: number, key: "maxV" | "maxA" | "maxC") => <PanelRow label={label}>
     <NumberField si={si} value={value} displayPrecision={2} step={0.1} ariaLabel={aria} width={120}
       onChange={(n) => { if (acceptLimit(n)) set({ [key]: n }); }} />
   </PanelRow>;
+  // limits above the robot's Speed.FULL run at it: a path's own, and the entered defaults a path
+  // on the robot's defaults holds
+  const limits = { maxV, maxA, maxC };
+  const planned = withinRobotLimits(limits, configuredRobotLimits(robot));
+  const lowered = (["maxV", "maxA", "maxC"] as const).some((key) => planned[key] < limits[key] * (1 - SHOWN_TOLERANCE));
   return <PanelSection title="Default limits" sectionId="limits" defaultOpen={false} testid="planner-limits">
-    {row("Velocity", "max velocity", "m/s", maxV, "maxV")}
-    {row("Accel.", "max acceleration", "m/s²", maxA, "maxA")}
-    {row("Centrip.", "max centripetal", "m/s²", maxC, "maxC")}
+    <div className="limit-rows">
+      {row("Velocity", "max velocity", "m/s", maxV, "maxV")}
+      {row("Acceleration", "max acceleration", "m/s²", maxA, "maxA")}
+      {row("Centripetal", "max centripetal", "m/s²", maxC, "maxC")}
+    </div>
+    {lowered && <div role="status" data-testid="robot-default-limits">
+      <PanelRow label="Robot limits" row="robot-limits"><LimitValues limits={planned} /></PanelRow>
+    </div>}
     <PanelRow label={<Button size="sm" disabled={robotLimits} onClick={() => useEditorStore.getState().useRobotLimits()}>Use robot defaults</Button>} />
   </PanelSection>;
 }

@@ -139,8 +139,12 @@ public final class GamePack implements AutoCloseable {
         return new GamePack(handle, tomlPath, bytes);
     }
 
-    /** Load custom TOML directly, for tests and advanced field sources. */
-    /** Load a registered pack from this artifact's resources. */
+    /**
+     * Load a registered pack from this artifact's resources.
+     *
+     * <p>The pack measures from the same origin as the poses of the WPILib this artifact is
+     * built for: the field center from WPILib 2027 beta 1 on, and the blue corner before it.
+     */
     public static GamePack bundled(GamePacks pack) {
         Objects.requireNonNull(pack, "pack");
         String resource = "/com/tempo/packs/" + pack.id() + ".toml";
@@ -239,7 +243,7 @@ public final class GamePack implements AutoCloseable {
      * {@link Mirroring#flip(Point2d)} zero-center overloads.
      *
      * <p>when {@code false}, the pack uses the {@code alwaysBlue} origin
-     * (WPILib 2026 default): coordinates are always positive, origin at the
+     * (WPILib 2026 and the 2027 alphas): coordinates are always positive, origin at the
      * blue DS corner. Use {@code Field.mirror(...)} (symmetry-aware, C5) or
      * {@link Mirroring#flip(CorePose, Point2d)} with
      * {@link #fieldCenter()} as the pivot.

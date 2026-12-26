@@ -1,33 +1,37 @@
 # GUI app and design guide
 
-Tempo's React editor authors paths, autos, and game packs. This guide covers
-its screens, visual rules, and robot-code workflow. The
-[capability inventory](gui-parity.md) links implementations and tests and
-[the editor README](../../gui/README.md) has setup commands. Source
-paths below are relative to `gui/web/` unless stated otherwise.
+Source paths are relative to `gui/web/` unless noted. See the
+[implementation and tests](gui-parity.md) or [development commands](editor-app.md#commands-for-development-and-testing).
+
+## Users
+
+FRC students and mentors use laptops during development and competition.
+Keep controls readable on small screens and usable by keyboard. Labels
+should make sense without knowing Tempo's APIs.
+
+## Primary jobs
+
+1. Draw paths and check planned motion and preview diagnostics.
+2. Combine paths and commands in a Setlist.
+3. Edit supported expressions in Code mode and export Java, Python or C++.
+4. Share robot configuration, poses, commands and sensors across documents.
 
 ## Scope
 
-The app draws paths on the season field, composes Setlists, configures robot
-physics, and edits game packs. Saved poses, command links, and boolean suppliers
-are shared across documents. Browser and Tauri desktop use the same
-`tempo-core` planner through a WebAssembly worker.
+The browser and Tauri desktop apps use the same `tempo-core` planner in a
+WebAssembly worker. Preview shows the configured plan. Test command bodies
+and physical tracking in the robot project.
 
-Preview describes the configured plan, so command bodies and physical tracking
-are tested in the robot project.
+Rename paths and autos in the header. Enter or blur commits a trimmed,
+nonempty name. Escape cancels. Undo and redo preserve IDs and unsaved edits.
+An invalid [code draft](#code-surfaces) blocks renaming and other edits
+outside the code until repaired.
 
-Path and auto titles are editable in the shared header. Enter commits a
-trimmed nonempty name, Escape cancels, and blur commits. Names participate in
-document undo/redo without changing IDs or discarding unsaved edits. An invalid
-active code draft holds renaming and every other edit outside the code until it
-is repaired (see [Code surfaces](#code-surfaces)).
-
-Selected path waypoints and rotation targets have a curved rotation handle
-outside the bumper footprint. A selected saved waypoint has a handle on a
-dashed ring outside it. Dragging previews the heading immediately and saves on
-release. Shift snaps to 15-degree increments and Escape cancels. Each path
-rotation is one undo step. Face-point targets retain their mode and their aim
-point rotates around the selected position. Saved-pose rotations update linked
+Selected waypoints and rotation targets have a curved handle outside the
+bumper footprint. Saved waypoints use a dashed ring. Drag to preview the
+heading, release to save, Shift to snap to 15 degrees and Escape to cancel.
+Each path rotation takes one undo step. A face-point target keeps its mode
+as the aim point rotates around it. Rotating a saved pose updates linked
 paths once on release.
 
 The Avoid zone and Keep-in tools draw a rectangle from the press to the release.
@@ -48,23 +52,25 @@ the tool and Escape cancels. Each drag is one undo step
 
 Mirroring reflects authored coordinates across the same-alliance field centerline,
 so a route keeps its alliance. The path header's action reflects the whole document:
-waypoints, rotation targets, and zone geometry. Terrain and field-rule references
-are remapped to their left/right counterparts in the game pack. A reference
+waypoints, rotation targets, and zone geometry. Terrain and field-rule references,
+and the regions and elements a command's condition watches, are remapped to
+their left/right counterparts in the game pack. A reference
 with no counterpart, or a keep-in that cannot be expressed after reflection, stops
-the operation and names what is missing. Reflected waypoints that came from a saved
+the operation and names what is missing. A condition counts only on a command
+that runs at it; another command keeps a condition with no counterpart as it is. Reflected waypoints that came from a saved
 waypoint become custom coordinates, so no other path moves. The Position section's
 action reflects only the selected waypoints, position and heading. It leaves leg
 settings and saved waypoints alone. Both are one undo step.
 
-Home cards share current routed plans keyed by path, pack, robot, alliance, and
-effective extension inputs. The cache key determines route freshness. Autos
-preview in the first path's frame. Opposite-alliance paths transform into it without
-mutating saved paths, and neutral paths stay fixed. Empty cards show
-the field, and pending or failed plans leave the route hidden.
+### Preview plans and connecting drives
 
-Auto previews predict Setlist connecting drives from the authored poses by the
-rule the robot applies (see [wrappers.md](wrappers.md#behavior-parity)). The
-core's `route_join_query` (`rust/wasm/src/lib.rs`, over
+Home cards cache routes by path, pack, robot, alliance and effective
+extension inputs. Autos preview in the first path's frame. Opposite-alliance
+paths transform into it without changing the saved path. Neutral paths stay
+fixed. Empty cards show the field. A pending or failed plan hides the route.
+
+Auto previews predict [Setlist joins](wrappers.md#when-a-setlist-needs-a-connecting-drive)
+from authored poses. The core's `route_join_query` (`rust/wasm/src/lib.rs`, over
 `tempo_core::route_join`) compares the next path's start with the previous
 path's end against the arrival tolerance of that path's last waypoint, 5 cm and
 3 degrees without an Arrive within. It compares headings only where the previous
@@ -151,26 +157,6 @@ side changes. Rounded and chamfered bumper corners use conservative square
 bounds in the GUI. Invalid frame or bumper dimensions cannot produce a checked
 preview, and geometry-only previews omit obstacle-clearance checks.
 
-## Users
-
-The users are FRC students and mentors using laptops during development and
-competition. Controls need to remain readable on small screens and usable with a
-keyboard. Labels must make sense without prior knowledge of Tempo's APIs.
-
-## Primary jobs
-
-1. Draw paths and inspect planned motion and preview diagnostics.
-2. Compose paths and commands into an auto.
-3. Export generated Java, Python, or C++ source, and use supported Code-mode
-   edits as another authoring surface.
-4. Share physical robot configuration, named poses, and command and sensor links
-   across documents.
-
-The fixed GUI style uses Inter and the dark/gold palette. The shared
-editable-color Tempo SVG supplies branding and icons. The docs site also uses
-Inter, with its own layout and type scale. This guide covers common controls,
-compact forms, responsive field layouts, and code-highlighting rules.
-
 ## Runtime and source boundaries
 
 Paths in this table are relative to `gui/web/src/`.
@@ -198,27 +184,23 @@ platforms.
 
 ## Visual system
 
-Visual values live in [tokens.css](../../gui/web/src/styles/tokens.css),
-[themes.ts](../../gui/web/src/styles/themes.ts), and
-[fonts.ts](../../gui/web/src/styles/fonts.ts). New screens reuse these
-tokens and the shared controls. The
-[editor design system](editor-design-system.md) says which token, page shape and
-control to use for what. Space follows the task and viewport, so field screens
-keep a large readable field while forms stay compact and readable.
+Use the shared controls and the values in
+[tokens.css](../../gui/web/src/styles/tokens.css),
+[themes.ts](../../gui/web/src/styles/themes.ts) and
+[fonts.ts](../../gui/web/src/styles/fonts.ts). Follow the
+[editor design system](editor-design-system.md) for layout and controls.
+Keep field views large and forms compact.
 
 ## Theme
 
-The dark palette is the GUI's style, independent of the configured robot team
-number, and the font is fixed. App Settings -> Appearance -> Colors picks the
-colours the palette uses for meaning, from a preset or a custom theme (see
-[Colour themes](#colour-themes)). The tables below give the Default theme's
-values.
+The GUI uses a dark palette and fixed font regardless of team number.
+App Settings -> Appearance -> Colors selects a [preset or custom theme](#colour-themes).
+The tables show the Default theme.
 
-The shared [Tempo SVG](../../assets/brand/tempoIcon.svg) supplies GUI branding
-and the favicon. `TempoIcon` renders it inline with editable color
-variables. The desktop icon generator uses the same asset. Home branding reads
-Tempo, the mark, then GUI. The docs site shares the mark, Inter font, and
-dark/gold palette.
+The GUI, favicon and desktop icons use the same
+[Tempo SVG](../../assets/brand/tempoIcon.svg). `TempoIcon` renders it
+inline with editable color variables. Home shows Tempo, the mark, then GUI.
+The docs site shares the mark but uses system fonts.
 
 ## Color tokens
 
@@ -370,8 +352,9 @@ under the label, except a switch, which stays beside it.
   theme's row carries Edit, Export and Delete.
 - Shortcuts: search, Reset all, and each context's commands with two shortcuts.
 - Robot code (`features/robotCode/RobotCodeSettings.tsx`): Robot project, with
-  Folder (desktop only), Language, WPILib and the Live update switch for every
-  file (desktop only); Drivetrain, with the configure call to copy and, with a
+  Folder (desktop only), Language, WPILib, Commands (Java on WPILib 2027 only:
+  v2 or v3, v2 by default) and the Live update switch for every file (desktop
+  only); Drivetrain, with the configure call to copy and, with a
   robot project chosen, whether the project has it; Generated code, with Files,
   which says how many pieces have a file and opens the Code screen with Open
   Code (absent from the browser build), and Add autos to the chooser; Edits in
@@ -381,7 +364,12 @@ under the label, except a switch, which stays beside it.
 - Workspace: Backup (Export workspace, Import workspace).
 
 Language, WPILib year and the robot folder are set in Settings > Robot code; the
-setup guide's Project step also sets the folder and the WPILib year. The file
+setup guide's Project step also sets the folder and the WPILib year. Commands
+picks the framework a Java robot on 2027 takes its `Command` from: the autos
+file imports it and types the autos class's command parameters with it. A
+connected Java project's vendordeps set it, `CommandsV3.json` to v3 and
+`CommandsV2.json` to v2, once each time they name another, and a choice made
+since stays. The file
 each piece of generated code is written to is chosen on the Code screen or in
 the guide's Files step (see
 [Files for generated code](#files-for-generated-code)). The robot constants file
@@ -390,8 +378,14 @@ active field on the Game Packs page (desktop only). It shows the target
 `src/main/deploy/tempo/game.toml` in the Gradle project that holds the Robot
 folder (the folder before `src/main/java` or `src/main/cpp`), or
 `deploy/tempo/game.toml` in a RobotPy project. It also shows whether the
-robot project's copy matches the active pack, and it previews before it writes
-(`features/sync/DeployPackSync.tsx`).
+robot project's copy matches the active pack, with line endings and a leading
+byte-order mark ignored, and it previews before it writes
+(`features/packs/deployPack.tsx`). Every copy first checks that the core
+loads the pack and refuses one it rejects, with the core's message. When Robot Configuration's Game pack names a bundled
+pack that is not the active field (another game, or an edited copy), the
+generated config loads that pack and the robot ignores the copy: the Game pack
+row says so with Set to Default, and the Field screen's status, the copy
+dialog and the Code screen's checks show it in place of the comparison.
 
 A Code view draft that does not parse holds General, Units, Robot code and
 Workspace and leaves the tabs usable. Team number is painted on the robot's
@@ -570,7 +564,8 @@ Typing one makes the leg Custom with that value, and a blank custom value uses
 Default Limits. Limits inherit the preceding leg until an explicit value,
 preset, or path-default reset changes them. The first leg inherits path
 defaults. Reset restores inheritance, and speed-zone caps stay local to
-intersected legs. Arrival (Finish on the last waypoint) puts the transition and
+intersected legs. A leg whose limits the robot lowers shows the values it runs
+in a Robot limits row (see [Limits the robot runs](#limits-the-robot-runs)). Arrival (Finish on the last waypoint) puts the transition and
 its wait, passing percentage or finish speed on one line, then Tolerance
 (Default, or Custom with its position and rotation errors on a Within line).
 
@@ -617,11 +612,18 @@ buttons and the view controls).
 
 Below the list, Path settings holds alliance and the odometry toggle. Path
 defaults shows velocity, acceleration and centripetal limits with their source
-and a reset to the robot configuration's defaults. Zones, rotation targets,
+and a reset to the robot configuration's defaults, and a Robot limits row where
+the robot lowers them. Zones, rotation targets,
 terrain crossings, commands, extensions, and speed zones follow as compact entry
 lists, each a disclosure row with a count and an add button. A rotation-target
 entry names its leg and its percentage along it. A crossing entry names its leg
 and its order on that leg, and a speed-zone entry names the legs it lowers.
+A waypoint inserted into a leg leaves each rotation target, aim, Lock and Key
+where it was on the route, on whichever half of the split leg it falls, and an
+aim window that spans the new waypoint becomes one aim on each half
+(`rotTargetsAfterInsert`). A speed zone is stored as fractions of the whole
+path's length, so moving, adding or removing a waypoint places it again on the
+legs it covered, its ends at the same fraction of their legs (`zonesAfterEdit`).
 Rotation targets stay directly editable, with labeled angles, aim coordinates,
 turn-rate limits, and position along the leg. Aim coordinates use the
 selected length unit. Adding or selecting an entry opens only its editor in the
@@ -637,7 +639,7 @@ which the path and auto screens raise to 360px. A width saved in local storage
 wins over the default. Both columns are resizable. Code mode starts its outline,
 which holds the code, at `clamp(400px, 39vw, 640px)` (about 560px in a 1440px
 window) and folds the inspector into a drawer at every width, on every editor.
-The header is one 56px row, and the footer sizes to its content within a
+The header uses `--header-h` (48 px). The footer fits its content up to a
 viewport-height cap. Below 1280px the inspector is a drawer. From 900px an
 opened drawer outside Code mode takes a column beside the field, which refits to
 the width left. Below 900px it opens over the field, as the outline does.
@@ -805,46 +807,46 @@ one undoable image edit.
 
 ## Autos: the step outline and the step inspector
 
-The auto page follows the path editor's layout, with the step list on the left
-with what the selection relates to under it, and an inspector for the
-selection's own settings on the right. The header has the path editor's shape:
-back, name and kind, the toolbar with the whole-auto mirror (`FlipAutoButton`,
-"Mirror auto left/right", its title saying what it changes), then the issue
-pill, undo, redo, the save state and the gold Export, which opens Code mode. The
-issue pill walks the steps with an issue in list order (`issueSteps` in
-`issueSteps.ts`), showing the step list first when its toggle hid it. An issue
-on the auto itself is on no step, so the pill takes focus to the first step
-kind. An auto with no steps yet is left off the pill (`empty_auto` stays an
-export blocker, which Code mode names). The list's title gives the step count
-and the auto's length (`useAutoSchedule`, the longer of the lane schedule and
-the playback timeline), `10 · 13.1 s`, as the path editor's gives its waypoints
-and time. No season's autonomous period is assumed anywhere.
+The auto page shows steps and their context on the left, the inspector
+on the right. The header contains Back, name and kind, the toolbar with
+Mirror auto left/right (`FlipAutoButton`, with a tooltip explaining the
+changes), the issue pill, undo, redo, save state and the gold Export button
+that opens Code mode.
 
-The outline (`features/autos/AutoOutline.tsx`) is the step kinds bar
-(`StepKindBar.tsx`), then a tree (`role="tree"`). A leaf step's row shows its
-number, kind and name, a step on a Check's side included, a `connect` marker
-when the robot first drives to its path's start (the note is the row's
-description, and the marker's title adds where the field and the timeline draw
-that drive), a bordered button with the count of a drive's own commands, whose
-title lists them, that opens the first on a click and stays out of the tab
-order, the issue dot and its duration in the UI font with tabular figures: a
-planned time plainly, and a Then step's estimate after a tilde, whose title says
-it is one. The kind sits in one 44 px column and the number in a 24 px one that
-holds two digits, so the names line up. The numbers and colors are the ones the
-field and the timeline use (`stepStyle.ts`). A group or a Check is a bracket
-around its rows, closed by its rail alone, a Check's sides under Yes and No
-captions. An empty side reads Empty, and a click on it selects the Check.
-Brackets always show their rows, so their tree items carry no `aria-expanded`.
-Rows hold no settings. The selected row takes `--tint-selection` and an accent
-badge on its number, as the path outline's selected row does. A selected
-bracket's head takes the tint, the outline's 2 px gold rule and a gold icon. The
-hovered, focused or selected row shows Mirror step, Duplicate and Delete over
-its end in place of its markers and time, where the path outline's rows show
-Delete (`.step__actions`). Mirror step shows where a mirror could change a path
-(`canMirror` in `useFlip.tsx`), on a drive of a path that exists or on a group
-or a Check with one in it. All three stay out of the tab order. A step on a
-Check's side has no Duplicate. Duplicate selects the copy and moves focus to its
-row, and Ctrl+D on a focused row duplicates it.
+The issue pill reveals a hidden step list and visits issues in list order
+(`issueSteps` in `issueSteps.ts`). An auto-level issue focuses the first
+step kind. The pill omits `empty_auto`, which still blocks export in Code mode.
+
+The list title shows step count and duration, for example `10 · 13.1 s`.
+`useAutoSchedule` uses the longer of the lane schedule and playback timeline.
+It assumes no fixed autonomous period.
+
+The outline (`features/autos/AutoOutline.tsx`) puts the step kinds bar
+(`StepKindBar.tsx`) above a tree (`role="tree"`). Each leaf, including one
+on a Check branch, shows its number, kind, name, issue dot and duration.
+The 24 px number column fits two digits. The kind takes 44 px. Names line
+up and `stepStyle.ts` keeps numbers and colors consistent with the field
+and timeline.
+
+- A `connect` marker means the robot drives to the path's start first.
+  The row description explains the join. The marker's title locates it on
+  the field and timeline.
+- A bordered button shows a drive's command count. Its title lists the
+  commands. Clicking opens the first. It stays out of the tab order.
+- Durations use tabular figures in the UI font. A Then estimate has a
+  leading tilde and a tooltip. Planned times have no prefix.
+- A bracket encloses a group or Check with a rail. Yes and No label the
+  branches. Clicking Empty on a branch selects its Check. Rows stay visible,
+  so the tree items omit `aria-expanded`.
+
+Keep settings in the inspector. Selection applies `--tint-selection` and
+an accent number badge. A selected bracket header gets the tint, a 2 px
+gold rule and a gold icon. Hover, focus or selection replaces markers and
+time with Mirror step, Duplicate and Delete (`.step__actions`). All three
+stay out of the tab order. `canMirror` in `useFlip.tsx` shows Mirror step
+only for an existing path drive or a group or Check containing one. Steps
+on a Check branch omit Duplicate. Ctrl+D duplicates a focused step. Both
+the shortcut and Duplicate select and focus the copy.
 
 The step kinds bar heads the column, under the Steps and Code tabs and outside
 the list's scroller, as a bordered card (`role="toolbar"`, named Add a step) of
@@ -939,18 +941,18 @@ leaves at `RobotExtension.none()` from the commands, as the libraries do. The
 line names the Robot Config extension when every extended leg uses it
 (`extensionWords`).
 
-Selecting a row, a drive on the field or a bar in the timeline shows the step
-in the inspector (`features/autos/StepInspector.tsx`), 360 px wide as the
-path inspector is. Its header names the step as its row does
-(`StepPanelTitle`): number, kind and name, a wait's time, a group's rule or a
-check's test with its icon, and the side of a Check a step sits on, on one
-line whose text ends in an ellipsis with the whole text in its tooltip, then,
-in grey, when it runs in the lane schedule
-(`StepTimes`: "4.6–5.8 s", "at 3.2 s", or "from 9.5 s" with the reason in its
-tooltip for a Check's No side or a step with no estimate), then the path
-inspector's cross, which clears the selection.
-With nothing selected the header reads Step and the panel asks for one, as
-the path inspector does for a waypoint.
+### Step selection and inspector
+
+Selecting a row, a drive on the field or a timeline bar opens the step in
+the 360 px inspector (`features/autos/StepInspector.tsx`). `StepPanelTitle`
+mirrors the row: number, kind and name, a wait's duration, a group's rule
+or a Check's test and icon. It also identifies the Check branch. Long titles
+end in an ellipsis with the full text in a tooltip.
+
+`StepTimes` shows the lane schedule in grey (`4.6–5.8 s`, `at 3.2 s` or
+`from 9.5 s`). A tooltip explains a Check's No side or a missing estimate.
+The cross clears the selection. With no selection the title reads Step
+and the panel prompts for one.
 
 The inspector holds the step's own settings and nothing else, in the path
 inspector's sections and spacing (`path-properties--waypoint`). Needs attention
@@ -1136,7 +1138,12 @@ as Commands in this auto. The inspector's header is then a breadcrumb
 renders inside its list item. Its rows are Waypoint, Command and When. When
 offers Before leaving, While driving (On the way here at a waypoint), At and
 After arriving, and at a waypoint also end when, time limit (`giveUpAfter`) and
-run fallback command (`onFailure`). Changing the waypoint moves the command to
+run fallback command (`onFailure`). While driving adds From and To, the share
+of the way the command starts and stops at. No binding's `run` takes a command
+to run as a window stops, so an `onEnd` that saved data or code read back holds
+is a `stop_command` issue that stops export and names the At command to add at
+the window's end instead. The editor shows a When it stops row with Clear only
+while one is stored, and code writes the window without it. Changing the waypoint moves the command to
 the leg that ends there, and changing When keeps its leg. The whole drive's
 three endings are the step's Ending early rows (`DriveEnding.tsx`: Until, Time
 limit, If it fails), above Waypoint commands, which leaves them out of its list
@@ -1392,9 +1399,14 @@ packs in Game Packs, and other paths and autos from Home or their own editors.
 
 Copy on a path's Code tab takes the authored definition. Copy on an auto's takes
 the definition and, before it, each referenced definition the autos file does
-not hold; a line under the code names them. Editing the variable
+not hold; a line under the code names them. The footprints the auto's runs bind
+(`// Footprints`) are copied with it, between those definitions and the auto. Editing the variable
 in a path or auto declaration stores its `codeName` without renaming the
-document title. Name changes share the code editor's validation and undo
+document title. Editing the string in an auto's `Setlist.named("...")` renames
+the auto, as desktop read-back does for the same edit in the autos file. The
+declaration keeps its variable, stored as the auto's `codeName` when the new
+name would give another one, and a blank name is a parse error. Name changes
+share the code editor's validation and undo
 history, and dependent exports use the stored name. Generated local references
 are rebound when a rename changes symbol allocation.
 
@@ -1414,19 +1426,51 @@ not block them.
 
 `features/paths/pathChecks.ts` holds every refusal of the path emitter that a
 path's own data decides: field values, crossing depths and targets, keep-in
-shapes, limits, the command and End when names written into code, and End when
-sensors. The emitter throws the first of them. Auto validation lists them on the
+shapes, limits, the command and End when names written into code, End when
+sensors, and a waypoint command's `onEnd`, which no binding's `run` takes
+(`stop-command`). The emitter throws the first of them. Auto validation lists them on the
 step that drives the path, so the Auto Builder's issue pill counts them and its
 title says how many stop the code. The path editor lists them as the path's
 issues. A name one language cannot write blocks that language only. Each check
 has a key of path, check and place, and the auto Code view lists a keyed issue
 once, however many sources report it.
 
+Two of the checks follow refusals the robot makes when it builds a route at
+startup. A keep-in or avoid rectangle needs each minimum below its maximum, and
+a circle or square a positive size, as the code prints them to 3 decimals. Each
+id the code names must be in the active game pack: a crossing names a terrain,
+a keep-in, an avoid zone and `Condition.passed` any element, and `entered`,
+`exited` and `inside` a region with no effect. With no active pack, or one the
+editor cannot read, ids are not judged. A game-pack default (`allow` or
+`ignore`) for an id the pack has no avoid zone under is listed as advice, since
+the robot only warns.
+
+On a differential drivetrain the path also lists advice read off the plan
+(`differentialDepartureIssues` in `pathIssues.ts`). A differential plan faces
+along the path from its first sample and the follower does not turn the robot in
+place, so a robot that leaves a rest point off the plan's heading swings off the
+drawn line: 45 degrees gave 0.31 m in simulation. The start heading is compared
+with the first sample's heading, and at each waypoint whose leg ends at rest
+(`legEndsAtRest`) the heading the plan arrives with is compared with the first
+sample after the robot leaves. Both comparisons allow a half turn for a leg
+driven backward, and more than 5 degrees is listed. The start's advice names
+the heading to set and a stop's names a Bias at that waypoint. The start is
+skipped while a refused start bias is listed, and the Paths screen compares only
+against a plan stamped for the path as it stands.
+
 In the desktop app, `useExistingDefinitions` reads the file the autos are
 written to, and reads nothing while they have none.
 `src/code/existing.ts` recognizes a limited set of Composer definition patterns
 and omits matching generated dependency blocks. This check does not import a robot program, discover
 commands, run a compiler, or merge arbitrary edits into an existing file.
+
+`definitionStatements` in the same file is how the Code tabs and desktop
+read-back decide whether a definition changed. Two definitions are the same
+when they match with comments and whitespace removed; string literals count as
+written, since they name autos, zones and terrain. In Python, parentheses that
+only wrap the assigned expression and a comma before a closing bracket are no
+difference, so a file formatted with black or ruff format reads back as
+unchanged.
 
 ## Commands & Sensors
 
@@ -1489,10 +1533,44 @@ picker's hint says so and gives the planned extension, and the waypoint list's
 leg details show the planned extension too. Named Extensions remain in robot
 configuration data and are edited from the same grouped workspace.
 
+A path's own waypoint commands export their footprint as the `.extension(...)`
+of the path's legs, and an auto that drives the path does not state it again.
+The generated auto states every footprint it adds to a drive itself: it binds
+each Library command with a footprint effect that a drive step runs as its own
+(before, during, at, after) to its effect, whatever it changes, since the
+drive's legs and its connecting drive to the path's start are planned with the
+run's commands:
+`Tempo.commands().bind("Intake", intake, CommandEffect.set(RobotExtension.rect(0.5, 0, 0, 0)))`,
+`whileRunning` for While running and `clear()` for Clear, with the extension
+resolved to its size (`runFootprintBindings`, `footprintBindCall` in
+`code/codegen.ts`). A command only a path runs is not bound, with one
+exception: a binding holds in all of robot code, and a path's legs carry no
+extension for a Clear, so once the auto binds a Set it also binds every Clear
+the source's paths run (`pathClears`); without it the bound Set would carry
+past the Clear on the robot. The libraries' footprint inference walks a run's
+commands as `runLegExtensions` does, so the robot plans the legs and the
+connecting drive the preview plans: Before, During (a window covers its whole
+leg) and At change the legs they cover and the ones after, After at a waypoint
+before the last changes the legs after it, and the whole drive's After and
+After at the last waypoint change none. The binds sit under a `// Footprints`
+comment before the first Setlist, each command once; Java puts them in an
+instance initializer where the autos are fields of a team's class. A bind
+needs the one command object robot code holds: a C++ handle, or a Java or
+Python field. A Java or Python method (`deploy()`) makes a new command at each
+use, so validation notes each one whose footprint the preview plans the drive
+with (`plansWith`; `run_footprint_not_exported`, a notice that does not stop
+export). Robot code keeps one footprint per object, so a bound command whose
+Java or Python name another Library command with another footprint shares is a
+`shared_footprint_object` issue that stops that language's export. The bind
+lines are generated; read-back holds an edit to them as it holds any other edit
+outside the definitions.
+
 Path command references, opened from the Commands heading, groups saved path
-event and fallback aliases, reports matching/missing/ambiguous command links,
-and opens affected paths. Paths retain those aliases, and autos use stable
-command IDs.
+event, stop-command and fallback aliases, reports matching/missing/ambiguous
+command links, and opens affected paths. Paths retain those aliases, and autos
+use stable command IDs. Renaming a command a path uses keeps its old name as the
+path alias (`name`). A command's name must differ from every other command's
+name and alias. A name that does not is shown with its message and is not saved.
 
 Sensors are the conditions paths and autos check. A path leg's End when stores
 the sensor's stable ID in `untilSensor`. A condition that is not in Sensors
@@ -1522,6 +1600,69 @@ The sections are Chassis, Bumpers, Modules (Drive hardware on a mecanum or tank
 drivetrain), Wheels and Path limits. Physical sections pair editable values with
 the robot top view, and module and bumper selection opens the corresponding
 controls. Changes persist automatically.
+
+### Limits the robot runs
+
+Path limits holds the default path limits and the rotation limits, each
+Calculated from the hardware or Custom. A path plans with what robot code
+resolves from the config the editor writes, not with the entered numbers.
+`runtimeLimits` in `features/robot/runtimeLimits.ts` resolves it the way the
+library does, and its test pins the numbers the library gives:
+
+- The robot's `Speed.FULL` holds each default limit within the drivetrain's
+  ceiling: the wheel free speed (a faster measured 12 V speed in its place),
+  the force at the drive current limit over the mass within grip, and grip.
+  A measured top speed or acceleration takes the estimate's place, and a
+  default limit above it runs at the measurement.
+- The calculated velocity is the 12 V speed, measured or estimated, also when
+  it is above the motor model's free speed.
+- A custom acceleration with a calculated centripetal limit is the centripetal
+  limit too.
+- The robot turns at `Speed.FULL`'s velocity over the farthest module's
+  distance from the robot center, and at the angular acceleration
+  `Speed.FULL`'s acceleration gives against the bumper outline's inertia. The
+  same two formulas over the drivetrain's velocity and acceleration ceilings
+  give the rotation ceilings. A custom rotation limit above one runs at it, and
+  a blank one takes the calculated limit.
+- The library has no inertia setting. A custom robot MOI is written as the
+  angular acceleration it gives, which runs within the ceiling the bumper
+  outline's inertia gives.
+- `Speed.CAREFUL` budgets the same limits. `HALF` and `CRAWL` are shares of
+  `Speed.FULL` and of the rotation limits.
+- The motor models are those of the connected project's WPILib release
+  (`projectDriveMotor` in `deriveConstraints.ts`). With no project connected
+  a tank's stated 12 V speed comes from the slowest model a supported release
+  has, since the library warns about a stated speed above its own model's free
+  speed.
+
+A field shows the entered or calculated value, with `Plans at` and what sets
+it (the hardware ceiling, the measured limit, the acceleration limit, the
+default path limits) where the robot runs another. Every leg's own limits are
+lowered to `Speed.FULL` (`plannedLegLimits` in `features/paths/pathLimits.ts`):
+the preview request carries the lowered values, and the path's Default limits
+and a waypoint's Driving block show them in a Robot limits row.
+
+A path document holds the entered numbers. A path that follows the robot's
+defaults stores the default limits as Robot Configuration holds them
+(`storedPathLimits`), and they are what it keeps when one of its limits is
+edited, so a robot whose limits rise later raises the path too. Planning and
+code read `resolvedPathLimits`, which gives such a path `Speed.FULL`. Generated
+code keeps a path's own numbers as authored, writes no `limits` call for a path
+on the robot's defaults or at `Speed.FULL`, and names a speed level only where
+the library resolves the same limits (`code/composerLimits.ts`). A leg without
+limits of its own that follows a leg with them is written back at the robot's
+limits as the robot runs them.
+
+Without a game pack a swerve or mecanum path plans with the routed planner on
+an empty field, since it always turns under the robot's angular limits. The
+plain geometry preview is left for a tank path with no stop, pause, slower
+arrival or limits of a leg's own. A plan that fails shows its reason and clears
+the drawn route on either planner.
+
+The preview plans with one acceleration limit at every speed. Robot code also
+lowers a swerve or tank drive's acceleration as it nears its 12 V speed
+(`driveAcceleration` in a route's config), which the planner's preview request
+has no field for.
 
 ### Setup file
 
@@ -1585,8 +1726,8 @@ exclude bumpers, with width
 left-to-right (Y) and length front-to-back (X). The selected WPILib year
 controls API spellings.
 
-See [Sync robot code](../../gui/README.md#sync-robot-code) for Live
-update, read-back and conflict handling.
+See [Export robot code](../../website/src/content/docs/gui/export.mdx) for
+Live update, read-back and conflicts.
 
 ### Files for generated code
 
@@ -1600,21 +1741,30 @@ Checks; the browser build has Code only.
 | A piece with a home, in the desktop app (`writtenFile`) | The file's name with the piece under it, a status chip, and the diff of what the next write changes | The event that needs attention. The details have a Written to row with the path and `Tempo writes the whole file` or `One block in your file`, Live update, and Stop writing this file with its Stop button (`CodePanel.tsx`) |
 | A piece with no home (`copyRow`, built on `shownRow`) | The piece's name and its code with Copy | In the desktop app with a robot project chosen, chip `No file` and a card with Create a file… and Add to a file…. With no project chosen, Open Project. No details |
 | Configure call (`call`) | The call with Copy, copy only | No card, chip or details |
+| Create the autos (`create`, `creationRow`), while the autos have a whole file | The line that creates the file's class (`autosCreation` in `autosCreation.ts`): its import or include and `new TempoPaths(...)`, `self.paths = TempoPaths(...)`, or in C++ a `decltype(TempoPaths::create(...)) m_autos` member, since a C++ Setlist leaves the registry when it is destroyed. The arguments are the constructor's parameters, a Java method a supplier stands for as `this::name` | With the project read: `In your code` and where, when the configure scan's `creations` holds a creation with as many arguments as the constructor takes; else `Needs you` with a card saying the class is not created yet, or which line passes how many arguments. No details |
 | Game pack (`pack`), browser build only | The active pack's TOML | A card titled `PACK_GOES`, which names `deploy/tempo/game.toml`, with Export TOML, which downloads the file. No chip or details |
 
+The configure scan (`scanConfigure`) also records each place the project
+creates a whole autos file's class (`creationsIn`), with the number of
+arguments it passes, and the Checks tab's Autos created check reports the
+row's state. The setup guide's Drivetrain step shows the same line with Copy.
 The rows after these are the other files the editor writes or reads in the
 project. The Checks tab's Files for Tempo's code check reports how many of the
 three pieces have a file, or the reason `destinationIssue` gives when the homes
-cannot be written.
+cannot be written. One such reason is a whole Java file with no package, which
+code in a package can't import: the config's and the autos' always, and the
+waypoints' unless the autos' file has no package either.
 
 `features/robotCode/homes.ts` gives a piece its home and takes it away.
 `CodeHomes.tsx` holds the actions the Code screen and the setup guide share
 (`useHomeActions`), the `AddToFileDialog` and the guide's `HomeRows`.
 
 - Create a file (`createFile`): the shell command `pick_new_code_file` in
-  `gui/desktop/src/path_picker.rs` opens a save dialog in the folder
-  `pickRoot` gives, with `suggestedFileName` as the starting name, and writes
-  nothing. `homePath` turns the pick into the home's path, and marks a C++
+  `gui/desktop/src/path_picker.rs` opens a save dialog with
+  `suggestedFileName` as the starting name, and writes nothing. It returns a
+  path relative to the folder `pickRoot` gives. For Java the dialog opens in
+  the folder of the project's `Robot.java` (`startDir`), so the file gets the
+  robot's package; otherwise it opens in that folder. `homePath` turns the pick into the home's path, and marks a C++
   header picked under `cpp/` as `beside`. With the code folder `src/main/cpp`
   it refuses a source under `include/` and a file outside both `cpp/` and
   `include/`, which GradleRIO does not build. `createFile` sets the
@@ -1637,11 +1787,24 @@ cannot be written.
   top of each class, after each member and the class's end; in C++ the end of
   each class; in Python after each statement of the module from its last
   leading import on. A slot never falls inside another marked block: one after
-  the last member of such a block is the line after its end marker. The autos
-  go between the statements of a constructor, and in Java also among the
-  class's members or in a method of their own. `autosSlots` lists those spots
-  for every class in the file that has a constructor, and with several such
-  classes each spot's label starts with its class.
+  the last member of such a block is the line after its end marker. A Python
+  decorator stays with the definition it decorates, and a statement holding a
+  string over several lines ends on the string's last line. C++ code inside a
+  `#define` holds no spots. The autos go between the statements of a
+  constructor, and in Java also among the members of a top-level class or in a
+  method of their own. `autosSlots` lists those spots for every class in the
+  file that has a constructor, and with several such classes each spot's
+  label starts with its class. A spot that runs before the project's configure
+  call is listed with the reason it can't be used, `Can't go here: Tempo is
+  configured later, in <file>` (`configuredBy` in `blockPlacement.ts`): one
+  before the call in the same constructor, or before the statement or Java
+  field that creates the class whose constructor makes the call (the `holder`
+  the configure scan records), directly or through a function of the project
+  that returns a new one (`factories`, as CTRE's `create_drivetrain`),
+  followed into the file's methods it calls. A Python `@overload` signature
+  of `__init__` is no destination: the definition after it replaces it.
+  The autos build their paths when they are created, and Java and Python
+  throw without a config.
   `addToFile` writes the one block at the chosen spot at once, keeps a backup
   and records the piece's part of the file's tracking. It sets the home with
   the class the block is in: the `className` of the autos' slot, or for the
@@ -1821,7 +1984,13 @@ through the same functions in `setupBlock.ts`, which take the block's id
 writes them, `withoutBlock` removes them, `blockHolder` reads the class around
 a block, and `memberSlots` lists the spots a new block can take. The autos in a
 team file are tracked plain blocks with no marker comments
-(`features/sync/plainSource.ts`).
+(`features/sync/plainSource.ts`). Their imports block holds only the imports
+the autos or the file's own code name (`adaptSyncImports` in
+`sync/sourceImports.ts`). When its text is no longer in the file, as after a
+formatter sorted the file's imports or removed one, `locatePlainSource` starts
+it again, empty, at the default import line, whatever New code tracking is set
+to: the lines stay where they are as the file's own, and the next write adds
+only the imports the file lacks.
 
 A file with no block gets one at the spot chosen in the Add to a file dialog.
 With no spot given, `withBlock` adds it as the last member of the class the
@@ -1855,8 +2024,15 @@ One file can hold a block of each piece. `writtenFiles.ts` keeps one tracking
 record per file, and each piece reads and replaces its own part of it
 (`pieceRecord`, `withPiece`, `withoutPiece`): the autos' `slices`, `generated`,
 `pathLinks` and `place`, the config's `block` and `setup`, and the waypoints'
-`poses`. A record can also hold `left`, the autos blocks Stop writing left in
-the file, and a record with only `left` is kept. `writeRobotProject` prepares the pieces that share a file in a chain,
+`poses` and `poseLinks`. A record can also hold `left`, the autos blocks Stop writing left in
+the file, and a record with only `left` is kept. `poseLinks` is which waypoint
+each constant was written for. Constants are named from the library as it is
+at each write, so a name alone does not say which waypoint a written constant
+was: a rename hands a numbered name (`HUB_2`) to another waypoint, and a copy
+can sit where a moved waypoint was written. `planPoseReadBack` in
+`poseReadBack.ts` applies a file edit to the waypoint the record names. For a
+record kept before the links were, it matches by the values written where one
+waypoint fits and refuses the edit where two do. `writeRobotProject` prepares the pieces that share a file in a chain,
 each writing its block into what the one before it leaves, and writes the file
 once. Each block's imports are computed against the team's own code with every
 other block of the editor's left out: `withBlock` blanks every marked block and
@@ -1913,10 +2089,30 @@ nested class, a class of its package, a field) is written in full in the body
 out, so neither side changes what the other's name stands for. Python: a
 generated name the module binds or uses is imported as `_tempo_<Name>` and the
 body uses the alias. C++: the body is qualified with `tempo::` already, and
-says `::tempo::` where the file declares a `tempo` of its own.
+says `::tempo::` where the file declares a `tempo` of its own. A name that one
+of Tempo's imports in the file already gives the generated meaning keeps its
+short name and its import, since the file's own code means the same by it,
+unless that code imports or declares the name itself in any form: a Java type,
+field, local or parameter, or a Python assignment, function, class, parameter
+or loop, `with` or `except` target (`declaresName` in `sync/sourceImports.ts`).
+A default value or an annotation that names the type is a use, not a binding.
+An import line of the block that the file's own code uses, Tempo's own Python
+modules included, stays when the block's new imports no longer bring it in,
+whether or not that code also declares the name (`usesName`), and an import of
+the team's that a formatter sorting the
+imports moved between Tempo's markers counts as the team's
+(`strayImportLines` in `setupBlock.ts`), so no block adds a second copy.
 `plainBlockNames` turns these forms back into the short names before
 `readBackSetupFile` parses the block, and the tracking record keeps the block
-as written.
+as written. The autos added to a Python module follow the module's names the
+same way (`adaptSyncImports`): a name Tempo's imports give from `tempo` or one
+of its modules, `from tempo import *` included, that the module's own code
+binds itself (`Alliance = DriverStation.Alliance`) is written through its
+module in the body (`tempo.Alliance.BLUE`), and the autos' imports gain
+`import tempo`. Read-back takes `tempo.` before a Tempo name as the short name.
+In Java and Python the autos' imports also keep an import Tempo last wrote
+there that the file's own code names and doesn't import itself, once the
+autos no longer need it (`withReliedImports` in `sync/syncSource.ts`).
 
 A write of the config clears any other place this project's tracking record
 holds the config (`staleSetups` in `projectSync.ts`): a block comes out of the
@@ -2049,10 +2245,25 @@ write replaces a hand edit unread.
 Readable edits are the values Robot has a field for: mass, modules and gearing,
 motors, wheels, limits, footprint and bumpers, PID, tolerance, lag, measured
 limits, planning, replanning, terrain caps, the game pack, the obstacle margin,
-the supply current limit, and in Java a constant from a connected constants
-file. A call in the chain that Robot has no field for stays as written. The
-importer cannot show an unresolved constant in a setting it reads, a file with
-more than one `TempoConfig` chain, or other code added to the file.
+the supply current limit, and a constant from a connected constants file. A
+constant is read with its value and binds the setting to it, as a binding made
+on the Robot screen does (`retainedSourceBindings` in `configSource.ts`); in
+Python and C++ the name stays as written while the setting is bound to it
+(`WrittenValue.reference`), and Java writes the constant's full name once its
+value changes. A name means the one declaration its language finds from the
+file that holds the config, a block's file included (`sourceConstants` in
+`features/robot/constantScope.ts`): Java by package, imports and static
+imports; Python by the module's own imports, an alias or `from` included; C++
+in the headers the file includes, by unqualified lookup from the config's
+namespaces and classes before using-directives, and through namespace aliases.
+Its value is what that language computes: a Python unit hint only annotates
+its float, so the number as written, and the setup's own conversions apply
+once. A name two declarations could answer, or one the file declares itself,
+reads as unresolved. A call in the chain that Robot has no field for stays as
+written, and so does a call whose value is a name no connected file declares:
+Robot shows its setting as `Set in code` and keeps the value it had before. The
+importer cannot show a file with more than one `TempoConfig` chain, or other
+code added to the file.
 
 Use Tempo's version replaces the file and keeps a backup first. Keep my code
 runs `removeHome("setup")`, as Stop writing does: the config has no home, the
@@ -2097,6 +2308,10 @@ next free Waypoint N or Landmark N (`PoseCanvas.tsx`, `nextPoseName`). Position
 inputs show the selected length units, and heading is in degrees
 counterclockwise from positive X. Dragging or arrow keys move a selected entry
 (5 cm, or 25 cm with Shift, and 0.25 in or 1 in when lengths are in inches).
+Every nudge moves a full step. A run of nudges goes on from the exact place the
+last one aimed at, so it keeps whole quarter inches although positions are
+stored to the millimetre (`nudgeTarget`). The path editor's arrow keys nudge its
+waypoints the same way.
 Shortcuts are suppressed while editing text. Changes propagate to linked
 waypoints, and deleting a saved waypoint unlinks them while preserving their
 current position and heading. The Code tab is read-only. It has the language
@@ -2134,7 +2349,10 @@ line. In the Game Pack editor, each toggle is one undo entry. Both `#` and `//`
 start comments outside strings. Commenting a complete element block removes it
 from the field and planning. Stored editor documents retain the typed markers.
 TOML export and core input convert `//` comments to `#` without changing
-strings or line positions.
+strings or line positions. Every export, the Field screen's Export TOML
+included, writes the core input (`packTomlForCore`): inch keys become meter
+keys and the editor-only `[meta]` links are commented out, so an exported
+file is the one the robot loads.
 
 ## Components
 
@@ -2153,9 +2371,9 @@ Authoring screens compose, in addition:
 - `src/components/outline/`: `OutlineRow` (index badge or icon, label, sub, mono
   meta, issue dot, hover-revealed actions, drag grip that follows its row out of
   the tab order), `AddButton` (the list's one add affordance), `EmptyState`
-  (title with its hint as visible text). A row takes a `tabIndex` so a list can
-  hold one row in the tab order and move focus with the arrow keys. It reports
-  the shift state of the click or key press that selected it.
+  (title with its hint behind an `InfoHint`). A row takes a `tabIndex` so a list
+  can hold one row in the tab order and move focus with the arrow keys. It
+  reports the shift state of the click or key press that selected it.
 - `src/components/inspector/`: `InspectorSection` (section label + column of
   controls, hairline between sections, and a string hint sits beside the
   heading, outside it, so the heading's accessible name is the title alone),

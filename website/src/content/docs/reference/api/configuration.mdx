@@ -1,14 +1,17 @@
 ---
 title: Configuration
 description: Every TempoConfig call, what it sets, and the units each value takes.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-Start a config with `new TempoConfig()` (`TempoConfig()` in Python,
-`tempo::TempoConfig{}` in C++) and chain `with` calls onto it in any order. Pass it to
-[`Tempo.configure(...)`](/reference/api/tempo/#configuration).
+Start with `new TempoConfig()` (`TempoConfig()` in Python,
+`tempo::TempoConfig{}` in C++). Chain the [settings](#settings) in any
+order, then pass the config to [`Tempo.configure(...)`](/reference/api/tempo/#configuration).
+
+For 2027 imports, see [WPILib packages and types](/getting-started/wpilib-years/).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -78,19 +81,17 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
 
 <LangOnly langs="cpp">
 
-`tempo::DcMotor::kraken_x60_foc()` is Tempo's own motor type for one motor, so it
-takes no count.
+`tempo::DcMotor::kraken_x60_foc()` represents one motor and takes no count.
 
 </LangOnly>
 <LangOnly langs="python">
 
-RobotPy 2027 alpha-7 and beyond spell the motor `DCMotor.kraken_x60_foc(1)`
-([2026 vs 2027](/getting-started/wpilib-years/#python)).
+On RobotPy 2027, import `DCMotor` from `wpimath`. Alpha-6 keeps
+`krakenX60FOC(1)`; alpha-7 and later use `kraken_x60_foc(1)`.
 
 </LangOnly>
 
-A swerve robot only needs `withModule`, `withMass` and `withModuleOffsets`. Every other
-setting has a default.
+## Settings
 
 | Java | Python and C++ | Sets | Required |
 |---|---|---|---|
@@ -114,15 +115,16 @@ setting has a default.
 | [`withTerrain(terrain)`](/reference/api/terrain/) | `with_terrain(terrain)` | Speed caps inside crossed terrain | Optional |
 | [`withGamePack(pack)`](/reference/api/game-pack/#loading) | `with_game_pack(pack)` | A bundled pack, or one you loaded | Optional |
 
-Tunable settings also take a plain SI supplier, so a `LoggedTunableNumber` goes in directly,
-like `.maxVelocity(kMaxV)`. Tempo reads a supplier 5 times a second, while a route runs and
-while the selected auto is planned ahead.
-[Live tuning](/robot-code/live-tuning/#what-takes-a-supplier) lists the settings that take one.
+[Tunable settings](/robot-code/live-tuning/#what-takes-a-supplier) accept
+suppliers of SI values, such as `.maxVelocity(kMaxV)` with a
+`LoggedTunableNumber`. Tempo reads them 5 times a second while a route runs
+or the selected auto is planned ahead.
 
 ## Units
 
-A plain number is always SI (m, kg, s, A, m/s, m/s^2, rad, rad/s, rad/s^2 and Hz). Every
-setting with a unit also takes a WPILib unit.
+Plain numbers use SI units: m, kg, s, A, m/s, m/s^2, rad, rad/s, rad/s^2
+and Hz. Each setting with a unit also accepts a WPILib measure. These
+fragments show the unit conversions, not a complete drivetrain config.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -162,7 +164,7 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
 <LangOnly langs="python">
 
 RobotPy's units are plain floats, so Python takes the converted number. RobotPy 2027
-alpha-8 spells the conversions in snake_case, as in
+alpha-8 and later spell the conversions in snake_case, as in
 `units.inches_to_meters(28)`. Tempo's `Distances.inches(...)` and `Angles.deg(...)` work on
 every year.
 

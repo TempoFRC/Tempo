@@ -89,6 +89,7 @@ fn cases() -> Vec<(Point2d, ReplannerConfig)> {
         leg_curve_modes: vec![],
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     };
     let mut cases = vec![(xy(&request["start"]), cfg.clone())];

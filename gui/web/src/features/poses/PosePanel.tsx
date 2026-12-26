@@ -64,6 +64,9 @@ export function placesIn(path: PathProject, poseId: string, aim: string): { text
   ]);
 }
 
+/** what to press to save a waypoint, behind the empty list's "?". */
+export const EMPTY_POSES_HINT = "Use Add waypoint above the field to save a spot paths can reuse.";
+
 const KINDS = [{ value: "waypoint", label: "Waypoint" }, { value: "landmark", label: "Landmark" }];
 
 export function PosePanel({ query, onQueryChange, lang }: { query: string; onQueryChange: (query: string) => void; lang: Lang }) {
@@ -74,8 +77,9 @@ export function PosePanel({ query, onQueryChange, lang }: { query: string; onQue
   return (
     <div className="pose-panel" data-testid="pose-panel">
       <PoseList query={query} onQueryChange={onQueryChange} />
+      {/* an empty library is named once, in the list. */}
       {pose ? <PoseDetails key={pose.id} pose={pose} lang={lang} />
-        : <p className="pose-panel__none">{count === 0 ? "No saved waypoints yet." : "No waypoint selected."}</p>}
+        : count > 0 && <p className="pose-panel__none">No waypoint selected.</p>}
     </div>
   );
 }
@@ -129,7 +133,7 @@ function PoseList({ query, onQueryChange }: { query: string; onQueryChange: (que
       <div ref={listRef} role="listbox" aria-label="Saved waypoints" data-testid="pose-list" className="pose-panel__list" onKeyDown={walk}>
         {group("Waypoints", groups.waypoints)}
         {group("Landmarks", groups.landmarks)}
-        {list.length === 0 && <p className="pose-panel__empty">{query.trim() ? `No matches for "${query.trim()}".` : "No saved waypoints yet"}</p>}
+        {list.length === 0 && <p className="pose-panel__empty">{query.trim() ? `No matches for "${query.trim()}".` : <>No saved waypoints yet<InfoHint text={EMPTY_POSES_HINT} /></>}</p>}
       </div>
     </div>
   );

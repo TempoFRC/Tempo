@@ -13,10 +13,9 @@ import { uniqueName } from "../../workspace/names";
 import { useEditorStore } from "../paths/pathEditorStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { usePackStore, packDocName, packDocView, bundledFieldImage, fieldImageSourceIssue, BUILTIN_FIELD_IMAGES, selectActivePackDoc } from "./packStore";
-import { usePackEditorStore, blockLinesForShape, selectStale, samePackShape, selectDerivedOrigin, selectDerivedYear } from "./packEditorStore";
+import { usePackEditorStore, blockLinesForShape, selectStale, samePackShape, selectDerivedOrigin, selectDerivedPack } from "./packEditorStore";
 import { missingDefaultPacks, restoreDefaultPacks } from "./defaultPacks";
 import { packTomlForCore } from "./toml/forCore";
-import { normalizeTomlComments } from "./toml/tomlSyntax";
 import { renameToml } from "./packDoc";
 import { PackCanvas, derivedShapes } from "../../canvas/PackCanvas";
 import { derivedColors } from "./bucketColor";
@@ -32,7 +31,7 @@ import { PackImportModal } from "./PackImportModal";
 import { NumberField } from "../../components/form/NumberField";
 import { alignFromFieldCorners, fieldCornersFromAlign, calibrationScale } from "./images/fieldCalibration";
 import type { FieldOrigin } from "../../canvas/view/transform";
-import { parseTagLayout, fieldSizeGap, fieldImageRef, fieldImageCorners } from "./images/tagLayout";
+import { parseTagLayout, fieldSizeGap, tagOrigin, fieldImageRef, fieldImageCorners } from "./images/tagLayout";
 import { detectFieldBounds } from "./images/detectFieldBox";
 import { readImagePixels } from "./images/readImagePixels";
 import { formatLengthReadout } from "../../units/measurements";
@@ -297,8 +296,8 @@ function PackEditor({ doc }: { doc: PackDoc }) {
         <span className="pack-editor__saved" role="status">{dirty ? "Saving…" : "Saved"}</span>
         <span className="pack-editor__spacer" />
         <Button onClick={() => setImporting(true)}>Import</Button>
-        <Button title="Download this pack's TOML"
-          onClick={() => downloadText(packFilename(name), normalizeTomlComments(toml))}>Export TOML</Button>
+        <Button title="Download this pack's TOML as the robot reads it"
+          onClick={() => downloadText(packFilename(name), packTomlForCore(toml))}>Export TOML</Button>
         <CopyToRobot deploy={deploy} blocked={activeOpen ? null : "Copies the active field. Click Use this pack to copy this one."} />
       </header>
       <div className="pack-editor__body">
@@ -471,8 +470,8 @@ function BackdropPanel({ id }: { id: string }) {
   const derived = usePackEditorStore((s) => s.derived);
   const derivedLen = derived?.length ?? 16.541, derivedWid = derived?.width ?? 8.0693;
   const derivedOrigin = usePackEditorStore(selectDerivedOrigin);
-  const derivedYear = usePackEditorStore(selectDerivedYear);
-  const bundled = bundledFieldImage(derivedLen, derivedWid, derivedOrigin, derivedYear);
+  const derivedPack = usePackEditorStore(selectDerivedPack);
+  const bundled = bundledFieldImage({ ...derivedPack, fieldLen: derivedLen, fieldWid: derivedWid, origin: derivedOrigin }, derivedPack?.year);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const startOperation = usePackOperation();
@@ -520,7 +519,7 @@ function BackdropPanel({ id }: { id: string }) {
       </div>
       {error && <p role="alert" className="pack-editor__error">{error}</p>}
       {image && <BackdropCalibration image={image} fieldLen={derivedLen} fieldWid={derivedWid} origin={derivedOrigin} />}
-      <TagCheck fieldLen={derivedLen} fieldWid={derivedWid} />
+      <TagCheck fieldLen={derivedLen} fieldWid={derivedWid} origin={derivedOrigin} />
     </div>
   );
 }
@@ -571,13 +570,14 @@ function MetaLinks() {
 }
 
 /** surveyed AprilTag positions from a WPILib layout file. */
-function TagCheck({ fieldLen, fieldWid }: { fieldLen: number; fieldWid: number }) {
+function TagCheck({ fieldLen, fieldWid, origin }: { fieldLen: number; fieldWid: number; origin: FieldOrigin }) {
   const measure = useMeasurements();
   const tags = usePackEditorStore((st) => st.tags);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const startOperation = usePackOperation();
   const gap = tags ? fieldSizeGap({ tags: [], fieldLen: tags.fieldLen, fieldWid: tags.fieldWid }, fieldLen, fieldWid) : null;
+  const layoutOrigin = tags ? tagOrigin(tags.points) : origin;
   const wrong = gap && (gap.len > 25 || gap.wid > 25);
   return (
     <div className="pack-editor__tags">
@@ -615,6 +615,9 @@ function TagCheck({ fieldLen, fieldWid }: { fieldLen: number; fieldWid: number }
       {error && <p role="alert" className="pack-editor__error">{error}</p>}
       {tags && wrong && <p className="pack-editor__warn">
         {tags.points.length} tags · the layout's field is {measure.format(gap!.len / 1000)} / {measure.format(gap!.wid / 1000)} from this pack's
+      </p>}
+      {tags && layoutOrigin !== origin && <p className="pack-editor__warn">
+        This layout measures from {layoutOrigin === "fieldCenter" ? "the field center" : "the blue corner"}, and this pack from {origin === "fieldCenter" ? "the field center" : "the blue corner"}. Attach the layout from the pack's WPILib release.
       </p>}
     </div>
   );

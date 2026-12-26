@@ -7,7 +7,7 @@ import { stockWheelRadius, SWERVE_PRESETS, UNMEASURED_PRESET_COF, type SwervePre
 import { WHEEL_TREADS, type WheelTreadId } from "../robot/wheelTreads";
 import { CHAIN_ORDER, recordedChain, robotConfigCode, robotConfigurationIssue, slotFamily, statedDriveSpeed, type RobotPathLimits } from "../robot/code/robotCodegen";
 import { deriveConstraints } from "../robot/deriveConstraints";
-import { PYTHON_MEMBERS } from "../../code/wpilibNames";
+import { JAVA_MEMBERS, PYTHON_MEMBERS } from "../../code/wpilibNames";
 import { fieldPlaces, isRobotConstantExpression, normalizeRobotConstantBindings, ROBOT_CONSTANT_FIELDS, type RobotConstantReference } from "../robot/constantBindings";
 import { angularLimitSources, configuredAngularLimits } from "../robot/angularLimits";
 import { BUNDLED_PACKS } from "../packs/bundledRegistry";
@@ -155,7 +155,7 @@ class ExpressionParser {
     const key = expressionText(expression);
     this.float32 = this.floatConstants.has(key);
     this.integral = Object.hasOwn(this.integerConstants, key) ? this.integerConstants[key]
-      : /^(?:(?:java\.lang\.)?Math\.|Units\.)/.test(key) || expression.name.endsWith(".of") ? false : undefined;
+      : /^(?:(?:java\.lang\.)?Math\.|(?:Units|UnitConversions)\.)/.test(key) || expression.name.endsWith(".of") ? false : undefined;
     if (Object.hasOwn(this.constants, key)) {
       const value = this.constants[key];
       if (!Number.isFinite(value)) unsupported(`constant ${key} must be finite.`);
@@ -228,7 +228,8 @@ function exactCall(value: Expression, name: string, count: number): Expression[]
 }
 
 /** A unit's name with its WPILib package removed. */
-const unitName = (name: string) => name.replace(/^(?:edu\.wpi\.first|org\.wpilib)\.units\.Units\./, "").replace(/^(?:edu\.wpi\.first|org\.wpilib)\.math\.util\.Units\./, "Units.");
+const unitName = (name: string) => name.replace(/^(?:edu\.wpi\.first|org\.wpilib)\.units\.Units\./, "")
+  .replace(/^(?:(?:edu\.wpi\.first|org\.wpilib)\.math\.util\.)?(?:Units|UnitConversions)\./, "Units.");
 
 function scalar(value: Expression, label: string, units: Readonly<Record<string, number>> = {}): number {
   if (typeof value === "number") return value;
@@ -352,11 +353,11 @@ class ChainReader {
     this.teamUnits = names.length ? new RegExp(String.raw`(?<![\w.])(?:${names.join("|")})\b`) : null;
   }
 
-  /** A value in `units`. Python and C++ read literals only, so a name there stays in the team's code. */
+  /** A value in `units`, a constant of a connected constants file resolved to its value; another name stays in the team's code. */
   number(text: string, units: Units, label: string): number {
     if (holdsComment(text, this.language)) unsupported(`${label} holds a comment.`);
     if (this.teamUnits?.test(sourceMask(text, this.language).code)) unsupported(`${label} calls the team's own helper.`);
-    const parsed = new ExpressionParser(text, this.language === "java" ? this.constants : {}, {}, new Set(), this.language).parse();
+    const parsed = new ExpressionParser(text, this.constants, {}, new Set(), this.language).parse();
     const value = scalar(parsed, label, units);
     if (!Number.isFinite(value)) unsupported(`${label} must be finite.`);
     return value;
@@ -996,7 +997,8 @@ function validateJavaConfigImports(code: string): void {
   for (const name of ["TempoConfig", "ModuleConfigs", "TankConfigs", "TankSideConfigs", "MecanumConfigs", "BumperConfigs", "Corner", "LimitsConfigs",
     "MeasuredConfigs", "PlanningConfigs", "ReplanningConfigs", "TerrainConfigs", "SwerveModules", "WheelTread", "Sensitivity"]) allowed.set(name, [`com.tempo.config.${name}`]);
   for (const name of ["PIDConstants", "GamePacks", "ReplanMode"]) allowed.set(name, [`com.tempo.${name}`]);
-  for (const [name, path] of [["DCMotor", "math.system.plant.DCMotor"], ["Translation2d", "math.geometry.Translation2d"], ["Units", "math.util.Units"]]) {
+  for (const [name, path] of [["DCMotor", "math.system.plant.DCMotor"], ["Translation2d", "math.geometry.Translation2d"], ["Units", "math.util.Units"],
+    ["UnitConversions", "math.util.UnitConversions"]]) {
     allowed.set(name, [`edu.wpi.first.${path}`, `org.wpilib.${path}`]);
   }
   // WPILib 2027 moved DCMotor out of the plant package.
@@ -1017,39 +1019,47 @@ function validateJavaConfigImports(code: string): void {
   }
 }
 
-function numericSourceReference(value: Expression, constants: Readonly<Record<string, number>>): string | null {
+/**
+ * A number's source as an expression of constants: each name as the
+ * declaration it means in `references`, the scope of the file it was read
+ * from, and a name the scope doesn't resolve makes it none. Given values
+ * alone, with no scope to say what a name means, a name stands for the
+ * longest qualified name of the same value the values hold for it.
+ */
+function numericSourceReference(value: Expression, constants: Readonly<Record<string, number>>, references?: Readonly<Record<string, string>>): string | null {
   if (typeof value === "number") return String(value);
   const unwrapped = sourceBeforeQuantization(value);
-  if (unwrapped) return numericSourceReference(unwrapped, constants);
+  if (unwrapped) return numericSourceReference(unwrapped, constants, references);
   const operator = /^\$(?:integer|unknown)?([+*/-])$/.exec(value.name)?.[1];
   if (operator && value.args?.length === 2) {
     const operand = (argument: Expression) => typeof argument === "number" && Number.isInteger(argument) && value.name === "$/"
-      ? `${argument}.0` : numericSourceReference(argument, constants);
+      ? `${argument}.0` : numericSourceReference(argument, constants, references);
     const left = operand(value.args[0]), right = operand(value.args[1]);
     return left !== null && right !== null ? `(${left} ${operator} ${right})` : null;
   }
   if ((value.name === "$negate" || value.name === "$positive") && value.args?.length === 1) {
-    const argument = numericSourceReference(value.args[0], constants);
+    const argument = numericSourceReference(value.args[0], constants, references);
     return argument !== null ? `(${value.name === "$negate" ? "-" : "+"}${argument})` : null;
   }
   const expression = expressionText(value);
   if (!Object.hasOwn(constants, expression)) return null;
+  if (references) return references[expression] ?? null;
   const qualified = Object.keys(constants).filter((key) => key.endsWith(`.${expression}`) && constants[key] === constants[expression]);
   const longest = qualified.filter((key) => !qualified.some((other) => other.length > key.length && other.endsWith(`.${key}`)));
   return longest.length === 1 ? longest[0] : longest.length === 0 ? expression : null;
 }
 
 /** A reference inside a unit call, as an SI expression: `Pounds.of(Constants.m)` is `(Constants.m * 0.45359237)`. */
-function unitReference(value: Expression, units: Units, constants: Readonly<Record<string, number>>): string | null {
+function unitReference(value: Expression, units: Units, constants: Readonly<Record<string, number>>, references?: Readonly<Record<string, string>>): string | null {
   if (typeof value !== "number" && value.args?.length === 1 && !value.next.length) {
     const factor = units[unitName(value.name)];
     if (factor !== undefined) {
-      const inner = numericSourceReference(value.args[0], constants);
+      const inner = numericSourceReference(value.args[0], constants, references);
       if (inner === null) return null;
       return factor === 1 ? inner : `(${inner} * ${factor})`;
     }
   }
-  return numericSourceReference(value, constants);
+  return numericSourceReference(value, constants, references);
 }
 
 /** Recognize the generated rounding expression before restoring its external constant binding. */
@@ -1072,8 +1082,38 @@ function sourceBeforeQuantization(value: Expression): Expression | null {
   return null;
 }
 
-/** Bindings follow reference expressions in their source fields; literal replacements detach them. */
-function retainedSourceBindings(config: RobotConfig, previous: RobotConfig, sources: ReadState["sources"], constants: Readonly<Record<string, number>>): void {
+/**
+ * The scope of the file a config is read from: what each name the file can
+ * use means, by the expression of its declaration in the connected catalog,
+ * and the catalog values those expressions take (`sourceConstantScope`).
+ */
+export interface ConstantScope { references: Readonly<Record<string, string>>; catalog: Readonly<Record<string, number>> }
+
+/** a C++ scope's names with `.` between their parts, as the parser reads them; two names that read alike and mean different declarations mean none. */
+function dottedScope(constants: Readonly<Record<string, number>>, scope: ConstantScope | undefined) {
+  const values: Record<string, number> = {}, references: Record<string, string> = {}, clashes = new Set<string>();
+  for (const [name, value] of Object.entries(constants)) {
+    const dotted = name.replace(/^::/, "").replaceAll("::", ".");
+    const reference = scope?.references[name] ?? name;
+    if (Object.hasOwn(references, dotted) && references[dotted] !== reference) clashes.add(dotted);
+    values[dotted] = value;
+    references[dotted] = reference;
+  }
+  for (const name of clashes) { delete values[name]; delete references[name]; }
+  return { values, scope: scope ? { ...scope, references } : undefined };
+}
+
+/**
+ * Bindings follow reference expressions in their source fields; literal
+ * replacements detach them. With the file's `scope`, a reference reads as the
+ * expression of the declaration each name means there, which a refresh of the
+ * connected files evaluates, and it must evaluate to the value read; a name
+ * the scope doesn't resolve binds nothing. Returns each bound setting's
+ * expression.
+ */
+function retainedSourceBindings(config: RobotConfig, previous: RobotConfig, sources: ReadState["sources"], constants: Readonly<Record<string, number>>,
+  language: SourceLanguage, scope?: ConstantScope): Record<string, string> {
+  if (language === "cpp") ({ values: constants, scope } = dottedScope(constants, scope));
   const retained: Record<string, RobotConstantReference> = {};
   const previousBindings = normalizeRobotConstantBindings(previous.constantBindings, previous);
   for (const field of ROBOT_CONSTANT_FIELDS) {
@@ -1086,11 +1126,11 @@ function retainedSourceBindings(config: RobotConfig, previous: RobotConfig, sour
     if (!source) { if (binding && config.drivetrainType === "mecanum") retained[field.key] = binding; continue; }
     if (!binding && !Object.keys(constants).length) continue;
     let reference: string | null;
-    try { reference = unitReference(new ExpressionParser(source.text).parse(), source.units, constants); }
+    try { reference = unitReference(new ExpressionParser(source.text, {}, {}, new Set(), language).parse(), source.units, constants, scope?.references); }
     catch { continue; }
     if (!reference || !isRobotConstantExpression(reference)) continue;
     let resolved: number;
-    try { resolved = evaluateConfigNumber(reference, constants); }
+    try { resolved = evaluateConfigNumber(reference, scope ? scope.catalog : constants); }
     catch { continue; }
     const places = fieldPlaces(field);
     if (quantize(resolved, places) !== quantize(value, places)) continue;
@@ -1099,6 +1139,7 @@ function retainedSourceBindings(config: RobotConfig, previous: RobotConfig, sour
     retained[field.key] = { expression: retainedExpression, value: resolved };
   }
   config.constantBindings = normalizeRobotConstantBindings(retained, config);
+  return Object.fromEntries(Object.entries(config.constantBindings ?? {}).filter(([key]) => sources.has(key)).map(([key, binding]) => [key, binding.expression]));
 }
 
 /** The imports the kept lines need, from the file they were read from. */
@@ -1190,17 +1231,23 @@ function writtenUnit(text: string, units: Units, language: SourceLanguage): Writ
   return factor === undefined ? undefined : { prefix: body.slice(0, call[0].length), suffix: ")", factor, outerSign: sign !== "" };
 }
 
-/** Python 2027 spells DCMotor factories in snake_case; compared in the spelling the generator writes. */
+/** Python 2027 spells DCMotor factories in snake_case, and Java 2027 beta renames one; compared in the spelling the generator writes. */
 const PYTHON_2026_MEMBERS = new Map(Object.entries(PYTHON_MEMBERS).map(([name, spelled]) => [spelled as string, name]));
-const generatorSpelling = (text: string, language: SourceLanguage) => language !== "python" ? text
-  : text.replace(/\bDCMotor\.(\w+)\(/g, (found, name: string) => PYTHON_2026_MEMBERS.has(name) ? `DCMotor.${PYTHON_2026_MEMBERS.get(name)}(` : found);
+const JAVA_2026_MEMBERS = new Map(Object.entries(JAVA_MEMBERS).map(([name, spelled]) => [spelled as string, name]));
+const generatorSpelling = (text: string, language: SourceLanguage) => {
+  const older = language === "python" ? PYTHON_2026_MEMBERS : language === "java" ? JAVA_2026_MEMBERS : null;
+  return older ? text.replace(/\bDCMotor\.(\w+)\(/g, (found, name: string) => older.has(name) ? `DCMotor.${older.get(name)}(` : found) : text;
+};
 
 /**
  * The team's statement and the spelling of its numbers, which a save edits in
  * place. `written` is the text as the file holds it, where a block may name a
- * type in full. Undefined for a chain exactly as Tempo writes it.
+ * type in full. `references` are the bound settings whose text names their
+ * constant, by the binding's expression. Undefined for a chain exactly as
+ * Tempo writes it.
  */
-function teamSpelling(state: ReadState, config: RobotConfig, source: string, written: string, language: SourceLanguage, file: string): WrittenSource | undefined {
+function teamSpelling(state: ReadState, config: RobotConfig, source: string, written: string, language: SourceLanguage, file: string,
+  references: Readonly<Record<string, string>> = {}): WrittenSource | undefined {
   const derived = deriveConstraints(config);
   const limits: RobotPathLimits = {
     maxV: state.stated.maxV ?? quantize(derived.velocityLimitMps), maxA: state.stated.maxA ?? quantize(derived.maxAccelerationMps2),
@@ -1218,7 +1265,8 @@ function teamSpelling(state: ReadState, config: RobotConfig, source: string, wri
     const held = state.heldSlots.has(key);
     if (!held && text === number.literal && recorded.written.has(key) && !inUnits.has(slotFamily(key))) continue;
     const unit = writtenUnit(text, units, language);
-    values[key] = { text, value: number.value, ...(unit ? { unit } : {}), ...(held ? { held } : {}) };
+    values[key] = { text, value: number.value, ...(unit ? { unit } : {}), ...(held ? { held } : {}),
+      ...(Object.hasOwn(references, key) ? { reference: references[key] } : {}) };
   }
   const statement = configStatement(written, language)?.text;
   if (statement === undefined) return undefined;
@@ -1255,10 +1303,13 @@ function statementImports(statement: string, source: string, language: SourceLan
  * and any comment in the chain, is kept as written in `keptCode` and comes
  * back on every later write. The configure call is robot code's own and is not
  * read. Null for a source with no Tempo configuration in it. `file` is the
- * whole file when `source` is a block of it.
+ * whole file when `source` is a block of it. `constants` are the values of the
+ * names the file can use, and `scope` what declaration each means, which
+ * binds a setting to it; without a scope a setting binds to the name as
+ * written.
  */
 export function discoverRobotConfig(source: string, language: SourceLanguage, currentConfig: RobotConfig,
-  constants: Readonly<Record<string, number>> = {}, written: string = source, file: string = source): DiscoveredRobotConfig | null {
+  constants: Readonly<Record<string, number>> = {}, written: string = source, file: string = source, scope?: ConstantScope): DiscoveredRobotConfig | null {
   const code = sourceMask(source, language).code;
   if (language === "java" && /\\u+[0-9a-fA-F]{4}/.test(code)) unsupported("Java Unicode escapes outside literals must be expanded before source adoption.");
   const heads = [...code.matchAll(CONSTRUCTOR[language])];
@@ -1340,9 +1391,8 @@ export function discoverRobotConfig(source: string, language: SourceLanguage, cu
   if (issue) unsupported(issue);
   const canonical = quantizeDocument(config);
   for (const key of state.heldSlots) state.sources.delete(key);
-  if (language === "java") retainedSourceBindings(canonical, currentConfig, state.sources, constants);
-  else canonical.constantBindings = undefined;
-  const spelling = teamSpelling(state, canonical, source, written, language, file);
+  const references = retainedSourceBindings(canonical, currentConfig, state.sources, constants, language, scope);
+  const spelling = teamSpelling(state, canonical, source, written, language, file, language === "java" ? {} : references);
   const otherSpellings = Object.fromEntries(Object.entries(currentConfig.writtenCode ?? {}).filter(([lang]) => lang !== language));
   const writtenCode = { ...otherSpellings, ...(spelling ? { [language]: spelling } : {}) };
   if (Object.keys(writtenCode).length) canonical.writtenCode = writtenCode;

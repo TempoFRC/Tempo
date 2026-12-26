@@ -112,9 +112,10 @@ export interface WrittenUnit { prefix: string; suffix: string; factor: number; o
 /**
  * One number as the team wrote it, with the value Tempo read from it. A `held`
  * one is a variable the team's code owns, and its text is written back whatever
- * the editor holds.
+ * the editor holds. In Python and C++, `reference` is the expression of the
+ * constant the text names, which the setting was bound to when read.
  */
-export interface WrittenValue { text: string; value: number; unit?: WrittenUnit; held?: boolean }
+export interface WrittenValue { text: string; value: number; unit?: WrittenUnit; held?: boolean; reference?: string }
 
 /**
  * The config statement as the team's file holds it, which a save edits in

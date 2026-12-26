@@ -108,10 +108,10 @@ describe("the auto's Waypoint commands", () => {
     fireEvent.click(section().getByRole("button", { name: "Edit Intake" }));
     const editor = screen.getByTestId("run-command-c1").querySelector("[data-run-editor]") as HTMLElement;
     const labels = [...editor.querySelectorAll('[role="combobox"], [role="radiogroup"]')].map((control) => control.getAttribute("aria-label"));
-    expect(labels).toEqual(["waypoint", "command", "when", "stop command"]);
+    expect(labels).toEqual(["waypoint", "command", "when"]);
   });
 
-  it("edits a while-driving command's window and the command that runs as it stops, and writes them", () => {
+  it("edits a while-driving command's window and writes it", () => {
     seed([{ id: "c1", phase: "during", commandId: "intake" }]);
     renderStep();
     fireEvent.click(section().getByRole("button", { name: "Edit Intake" }));
@@ -120,22 +120,44 @@ describe("the auto's Waypoint commands", () => {
       fireEvent.change(input, { target: { value } });
       fireEvent.blur(input);
     };
+    expect(screen.queryByRole("combobox", { name: "stop command" })).toBeNull();
+    expect(screen.queryByText("When it stops")).toBeNull();
     set("window from", "20");
     set("window to", "80");
-    selectOption(screen.getByRole("combobox", { name: "stop command" }), "shoot");
-    expect(drive("d1").commands).toEqual([{ id: "c1", phase: "during", commandId: "intake", from: 0.2, to: 0.8, onEnd: "shoot" }]);
+    expect(drive("d1").commands).toEqual([{ id: "c1", phase: "during", commandId: "intake", from: 0.2, to: 0.8 }]);
     expect(section().getByRole("button", { name: "Edit Intake" }).closest("[data-testid]")!.textContent).toContain("20% to 80%");
     const auto = useAutoEditorStore.getState().auto!;
     const commands = buildNamedCommandLookup(useBindingsStore.getState().bindings.commands);
     const result = generateRoutineSource(auto, "java", { composer: (id) => useProjectStore.getState().paths[id],
       setlist: () => undefined, namedCommands: commands });
     if (!result.ok) throw new QuantityError(JSON.stringify(result.issues));
-    expect(result.value.source).toContain(".run(0.2, 0.8, intakeCommand, shootCommand)");
-    // the full window and no end command leave nothing stored.
+    expect(result.value.source).toContain(".run(0.2, 0.8, intakeCommand)");
+    // the full window leaves nothing stored.
     set("window from", "0");
     set("window to", "100");
-    selectOption(screen.getByRole("combobox", { name: "stop command" }), "");
     expect(drive("d1").commands).toEqual([{ id: "c1", phase: "during", commandId: "intake" }]);
+  });
+
+  it("shows a saved command to run as a window stops as the issue it is, writes the window without it, and clears it", () => {
+    seed([{ id: "c1", phase: "during", commandId: "intake", from: 0.2, to: 0.8, onEnd: "shoot" }]);
+    const step = drive("d1");
+    const issues = runCommandIssues(step, { namedCommands: buildNamedCommandLookup(useBindingsStore.getState().bindings.commands),
+      language: "java" }).map((issue) => ({ ...issue, nodeId: "d1" }));
+    expect(issues.map((issue) => issue.code)).toEqual(["stop_command"]);
+    renderStep("d1", issues);
+    fireEvent.click(section().getByRole("button", { name: "Edit Intake" }));
+    expect(screen.queryByRole("combobox", { name: "stop command" })).toBeNull();
+    expect(within(screen.getByTestId("run-command-c1")).getByRole("alert")).toHaveTextContent(
+      "Code can't run Shoot as the command that runs while driving stops. Clear When it stops, then add Shoot as its own command with When set to At, 80% of the way.");
+    const auto = useAutoEditorStore.getState().auto!;
+    const result = generateRoutineSource(auto, "java", { composer: (id) => useProjectStore.getState().paths[id],
+      setlist: () => undefined, namedCommands: buildNamedCommandLookup(useBindingsStore.getState().bindings.commands) });
+    if (!result.ok) throw new QuantityError(JSON.stringify(result.issues));
+    expect(result.value.source).toContain(".run(0.2, 0.8, intakeCommand)");
+    expect(result.value.source).not.toContain("shootCommand");
+    fireEvent.click(screen.getByRole("button", { name: "clear stop command" }));
+    expect(drive("d1").commands).toEqual([{ id: "c1", phase: "during", commandId: "intake", from: 0.2, to: 0.8 }]);
+    expect(screen.queryByRole("button", { name: "clear stop command" })).toBeNull();
   });
 
   it("moves a command to another drive step with its settings, onto the leg with the same number, giving that path waypoint ids", () => {

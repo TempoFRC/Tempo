@@ -20,17 +20,15 @@ odometry fixes listed in UPSTREAM.md.
 
 ## Run it in simulation
 
-During the beta Tempo's vendor URLs aren't online yet, so install Tempo's
-[offline bundle](https://docs.tempofrc.com/getting-started/installation/#2b-offline-install-alternative-to-step-2)
-before the first build. Then:
+Use JDK 17. The project already includes Tempo's vendordep. For an offline
+build, install the [offline bundle](https://docs.tempofrc.com/getting-started/installation/#2b-offline-install-alternative-to-step-2)
+for WPILib 2026 first.
 
 ```sh
 ./gradlew simulateNative
 ```
 
-Builds use JDK 17. In the simulator, pick **Autonomous** and enable. REV's
-templates don't simulate the drivetrain, so the robot stays where the auto
-puts it: the pose resets to `(3.5, 2.0)` and Tempo commands the modules along
-the path, but the SPARK encoders and the gyro never change, so Tempo ends the
-route when the first leg stalls. Driving the path needs a drivetrain
-simulation or a robot.
+In the simulator, select **Autonomous** and enable. The pose resets to
+`(3.5, 2.0)`. The template doesn't simulate the drivetrain, so the SPARK
+encoders and gyro stay fixed. Tempo commands the modules until the first leg
+stalls, then ends the route.

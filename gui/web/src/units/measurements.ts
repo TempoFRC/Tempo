@@ -200,6 +200,20 @@ export function nudgeAmount(unit: LengthUnit, coarse = false): number {
   return unit === "in" ? inchesToMeters(coarse ? 1 : 0.25) : coarse ? 0.25 : 0.05;
 }
 
+/**
+ * a nudge of `step` meters (nudgeAmount, signed) from a coordinate stored at
+ * `value`: the exact place it aims at, and the move to make. Coordinates are
+ * stored to the millimetre, which an inch step is not a multiple of (a quarter
+ * inch is 6.35 mm). `last` is the exact place the previous nudge of this
+ * coordinate aimed at: while the stored value is still that place rounded,
+ * the nudge goes on from it, so a run of nudges drops no rounding while every
+ * nudge moves a full step.
+ */
+export function nudgeTarget(value: number, step: number, last?: number): { exact: number; delta: number } {
+  const from = last !== undefined && quantize(last) === value ? last : value;
+  return { exact: from + step, delta: step === 0 ? 0 : from === value ? step : from + step - value };
+}
+
 export function angleStep(preferences: UnitPreferences, coarse = false): number {
   return preferences.angularUnit === "rad" ? coarse ? 0.25 : 0.01 : coarse ? 15 : 1;
 }

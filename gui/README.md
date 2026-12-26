@@ -1,15 +1,45 @@
 # Tempo's GUI
 
-The path, auto and game-pack editor for [Tempo](../README.md). One React
-app in `web/` runs in the browser and inside the Tauri desktop app in
-`desktop/`. Both plan with the Rust core compiled to WebAssembly, and only the
-desktop app writes into a robot project.
+Open the [browser editor](https://gui.tempofrc.com) or download the desktop
+app from [GitHub releases](https://github.com/TempoFRC/Tempo/releases).
+Both use [Tempo](../README.md) to plan paths and autos. Only the desktop app
+can write to a robot project.
 
-Teams can use the web version at https://gui.tempofrc.com or install the
-desktop app from the [GitHub releases](https://github.com/TempoFRC/Tempo/releases).
-How to use it is in the [GUI docs](https://docs.tempofrc.com/gui/export/).
+## Sync robot code
+
+In the browser, open **Code** and click **Copy** for each block. In the
+desktop app, open **Code** and click **Setup guide** to choose the robot
+project and the files for the config, autos and waypoints.
+[Export robot code](https://docs.tempofrc.com/gui/export/) shows where to
+paste the drivetrain call.
+
+The desktop app reads edits to the config and autos back into the workspace.
+If **Read edits back** is off for a file, the next write replaces those edits.
+Before replacing an existing file, the app saves a backup under
+`code-sync/backups/` in its data directory. It keeps the last three per file.
+See [Files for generated code](../docs/contributing/gui-app.md#files-for-generated-code).
+
+## Robot constants
+
+In the desktop app, connect a robot project on **Code** first.
+
+1. On **Robot**, under **Robot constants**, click **Choose files...** and
+   select the project's constants files. Click **Change files...** to edit
+   an existing selection.
+2. Click **Add binding**. Pick a **Robot property** and a **Source constant**.
+3. Choose the **Source unit** if prompted, check the **Resolved value** and
+   click **Use constant**.
+
+The property follows the constant's value. Editing the property by hand
+removes the binding.
+
+For new bindings, Java uses the constant's name. Python and C++ use its
+value. The editor built from this checkout also keeps constant names it
+recognizes in an existing Python or C++ config.
 
 ## Requirements
+
+To build the editor from source:
 
 - Node 24 (`.node-version` in the repository root)
 - Python 3, because Vite runs `tools/packs/sync-bundled-pack.py` every time it starts
@@ -35,7 +65,7 @@ npm run dev
 The editor is at http://localhost:1420. It can't plan without `wasm/web/`, so
 rebuild it after any change under `rust/core` or `rust/wasm`.
 
-For the desktop window, run this from `gui` after the same setup:
+To open a desktop window, run this from `gui/` after the same setup:
 
 ```sh
 npm run desktop -- dev
@@ -51,18 +81,16 @@ npm run build
 npm run serve
 ```
 
-The web build is static and needs no COOP/COEP headers. The browser keeps the
-workspace per site, so export a workspace backup before moving to another
-host.
+The static site needs no COOP/COEP headers. Browser workspaces are local to
+each site. Export a workspace backup before changing hosts.
 
-This builds the desktop bundle for the current platform:
+To build the desktop bundle for the current platform:
 
 ```sh
 npm run desktop -- build
 ```
 
-Without `TAURI_SIGNING_PRIVATE_KEY` set it still builds the app but leaves out
-the updater signatures.
+Without `TAURI_SIGNING_PRIVATE_KEY`, the build omits updater signatures.
 
 ## Test
 
@@ -94,29 +122,9 @@ are listed under [Browser tests](../docs/contributing/editor-app.md#browser-test
 and CI's editor gates are under
 [Frontend checks](../docs/contributing/testing.md#frontend-checks).
 
-## Sync robot code
-
-The desktop app writes the robot config, the autos and the waypoints into
-files in the robot project. It reads edits made in those files back before
-each write. [Export robot code](https://docs.tempofrc.com/gui/export/) shows
-how teams use it, and
-[Files for generated code](../docs/contributing/gui-app.md#files-for-generated-code)
-has the rules for what it writes where.
-
-Before each write the app backs the file up under `code-sync/backups/` in its
-data directory and keeps the last three backups of each file.
-
-## Robot constants
-
-In the desktop app, **Choose files...** under Robot constants on the Robot
-screen connects the robot project's constants files, like `Constants.java`,
-`TunerConstants.java`, `constants.py` or `Constants.h`. **Add binding** then
-ties a robot property to one of their constants, and the property follows the
-file's value. Generated Java refers to the constant, and Python and C++ write
-its value. A plain number needs a source unit. Editing a bound property by
-hand removes its binding.
-
 ## Source layout
+
+The browser and Tauri app run the same React editor and WebAssembly planner.
 
 | Path | Contains |
 | --- | --- |

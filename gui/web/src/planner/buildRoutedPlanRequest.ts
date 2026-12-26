@@ -2,14 +2,12 @@ import { toleranceRadians, turnRateRadians } from "../features/paths/angleStorag
 import type { PlanExit, RoutedKeyframe, RoutedPlanRequest } from "./types";
 import type { Waypoint, RotTarget, RobotExtensionSpec, ConstraintZone } from "../features/paths/pathEditorStore";
 import { legLockMarkers } from "../features/paths/rotationLocks";
-import { pathLegLimits, resolvedPathLimits } from "../features/paths/pathLimits";
+import { plannedLegLimits, resolvedPathLimits, robotAngularLimits, withinRobotLimits } from "../features/paths/pathLimits";
 import { pathLimitsIssue } from "../features/paths/pathLimitIssues";
 import { biasVector, waypointBias } from "../features/paths/bias";
 import type { PathAvoidance } from "../workspace/projectStore";
 import { useRobotStore } from "../features/robot/robotStore";
-import { angularLimitsIssue, plannedAngularLimits, type AngularLimits } from "../features/robot/angularLimits";
-import { plannedPathLimits } from "../features/robot/defaultLimits";
-import { useSettingsStore } from "../features/settings/settingsStore";
+import { angularLimitsIssue, type AngularLimits } from "../features/robot/angularLimits";
 import type { MecanumPlanInputs } from "../features/robot/mecanum";
 
 /** authoring-frame alliance: the project's `origin` field ("blue" default). */
@@ -88,13 +86,9 @@ function hasEvent(w: Waypoint, phase: "before" | "after"): boolean {
 export function buildRoutedPlanRequest(s: RoutedPlanInputs, samples = 240): RoutedPlanRequest {
   const limitsIssue = pathLimitsIssue(s);
   if (limitsIssue) throw new Error(limitsIssue);
-  const angular = s.drivetrain === 1 ? undefined : s.angularLimits ?? plannedAngularLimits(useRobotStore.getState().config);
-  s = { ...s, ...resolvedPathLimits(s, angular) };
-  // the robot's default limits as robot code plans them, each custom one within its ceiling
-  if (s.robotLimits) {
-    const planned = plannedPathLimits(useSettingsStore.getState(), useRobotStore.getState().config);
-    s = { ...s, maxV: planned.maxV, maxA: planned.maxA, maxC: planned.maxC };
-  }
+  const angular = s.drivetrain === 1 ? undefined : s.angularLimits ?? robotAngularLimits();
+  // the route's limits and each leg's as the robot runs them, within its Speed.FULL
+  s = { ...s, ...withinRobotLimits(resolvedPathLimits(s, angular)) };
   const angularIssue = angular && angularLimitsIssue(angular);
   if (angularIssue) throw new Error(angularIssue);
   if (s.waypoints.length < 2) {
@@ -109,7 +103,7 @@ export function buildRoutedPlanRequest(s: RoutedPlanInputs, samples = 240): Rout
   // the direction the first leg leaves the start from rest.
   const startBias = waypointBias(s.waypoints, 0);
   const defaultExtension = extensionRequest(s.footprint?.extension);
-  const limits = pathLegLimits(s, undefined, angular);
+  const limits = plannedLegLimits(s, undefined, angular);
   const endVel = rest[rest.length - 1]?.endVel ?? s.endVel ?? 0;
 
   // A leg's `.cross(...)` travels with the target it reaches, so the planner can

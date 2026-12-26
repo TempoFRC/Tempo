@@ -4,9 +4,10 @@ import { save, loadPersisted } from "../../workspace/persist";
 import { uid } from "../paths/pathEditorStore";
 import { emitPackToml } from "./toml/emitToml";
 import { newPackToml, packName, packView, renameToml } from "./packDoc";
-import { BUILTIN_FIELD_IMAGE_2026, BUILTIN_FIELD_IMAGES, BUILTIN_FIELDS_BY_YEAR } from "./images/fieldImages";
+import { BUILTIN_FIELD_IMAGE_2026, BUILTIN_CENTER_FIELDS_BY_YEAR, BUILTIN_FIELD_IMAGES, BUILTIN_FIELDS_BY_YEAR } from "./images/fieldImages";
 import { alignFromFieldCorners } from "./images/fieldCalibration";
 import { fieldBounds } from "../../canvas/view/transform";
+import { blueEnd, type FieldFrameSource } from "../../canvas/view/fieldFrame";
 import { packTomlForCore } from "./toml/forCore";
 
 export type Alliance = "blue" | "red" | "neutral";
@@ -164,13 +165,21 @@ export function defaultFieldImage(fieldLen: number, fieldWid: number, year = 202
 }
 
 /**
- * the bundled render for a pack with this origin, or null. The render shows
- * the blue wall at the left, which is low x from a corner origin. A
- * `fieldCenter` origin fixes no axis direction, so the render cannot be known
- * to face the pack's way; such a pack takes an image drawn in its own frame.
+ * the bundled render that faces this pack's way, or null. A corner origin has
+ * the blue wall at low x, and takes the render as it is. A `fieldCenter` origin
+ * fixes no axis direction, so the pack's alliance tags decide: with blue at
+ * high x, WPILib's field center frame, it takes the turned render. Otherwise
+ * the pack takes an image drawn in its own frame.
  */
-export function bundledFieldImage(fieldLen: number, fieldWid: number, origin: GamePack["origin"] = "alwaysBlue", year = 2026): FieldImage | null {
-  return origin === "fieldCenter" ? null : defaultFieldImage(fieldLen, fieldWid, year);
+export function bundledFieldImage(pack: FieldFrameSource, year = 2026): FieldImage | null {
+  if (pack.origin !== "fieldCenter") return defaultFieldImage(pack.fieldLen, pack.fieldWid, year);
+  if (blueEnd(pack) !== "high") return null;
+  const { src, corners } = BUILTIN_CENTER_FIELDS_BY_YEAR[year] ?? BUILTIN_CENTER_FIELDS_BY_YEAR[2026];
+  return {
+    dataUrl: src,
+    align: alignFromFieldCorners(corners, pack.fieldLen, pack.fieldWid, "fieldCenter"),
+    opacity: 0.6, locked: false,
+  };
 }
 
 const KEY = "tempo.packs.v3", FILE = "tempo-packs-v3.json";
@@ -198,9 +207,15 @@ export function isDefaultPackMissing(packs: Record<string, PackDoc>, preset: Pac
 export const defaultPackCopy = (preset: PackDoc, now = Date.now()): PackDoc =>
   ({ ...structuredClone(preset), presetSource: preset.toml, createdAt: now, updatedAt: now });
 
+/**
+ * a pack with its defaults filled in. The core reads `fieldCenterM` only with
+ * a corner origin; with a center origin the center is (0, 0) whatever the
+ * key says (rust/core/src/field.rs), and every flip and mirror here pivots on
+ * the same point.
+ */
 export function normalizePack(p: GamePack): GamePack {
   const origin = p.origin ?? "alwaysBlue";
-  const fieldCenter = p.fieldCenter ?? (origin === "fieldCenter" ? [0, 0] as [number, number] : [p.fieldLen / 2, p.fieldWid / 2] as [number, number]);
+  const fieldCenter: [number, number] = origin === "fieldCenter" ? [0, 0] : p.fieldCenter ?? [p.fieldLen / 2, p.fieldWid / 2];
   const fieldImage = p.fieldImage ? { opacity: 0.6, locked: false, ...p.fieldImage } : p.fieldImage;
   return { ...p, origin, fieldCenter, fieldImage };
 }
@@ -316,12 +331,12 @@ export const usePackStore = create<PackState>((set, get) => {
     },
     addPackToml: (toml) => {
       const now = Date.now();
-      // an imported corner-origin pack gets its season's bundled render to check
-      // itself against, when that season has one. A `[meta] fieldImage` loads
+      // an imported pack gets its season's bundled render to check itself
+      // against, when that season has one facing the pack's way. A `[meta] fieldImage` loads
       // only onto an empty backdrop, so a pack naming one starts without the render.
       const view = packView(toml);
       const fieldImage = view && !view.links?.fieldImage && BUILTIN_FIELDS_BY_YEAR[view.year]
-        ? bundledFieldImage(view.fieldLen, view.fieldWid, view.origin, view.year) : null;
+        ? bundledFieldImage(view, view.year) : null;
       const doc: PackDoc = { id: uid("pack"), toml, fieldImage, createdAt: now, updatedAt: now };
       set((st) => ({ packs: { ...st.packs, [doc.id]: doc } }));
       persist();

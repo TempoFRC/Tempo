@@ -626,7 +626,7 @@ TEST_F(TempoLoggingTest, ASilencedWarningPrintsNothingAndItsEventStillArrives) {
     TempoLogging::silence(Code::Arrival, true);
     TempoLogging::silence_console(true);
     EXPECT_EQ(tempo::detail::console_core_settings(),
-              (nlohmann::json{{"quiet", true}, {"silenced", {"arrival"}}}));
+              (nlohmann::json{{"quiet", true}, {"silenced", {"planWait", "arrival"}}}));
     auto run = [this](double y) {
         auto route = corner_route(y);
         ::tempo::testing::capture_stderr();
@@ -648,7 +648,7 @@ TEST_F(TempoLoggingTest, ASilencedWarningPrintsNothingAndItsEventStillArrives) {
     }
     EXPECT_TRUE(heard);
     EXPECT_EQ(tempo::detail::console_core_settings(),
-              (nlohmann::json{{"quiet", false}, {"silenced", nlohmann::json::array()}}));
+              (nlohmann::json{{"quiet", false}, {"silenced", {"planWait"}}}));
     EXPECT_NE(run(12.0).find("asks for more than this drivetrain's Speed.FULL"), std::string::npos);
     TempoLogging::off();
 }

@@ -5,10 +5,17 @@ export interface RobotConstant {
   name: string;
   expression: string;
   initializer: string;
+  /** the value in SI, which a binding made on the Robot screen takes. */
   value?: number;
   type: string;
   unit?: string;
   problem?: string;
+  /**
+   * The factor from the number the constant holds in code to `value`, where
+   * its unit is only stated beside it: a Python unit hint annotates a plain
+   * float, so code that names the constant gets `value / statedFactor`.
+   */
+  statedFactor?: number;
 }
 
 export interface RobotConstantCatalog {
@@ -42,7 +49,8 @@ interface ConstantField { name: string; type: string; initializer: string; scope
 function conflictingNames(source: string): Set<string> {
   const code = sourceMask(source, "java").code, conflicts = new Set<string>();
   const owners = new Map<string, string[]>([["Math", ["java.lang.Math"]],
-    ["Units", ["edu.wpi.first.math.util.Units", "org.wpilib.math.util.Units", "edu.wpi.first.units.Units", "org.wpilib.units.Units"]]]);
+    ["Units", ["edu.wpi.first.math.util.Units", "org.wpilib.math.util.Units", "edu.wpi.first.units.Units", "org.wpilib.units.Units"]],
+    ["UnitConversions", ["org.wpilib.math.util.UnitConversions"]]]);
   for (const [type, measure] of Object.entries(MEASURES)) {
     owners.set(type, [`edu.wpi.first.units.measure.${type}`, `org.wpilib.units.measure.${type}`]);
     for (const unit of Object.keys(measure.scales)) owners.set(unit, [`edu.wpi.first.units.Units.${unit}`, `org.wpilib.units.Units.${unit}`]);

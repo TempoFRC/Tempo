@@ -30,6 +30,7 @@ rust/core/src/rotation.rs
 rust/core/src/rotation_locks.rs
 rust/core/src/route_join.rs
 rust/core/src/sampled_follower.rs
+rust/core/src/shape.rs
 rust/core/src/sim_physics.rs
 rust/core/src/spline.rs
 rust/core/src/trajectory.rs

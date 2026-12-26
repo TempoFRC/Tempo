@@ -1,5 +1,4 @@
 // shared text-file output for the export panels and robot-file export.
-import { isTauri, readFile, writeFile } from "./tauriBridge";
 
 export function safeFilename(filename: string, fallback = "tempo-source.txt"): string {
   const basename = filename.split(/[\\/]/).at(-1)?.trim() ?? "";
@@ -17,21 +16,4 @@ export function downloadTextFile(filename: string, contents: string): void {
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-/** read `dir/filename` in the Tauri workspace; null in the browser or when the file is missing. */
-export async function readTextFile(dir: string, filename: string): Promise<string | null> {
-  if (!isTauri() || !filename.trim()) return null;
-  try { return await readFile(`${dir}/${filename}`); } catch { return null; }
-}
-
-/** write under `dir/` in the Tauri workspace, or download in the browser.
- *  Rejects with the shell's message when the write fails, so a caller can
- *  show that generated code did not reach the project. */
-export async function saveTextFile(dir: string, filename: string, contents: string): Promise<void> {
-  if (isTauri()) {
-    await writeFile(`${dir}/${filename}`, contents);
-    return;
-  }
-  downloadTextFile(filename, contents);
 }

@@ -3,14 +3,15 @@
 Every robotpy name Tempo reads goes through this module, and each lookup lists
 the spellings Tempo accepts and asks the installed robotpy which one it has.
 Checked against the installed wheels of robotpy 2026.2.2, 2027.0.0a6.post1,
-2027.0.0a7 and 2027.0.0a8 (a8 has a7's layout, which "a7" below covers):
+2027.0.0a7, 2027.0.0a8 and 2027.1.0b1 (a8 and b1 have a7's layout, which "a7"
+below covers):
 
 - wpimath: 2026 splits it into ``wpimath.geometry``, ``wpimath.kinematics``
-  and ``wpimath.system.plant``. Both 2027 alphas export every class from the
-  top of ``wpimath`` and rename ``ChassisSpeeds`` to ``ChassisVelocities``.
+  and ``wpimath.system.plant``. Every 2027 release exports every class from the
+  top of ``wpimath`` and renames ``ChassisSpeeds`` to ``ChassisVelocities``.
   a7 also drops the ``X()``/``Y()`` methods of ``Pose2d`` and
   ``Translation2d``, keeping the ``x``/``y`` properties every year has.
-- wpilib: both alphas move the alliance to ``MatchState`` and the robot state
+- wpilib: 2027 moves the alliance to ``MatchState`` and the robot state
   to ``RobotState``. a7 spells every function in snake_case
   (``get_deploy_directory``, ``Timer.get_timestamp``, ``RobotBase.is_real``),
   and a6.post1 keeps camelCase.
@@ -22,7 +23,9 @@ Checked against the installed wheels of robotpy 2026.2.2, 2027.0.0a6.post1,
   :func:`resolve_snake` reads it under the installed commands2's spelling
   only.
 - the chooser: 2026 and a6.post1 ship ``wpilib.SendableChooser``; a7 ships
-  ``tunables.Selectable`` in its place, and no ``SmartDashboard``.
+  ``tunables.Selectable`` in its place, and no ``SmartDashboard``. b1's
+  ``on_change`` listener takes the selected name and value, where every earlier
+  chooser's takes the value alone.
 
 nothing here imports robotpy at module scope, and the lookups that have a
 sensible stand-in report absence instead of raising, so callers keep their

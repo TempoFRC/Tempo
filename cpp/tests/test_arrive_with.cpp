@@ -32,10 +32,13 @@ using setlist_test::FakeCommand;
 using setlist_test::Harness;
 using setlist_test::Subsystem;
 
-nlohmann::json table() {
-    std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/arriveWith.json");
-    EXPECT_TRUE(file.good()) << "tests/fixtures/api/arriveWith.json is missing";
-    return nlohmann::json::parse(file);
+const nlohmann::json& table() {
+    static const auto parsed = [] {
+        std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/arriveWith.json");
+        EXPECT_TRUE(file.good()) << "tests/fixtures/api/arriveWith.json is missing";
+        return nlohmann::json::parse(file);
+    }();
+    return parsed;
 }
 
 /// `value` as the table spells it: 1.5, -0.25.

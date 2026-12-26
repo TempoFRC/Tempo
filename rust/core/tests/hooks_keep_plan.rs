@@ -293,8 +293,9 @@ fn a_trigger_inside_a_shared_plan_reads_its_own_leg() {
     }
 }
 
-/// A whole-drive point at half of the 6 m drive fires 3 m along it, on the
-/// second leg, and a window on the first leg ends at its waypoint.
+/// A whole-drive point at half of the drive, 6 m and the few centimeters its
+/// curve rounds the corner by, fires 3 m along it, on the second leg, and a
+/// window on the first leg ends at its waypoint.
 #[test]
 fn whole_drive_and_first_leg_triggers_read_the_shared_plan() {
     let mut route = with(
@@ -311,7 +312,7 @@ fn whole_drive_and_first_leg_triggers_read_the_shared_plan() {
         .iter()
         .find(|(l, _, _)| l == "d")
         .expect("the whole-drive point fires");
-    assert!((d.2 - 5.0).abs() < 0.1, "fired at x {}", d.2);
+    assert!((d.2 - 5.0).abs() < 0.15, "fired at x {}", d.2);
     let end = run
         .fired
         .iter()

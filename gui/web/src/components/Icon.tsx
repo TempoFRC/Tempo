@@ -12,12 +12,13 @@ export function SvgIcon({ name, size = 16 }: { name: IconName; size?: number }) 
 /**
  * one icon from src/icons, inline so it takes the text color. Hidden from
  * screen readers unless `label` names it; a labeled button around it names
- * it instead.
+ * it instead. An icon that stands alone as a mark takes a `title`, which
+ * shows on hover as a button's does.
  */
-export function Icon({ name, size = 16, label, className, style }: {
-  name: IconName; size?: number; label?: string; className?: string; style?: CSSProperties;
+export function Icon({ name, size = 16, label, title, className, style }: {
+  name: IconName; size?: number; label?: string; title?: string; className?: string; style?: CSSProperties;
 }) {
   return <span className={className ? `icon ${className}` : "icon"} data-icon={name}
-    role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}
+    role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true} title={title}
     style={{ width: size, height: size, ...style }} dangerouslySetInnerHTML={{ __html: ICONS[name] }} />;
 }

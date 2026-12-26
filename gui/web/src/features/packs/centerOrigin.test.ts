@@ -1,13 +1,16 @@
 // the editor's helpers that place things on the field take the active pack's
 // origin: on a center-origin pack the field runs from (-L/2, -W/2) to
 // (+L/2, +W/2), and on a corner-origin pack from (0, 0) to (L, W) as before.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { activePackOrigin, bundledFieldImage, defaultFieldImage, packDocFromGamePack, usePackStore, type GamePack } from "./packStore";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { activePackOrigin, bundledFieldImage, defaultFieldImage, packDocFromGamePack, selectActivePack, usePackStore, type GamePack } from "./packStore";
+import { wasmPackageDir } from "../../test/paths";
 import { selectDerivedOrigin } from "./packEditorStore";
 import { emitPackToml } from "./toml/emitToml";
 import { CENTER_LEN, CENTER_WID, centerPack, cornerPack } from "./centerPackFixture";
 import { alignFromFieldCorners } from "./images/fieldCalibration";
-import { BUILTIN_FIELD_2026_CORNERS } from "./images/fieldImages";
+import { BUILTIN_CENTER_FIELDS_BY_YEAR, BUILTIN_FIELD_2026_CORNERS } from "./images/fieldImages";
 import { useEditorStore } from "../paths/pathEditorStore";
 import { addWaypointAfterSelection } from "../paths/WaypointList";
 import { defaultRegion } from "../paths/RegionSourceSelect";
@@ -21,7 +24,7 @@ const halfL = CENTER_LEN / 2, halfW = CENTER_WID / 2;
 
 beforeEach(() => {
   usePackStore.setState(usePackStore.getInitialState(), true);
-  useEditorStore.setState({ ...useEditorStore.getInitialState(), fieldLen: CENTER_LEN, fieldWid: CENTER_WID }, true);
+  useEditorStore.setState({ ...useEditorStore.getInitialState(), fieldLen: 12, fieldWid: 6 }, true);
 });
 afterEach(() => usePackStore.setState(usePackStore.getInitialState(), true));
 
@@ -76,21 +79,18 @@ describe("a new waypoint", () => {
 });
 
 describe("a new region", () => {
-  const editorField = () => useEditorStore.getState();
   it("starts at the middle of a center-origin field, and a keep-in covers it", () => {
     activate(centerPack());
     expect(defaultRegion("rect")).toEqual({ kind: "rect", minX: -1, minY: -1, maxX: 1, maxY: 1 });
     expect(defaultRegion("circle")).toEqual({ kind: "circle", cx: 0, cy: 0, r: 1 });
     expect(defaultRegion("square")).toEqual({ kind: "square", cx: 0, cy: 0, side: 2 });
-    const { fieldLen, fieldWid } = editorField();
-    expect(defaultRegion("rect", true)).toEqual({ kind: "rect", minX: -fieldLen / 2, minY: -fieldWid / 2, maxX: fieldLen / 2, maxY: fieldWid / 2 });
+    expect(defaultRegion("rect", true)).toEqual({ kind: "rect", minX: -halfL, minY: -halfW, maxX: halfL, maxY: halfW });
   });
 
   it("starts at the middle of a corner-origin field", () => {
     activate(cornerPack());
-    const { fieldLen, fieldWid } = editorField();
-    expect(defaultRegion("rect", true)).toEqual({ kind: "rect", minX: 0, minY: 0, maxX: fieldLen, maxY: fieldWid });
-    expect(defaultRegion("circle")).toEqual({ kind: "circle", cx: fieldLen / 2, cy: fieldWid / 2, r: 1 });
+    expect(defaultRegion("rect", true)).toEqual({ kind: "rect", minX: 0, minY: 0, maxX: CENTER_LEN, maxY: CENTER_WID });
+    expect(defaultRegion("circle")).toEqual({ kind: "circle", cx: halfL, cy: halfW, r: 1 });
   });
 });
 
@@ -119,14 +119,18 @@ describe("the alliance flip without a declared field center", () => {
 });
 
 describe("the bundled field image", () => {
-  it("is offered to a corner-origin pack and not to a center-origin one", () => {
-    expect(bundledFieldImage(CENTER_LEN, CENTER_WID)).toEqual(defaultFieldImage(CENTER_LEN, CENTER_WID));
+  it("is offered as it is to a corner-origin pack, and turned to a center-origin one with blue at +x", () => {
+    expect(bundledFieldImage(cornerPack())).toEqual(defaultFieldImage(CENTER_LEN, CENTER_WID));
     expect(defaultFieldImage(CENTER_LEN, CENTER_WID).align).toEqual(alignFromFieldCorners(BUILTIN_FIELD_2026_CORNERS, CENTER_LEN, CENTER_WID));
-    expect(bundledFieldImage(CENTER_LEN, CENTER_WID, "fieldCenter")).toBeNull();
+    expect(bundledFieldImage(centerPack())?.dataUrl).toBe(BUILTIN_CENTER_FIELDS_BY_YEAR[2026].src);
   });
 
-  it("does not go on a center-origin pack added from TOML, whose blue wall it could not know", () => {
-    expect(usePackStore.getState().addPackToml(emitPackToml(centerPack())).fieldImage).toBeNull();
+  it("goes on a pack added from TOML, unless its blue wall is at -x or unknown", () => {
+    expect(usePackStore.getState().addPackToml(emitPackToml(centerPack())).fieldImage).toEqual(bundledFieldImage(centerPack()));
+    const flipped = { ...centerPack(), shapes: centerPack().shapes.map((shape) =>
+      ({ ...shape, alliance: shape.alliance === "blue" ? "red" as const : shape.alliance })) };
+    expect(usePackStore.getState().addPackToml(emitPackToml(flipped)).fieldImage).toBeNull();
+    expect(usePackStore.getState().addPackToml(emitPackToml({ ...centerPack(), shapes: [] })).fieldImage).toBeNull();
     expect(usePackStore.getState().addPackToml(emitPackToml(cornerPack())).fieldImage?.align)
       .toEqual(defaultFieldImage(CENTER_LEN, CENTER_WID).align);
   });
@@ -141,5 +145,25 @@ describe("a thumbnail", () => {
     expect(corner.fieldToPx(0, 0)).toEqual([8, 108]);
     expect(corner.fieldToPx(8, 4)).toEqual([108, 58]);
     expect(corner).toMatchObject({ minX: 0, maxX: 16, minY: 0, maxY: 8 });
+  });
+});
+
+describe("a center-origin pack with a fieldCenterM line", () => {
+  const toml = '[meta]\nname = "Centered practice field"\nyear = 2027\nversion = 1\n[field]\nlengthM = 16\nwidthM = 8\norigin = "fieldCenter"\nsymmetry = "rotational"\nfieldCenterM = [0.5, 0.25]\n';
+  let parseCore: (toml: string) => string;
+  beforeAll(async () => {
+    const generated = await import("@pkg/wasm.js");
+    generated.initSync({ module: readFileSync(resolve(wasmPackageDir, "wasm_bg.wasm")) });
+    parseCore = generated.parse_pack;
+  });
+
+  it("flips red paths about the core's center, (0, 0), and keeps the authored text", () => {
+    expect(JSON.parse(parseCore(toml)).fieldCenter).toEqual([0, 0]);
+    const doc = usePackStore.getState().addPackToml(toml);
+    usePackStore.getState().setActivePack(doc.id);
+    const pack = selectActivePack(usePackStore.getState())!;
+    expect(pack.fieldCenter).toEqual([0, 0]);
+    expect(pointInAlliance({ x: 2, y: 1 }, "red", "blue", pack)).toEqual({ x: -2, y: -1 });
+    expect(usePackStore.getState().packs[doc.id].toml).toBe(toml);
   });
 });

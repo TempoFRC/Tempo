@@ -16,14 +16,14 @@ import type { Lang } from "../../../planner/types";
 import { sourceMask } from "../../../code/existing";
 import { parseLengthInput, parseMass, storedNumber } from "../../../units/measurements";
 import { quantize } from "../../../units/precision";
-import { deriveConstraints, parseDriveNumber, projectDriveMotor, resolveDriveMotor, type DerivedConstraints } from "../deriveConstraints";
+import { deriveConstraints, parseDriveNumber, projectDriveMotor, resolveDriveMotor, statedFreeSpeedRadPerSec, type DerivedConstraints } from "../deriveConstraints";
 import { configurationIssue, configuredSupplyCurrentLimit } from "../configurationValidation";
 import { angularLimitSources, configuredAngularLimits } from "../angularLimits";
 import { isStockWheel, SWERVE_PRESETS, UNMEASURED_PRESET_COF } from "../swervePresets";
 import { configuredWheelCof, WHEEL_TREADS } from "../wheelTreads";
 import { DEFAULT_STRAFE_EFFICIENCY } from "../robotStore";
 import { mecanumMargin, mecanumWheelOffsetsSet, strafeEfficiency } from "../mecanum";
-import { robotConstantExpression } from "../constantBindings";
+import { normalizeRobotConstantBindings, robotConstantExpression } from "../constantBindings";
 import { DEFAULT_PID, DEFAULT_TOLERANCE_M, DEFAULT_TOLERANCE_RAD, keptCalls, REPEATED_MEMBERS, type KeptCall, type PidGains, type WrittenSource, type WrittenUnit } from "../tuning";
 import { applySpans, ChainEditConflict, editStatement, slotToken, statedPaths, type ChainSnapshot, type SnapshotSlot, type StatementSpan } from "./chainEdit";
 import type { PathLimitSources } from "../defaultLimits";
@@ -106,12 +106,15 @@ function inUnit(key: string, value: number, unit: WrittenUnit): string {
 /**
  * The text of a number the user changed, in the unit the team wrote it in. A
  * held variable belongs to the team's code and a value that has not moved
- * keeps its text. With no unit to keep, Tempo's spelling is used.
+ * keeps its text, as does a Python or C++ name of the constant the setting is
+ * still bound to, whose value the constants file gives. With no unit to keep,
+ * Tempo's spelling is used.
  */
 function writtenNumber(cfg: RobotConfig, lang: Lang, { values }: WrittenSource): (key: string, value: number, literal: string) => string {
   return (key, value, literal) => {
     const own = values[key];
     if (own?.held) return own.text;
+    if (own?.reference && normalizeRobotConstantBindings(cfg.constantBindings, cfg)?.[key]?.expression === own.reference) return own.text;
     const bound = robotConstantExpression(cfg, key, lang, "");
     if (own && sameValue(own.value, value) && (!bound || bound.replace(/\s/g, "") === own.text.replace(/\s/g, ""))) return own.text;
     if (bound) return literal;
@@ -252,12 +255,13 @@ function presetModule(cfg: RobotConfig, motor: MotorFns, slip: number, derived: 
  * radius the code states, rounded down to the written precision: the bindings
  * warn about a 12 V speed above the model's free speed, and rounding to nearest
  * lands above it half the time. The model is the one the connected project's
- * WPILib has (`projectDriveMotor`).
+ * WPILib has, or with no connected project the slowest the supported releases
+ * have (`statedFreeSpeedRadPerSec`).
  */
 export function statedDriveSpeed(cfg: RobotConfig, derived: DerivedConstraints): string {
   if (cfg.driveSpeedAt12V?.trim()) return r(derived.driveSpeedAt12VMps);
   const freeSpeed = (motor: string, gearing: string, wheel: string) =>
-    projectDriveMotor(motor).freeSpeedRadPerSec / Number(storedNumber(parseDriveNumber(gearing), 4)) * Number(wheelNumber(parseLen(wheel)));
+    statedFreeSpeedRadPerSec(motor) / Number(storedNumber(parseDriveNumber(gearing), 4)) * Number(wheelNumber(parseLen(wheel)));
   const module = cfg.modules[0];
   const speed = cfg.drivetrainType === "differential"
     ? Math.min(...[cfg.differential.left, cfg.differential.right].map((side) => freeSpeed(side.motor, side.gearing, side.wheel || "3 in")))

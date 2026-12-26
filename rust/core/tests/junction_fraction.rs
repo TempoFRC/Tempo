@@ -116,6 +116,7 @@ fn config() -> AutoRuntimeConfig {
         plan_wait_s: tempo_core::auto_runtime::PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,
@@ -193,6 +194,7 @@ fn straight_config(caps: Vec<f64>) -> ReplannerConfig {
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     }
 }
@@ -642,10 +644,17 @@ fn detoured_waypoint_carries_the_routed_approach_speed() {
                         "{first_arrival:?}"
                     );
                     assert!(first_arrival.velocity.magnitude() <= 0.7 * 5.45 + 1e-9);
+                    // a robot handed the leg 3 cm along its curve has turned
+                    // with the curve, and keeps the speed
+                    assert!(
+                        (first_arrival.velocity.magnitude() - first_departure.velocity.magnitude())
+                            .abs()
+                            < 1e-8
+                    );
                     assert!(
                         (first_arrival.velocity.dx_m - first_departure.velocity.dx_m)
                             .hypot(first_arrival.velocity.dy_m - first_departure.velocity.dy_m)
-                            < 1e-8
+                            < 0.01
                     );
                     let heading = if alliance == Alliance::Blue {
                         -0.847

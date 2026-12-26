@@ -9,16 +9,11 @@ import { useRobotStore, DEFAULT_ROBOT } from "../robot/robotStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useBindingsStore } from "../bindings/bindingsStore";
 import { generatePathSource } from "../../code/codegen";
-import { saveTextFile } from "../../platform/saveFile";
 import { setWorkspaceActivity } from "../../workspace/activity";
 import { restoreCodeDrafts, captureCodeDrafts } from "../../tutorial/codeDrafts";
 import { TutorialRuntime } from "../../tutorial/runtime";
 import { PROGRESS_KEY } from "../../tutorial/progress";
 import { EditorShell } from "../../app/EditorShell";
-
-vi.mock("../../platform/saveFile", async (original) => ({
-  ...await original<typeof import("../../platform/saveFile")>(), saveTextFile: vi.fn(),
-}));
 
 const path: PathProject = {
   id: "depot-run", name: "Depot Run", createdAt: 0, updatedAt: 0,
@@ -34,7 +29,6 @@ describe("the path's Code mode", () => {
     vi.useFakeTimers();
     localStorage.clear();
     setWorkspaceActivity("workspace");
-    vi.mocked(saveTextFile).mockClear();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     useProjectStore.setState({ paths: { [path.id]: path }, autos: {}, hydrated: true });
     useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT), hydrated: true });
@@ -101,7 +95,6 @@ describe("the path's Code mode", () => {
       fireEvent.click(button);
     }
     expect(writeText).not.toHaveBeenCalled();
-    expect(saveTextFile).not.toHaveBeenCalled();
     if (phase === "invalid") changeCode(editor, valid);
     act(() => vi.advanceTimersByTime(200));
     expect(codeValue(editor)).toBe(valid);
@@ -340,7 +333,7 @@ describe("the path's Code mode", () => {
     expect(codeValue(editor)).toContain(".limits(4.5, 3, 8.1)");
   });
 
-  it("refreshes preset code when configured caps or robot hardware change", () => {
+  it("refreshes preset code when robot hardware or configured caps change", () => {
     const presetPath: PathProject = { ...path, waypoints: path.waypoints.map((w, index) => index === 0 ? w
       : { ...w, preset: "CAREFUL", inheritLimits: index > 1 }) };
     useSettingsStore.setState({ autoPathLimits: true });
@@ -348,27 +341,45 @@ describe("the path's Code mode", () => {
     render(<PathCodeMode issues={[]} active />);
     const editor = screen.getByLabelText("path code") as HTMLElement;
     expect(codeValue(editor)).toContain(".limits(4.79, 7.937, 7.937)");
-    act(() => useSettingsStore.setState({ autoPathLimits: false, maxV: 1, maxA: 1, maxC: 1 }));
-    expect(codeValue(editor)).not.toContain(".speed(");
-    expect(codeValue(editor)).toBe(generatePathSource(useEditorStore.getState().currentProject()!, "java").source);
-    const previous = codeValue(editor);
+    // CAREFUL takes 95% of the 12 V speed
     act(() => useRobotStore.setState({ config: { ...useRobotStore.getState().config, driveSpeedAt12V: "4.8" } }));
-    expect(codeValue(editor)).not.toBe(previous);
+    expect(codeValue(editor)).toContain(".limits(4.56, 7.937, 7.937)");
+    expect(codeValue(editor)).toBe(generatePathSource(useEditorStore.getState().currentProject()!, "java").source);
+    // under 1 / 1 / 1 defaults the level is the robot's own CAREFUL to the digit, and is named
+    act(() => useSettingsStore.setState({ autoPathLimits: false, maxV: 1, maxA: 1, maxC: 1 }));
+    expect(codeValue(editor)).toContain(".speed(Speed.CAREFUL)");
+    expect(codeValue(editor)).not.toContain(".limits(");
     expect(codeValue(editor)).toBe(generatePathSource(useEditorStore.getState().currentProject()!, "java").source);
   });
 
   it("refreshes limits when only one default source changes", () => {
+    // a path on the robot's defaults writes them where a leg without limits follows one with its own
+    useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: false }, maxV: 4, maxA: 3, maxC: 5 });
+    useEditorStore.getState().loadProject({ ...path, robotLimits: true, waypoints: path.waypoints.map((w, index) => index === 1 ? { ...w, maxVel: 1 } : w) });
+    render(<PathCodeMode issues={[]} active />);
+    const editor = screen.getByLabelText("path code") as HTMLElement;
+    expect(codeValue(editor)).toContain(".limits(4, 3, 5)");
+
+    act(() => useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: true } }));
+
+    expect(useSettingsStore.getState()).toMatchObject({ maxV: 4, maxA: 3, maxC: 5 });
+    // with a custom acceleration, the calculated centripetal limit is that acceleration
+    expect(codeValue(editor)).toContain(".limits(4, 3, 3)");
+    expect(codeValue(editor)).not.toContain(", 5)");
+    expect(codeValue(editor)).toBe(generatePathSource(useEditorStore.getState().currentProject()!, "java").source);
+  });
+
+  it("writes no limits for a path on the robot's defaults and keeps the entered defaults in the document", () => {
+    // a 20 m/s^2 centripetal default is above grip: the path runs the robot's Speed.FULL
     useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: false }, maxV: 4, maxA: 3, maxC: 20 });
     useEditorStore.getState().loadProject({ ...path, robotLimits: true });
     render(<PathCodeMode issues={[]} active />);
     const editor = screen.getByLabelText("path code") as HTMLElement;
-    expect(codeValue(editor)).toContain(".limits(4, 3, 20)");
-
-    act(() => useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: true } }));
-
-    expect(useSettingsStore.getState()).toMatchObject({ maxV: 4, maxA: 3, maxC: 20 });
     expect(codeValue(editor)).not.toContain(".limits(");
-    expect(codeValue(editor)).toBe(generatePathSource(useEditorStore.getState().currentProject()!, "java").source);
+    expect(useEditorStore.getState().currentProject()).toMatchObject({ maxV: 4, maxA: 3, maxC: 20, robotLimits: true });
+    act(() => useSettingsStore.setState({ maxV: 2.5 }));
+    expect(codeValue(editor)).not.toContain(".limits(");
+    expect(useEditorStore.getState().currentProject()).toMatchObject({ maxV: 2.5, maxA: 3, maxC: 20, robotLimits: true });
   });
 
   it.each(["java", "python", "cpp"])("saves a %s declaration name without renaming the saved path", (language) => {

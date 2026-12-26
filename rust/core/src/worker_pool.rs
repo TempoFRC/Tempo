@@ -2229,7 +2229,8 @@ pub(crate) fn spawn_below_the_loop(name: &str, work: impl FnOnce() + Send + 'sta
 static CONSOLE_QUIET: AtomicBool = AtomicBool::new(false);
 /// The warning codes whose console lines are dropped, one bit per
 /// [`crate::auto_log::WarningCode::code`] ([`set_console`]).
-static CONSOLE_SILENCED: AtomicU32 = AtomicU32::new(0);
+pub(crate) const DEFAULT_CONSOLE_SILENCED: u32 = 1 << crate::auto_log::WarningCode::PlanWait.code();
+static CONSOLE_SILENCED: AtomicU32 = AtomicU32::new(DEFAULT_CONSOLE_SILENCED);
 
 /// Drop console lines: every line but a fatal one when `quiet`, and the
 /// lines of each warning code whose bit `silenced` sets. A dropped line

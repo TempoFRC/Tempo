@@ -3,7 +3,10 @@ import { usePoseStore } from "./poseStore";
 import { usePoseEditorStore } from "./poseEditorStore";
 import { beginPoseGesture, cancelPoseGesture, endPoseGesture, movePoseLive, redoPose, trackPoseHistory, undoPose, usePoseHistoryStore } from "./poseHistory";
 import { useProjectStore, type PathProject } from "../../workspace/projectStore";
-import { useEditorStore } from "../paths/pathEditorStore";
+import { useEditorStore, type RotTarget } from "../paths/pathEditorStore";
+import { useAutoEditorStore } from "../autos/autoEditorStore";
+import { linkedTo } from "../autos/toLinks";
+import { findNode, type ToNode } from "../autos/tree";
 
 let stop = () => {};
 const past = () => usePoseHistoryStore.getState().past;
@@ -16,6 +19,7 @@ beforeEach(() => {
   usePoseEditorStore.setState({ selectedId: null, hoverId: null });
   useProjectStore.setState({ paths: {}, autos: {}, hydrated: true });
   useEditorStore.setState(useEditorStore.getInitialState(), true);
+  useAutoEditorStore.setState(useAutoEditorStore.getInitialState(), true);
   stop = trackPoseHistory();
 });
 afterEach(() => { stop(); vi.useRealTimers(); });
@@ -133,4 +137,50 @@ it("forgets the history and stops recording when tracking stops", () => {
   store().newPose("Tower");
   expect(past()).toHaveLength(0);
   stop = trackPoseHistory();
+});
+
+const aimAt = (poseId: string, x: number): RotTarget[] => [{ id: "aim", kind: "aim", segment: 1, at: 0, until: 1, aimX: x, aimY: 4, poseId }];
+const aiming = (poseId: string): PathProject => ({ ...linkedPath("none"), waypoints: [{ x: 1, y: 1, heading: "any" }, { x: 7, y: 1, heading: "any" }], rotTargets: aimAt(poseId, 4) });
+
+it("moves the aims at a landmark back when its move is undone", () => {
+  const landmark = store().newLandmark("Hub", { x: 4, y: 4 });
+  useProjectStore.setState({ paths: { a: aiming(landmark.id) } });
+  useEditorStore.setState({ pathId: "a", waypoints: aiming(landmark.id).waypoints, rotTargets: aimAt(landmark.id, 4) });
+  vi.advanceTimersByTime(2000);
+  store().updatePose(landmark.id, { x: 5 });
+  expect(useProjectStore.getState().paths.a.rotTargets![0]).toMatchObject({ aimX: 5, poseId: landmark.id });
+  undoPose();
+  expect(store().poses[landmark.id].x).toBe(4);
+  expect(useProjectStore.getState().paths.a.rotTargets![0]).toMatchObject({ aimX: 4, poseId: landmark.id });
+  expect(useEditorStore.getState().rotTargets[0]).toMatchObject({ aimX: 4, poseId: landmark.id });
+  redoPose();
+  expect(useProjectStore.getState().paths.a.rotTargets![0]).toMatchObject({ aimX: 5 });
+});
+
+it("aims at a deleted landmark again when the delete is undone", () => {
+  const landmark = store().newLandmark("Hub", { x: 4, y: 4 });
+  useProjectStore.setState({ paths: { a: aiming(landmark.id) } });
+  useEditorStore.setState({ pathId: "a", waypoints: aiming(landmark.id).waypoints, rotTargets: aimAt(landmark.id, 4) });
+  store().deletePose(landmark.id);
+  expect(useProjectStore.getState().paths.a.rotTargets![0]).toMatchObject({ poseId: null });
+  undoPose();
+  expect(useProjectStore.getState().paths.a.rotTargets![0]).toMatchObject({ poseId: landmark.id });
+  expect(useEditorStore.getState().rotTargets[0]).toMatchObject({ poseId: landmark.id });
+  redoPose();
+  expect(useProjectStore.getState().paths.a.rotTargets![0]).toMatchObject({ poseId: null });
+});
+
+it.each(["deleted", "made a landmark"] as const)("links drive-to steps again when a saved waypoint %s comes back on undo", (change) => {
+  const pose = store().newPose("Shot", { x: 4, y: 4, headingRad: 0.5 });
+  const auto = useProjectStore.getState().newAuto("Drive to shot");
+  useProjectStore.getState().updateAuto(auto.id, { root: { kind: "group", id: "root", type: "sequence",
+    children: [linkedTo({ kind: "to", id: "drive", x: 0, y: 0 }, pose)] } });
+  useAutoEditorStore.getState().loadAuto(auto.id);
+  if (change === "deleted") store().deletePose(pose.id); else store().setPoseKind(pose.id, "landmark");
+  const step = (root: unknown) => findNode(root as ToNode, "drive") as ToNode;
+  expect(step(useProjectStore.getState().autos[auto.id].root).poseId).toBeUndefined();
+  expect(step(useAutoEditorStore.getState().auto!.root).poseId).toBeUndefined();
+  undoPose();
+  expect(step(useProjectStore.getState().autos[auto.id].root)).toMatchObject({ poseId: pose.id, x: 4, y: 4, headingRad: 0.5 });
+  expect(step(useAutoEditorStore.getState().auto!.root)).toMatchObject({ poseId: pose.id });
 });

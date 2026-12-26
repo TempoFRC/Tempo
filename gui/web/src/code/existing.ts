@@ -14,10 +14,14 @@ const COMPOSER_PATTERNS: Record<CodeLang, RegExp> = {
   cpp: /\bauto\s+([A-Za-z_]\w*)\s*=\s*tempo::Composer\s*::/g,
 };
 
-/** keep offsets and newlines while excluding declarations inside literals and comments. */
-export function sourceMask(source: string, lang: CodeLang): { code: string; lineComments: Set<number> } {
+/**
+ * keep offsets and newlines while excluding declarations inside literals and comments.
+ * `literals` are the ranges of the string and character literals blanked.
+ */
+export function sourceMask(source: string, lang: CodeLang): { code: string; lineComments: Set<number>; literals: [start: number, end: number][] } {
   const code = source.split("");
   const lineComments = new Set<number>();
+  const literals: [number, number][] = [];
   const blank = (start: number, end: number) => {
     for (let i = start; i < end; i++) if (code[i] !== "\n") code[i] = " ";
   };
@@ -39,6 +43,7 @@ export function sourceMask(source: string, lang: CodeLang): { code: string; line
       const close = `)${raw[1]}"`;
       const end = source.indexOf(close, i + raw[0].length);
       i = end < 0 ? source.length : end + close.length;
+      literals.push([start, i]);
     } else if (source[i] === '"' || source[i] === "'") {
       const quote = source[i];
       if (lang === "cpp" && quote === "'" && /[0-9a-fA-F]/.test(source[i - 1] ?? "")
@@ -55,10 +60,11 @@ export function sourceMask(source: string, lang: CodeLang): { code: string; line
         if (source.startsWith(delimiter, i)) { i += delimiter.length; break; }
         i++;
       }
+      literals.push([start, Math.min(i, source.length)]);
     } else { i++; continue; }
     blank(start, i);
   }
-  return { code: code.join(""), lineComments };
+  return { code: code.join(""), lineComments, literals };
 }
 
 /** symbols a source file already declares, per kind. */
@@ -198,13 +204,81 @@ function cppSetlistEnd(code: string, symbol: string, declarationEnd: number): nu
 }
 
 /**
- * Each definition's statement with comments and whitespace removed, keyed by
+ * A Python statement's pieces as a formatter may respell them: without the
+ * parentheses that only wrap the assigned expression, and without a comma
+ * before a closing bracket. A comma that closes a parenthesized group stays,
+ * since it makes the group a tuple.
+ */
+function pythonSpelling(pieces: string[]): string[] {
+  const out: string[] = [];
+  /** per open bracket, whether a comma before its closer changes nothing: a call's or a subscript's, a list's or a dict's. */
+  const open: boolean[] = [];
+  for (const piece of pieces) {
+    if (piece === "(") open.push(/^[\w)\]]$/.test(out.at(-1) ?? ""));
+    else if (piece === "[" || piece === "{") open.push(true);
+    else if (")]}".includes(piece) && piece.length === 1) {
+      if (open.pop() && out.at(-1) === ",") out.pop();
+    }
+    out.push(piece);
+  }
+  for (;;) {
+    const assign = out.indexOf("=");
+    if (assign < 0 || out[assign + 1] !== "(" || out.at(-1) !== ")") return out;
+    let depth = 0, close = -1;
+    for (let i = assign + 1; i < out.length && close < 0; i++) {
+      if (out[i].length !== 1) continue;
+      if ("([{".includes(out[i])) depth++;
+      else if (")]}".includes(out[i]) && --depth === 0) close = i;
+    }
+    if (close !== out.length - 1) return out;
+    out.splice(close, 1);
+    out.splice(assign + 1, 1);
+  }
+}
+
+/**
+ * A statement as two versions of it are compared: comments and whitespace
+ * removed and string literals as written, since they name autos, zones and
+ * terrain. In Python, wrapping parentheses and trailing commas are no
+ * difference, so a file run through black or ruff format compares equal to
+ * the one written. `code` rewrites each run of code between literals first,
+ * with its whitespace still in place, which masks or renames a symbol without
+ * touching a literal that spells it.
+ */
+export function statementSpelling(text: string, lang: CodeLang, code: (run: string) => string = (run) => run): string {
+  const masked = sourceMask(text, lang);
+  const pieces: string[] = [];
+  const push = (run: string) => { for (const ch of code(run)) if (/\S/.test(ch)) pieces.push(ch); };
+  let at = 0;
+  for (const [start, end] of masked.literals) {
+    push(masked.code.slice(at, start));
+    pieces.push(text.slice(start, end));
+    at = end;
+  }
+  push(masked.code.slice(at));
+  return (lang === "python" ? pythonSpelling(pieces) : pieces).join("");
+}
+
+/**
+ * `text` without its whitespace, except inside string literals, which stay as
+ * written. Comments stay too. `code` rewrites each run between literals once
+ * its whitespace is gone.
+ */
+export function withoutWhitespace(text: string, lang: CodeLang, code: (run: string) => string = (run) => run): string {
+  let out = "", at = 0;
+  for (const [start, end] of sourceMask(text, lang).literals) {
+    out += code(text.slice(at, start).replace(/\s+/g, "")) + text.slice(start, end);
+    at = end;
+  }
+  return out + code(text.slice(at).replace(/\s+/g, ""));
+}
+
+/**
+ * Each definition's statement as `statementSpelling` compares it, keyed by
  * symbol. Two definitions with equal entries generate the same route.
  */
 export function definitionStatements(source: string, lang: CodeLang): Map<string, string> {
-  const { code } = sourceMask(source, lang);
-  return new Map([...definitionSources(source, lang)].map(([symbol, { start, end }]) =>
-    [symbol, code.slice(start, end).replace(/\s+/g, "")]));
+  return new Map([...definitionSources(source, lang)].map(([symbol, { text }]) => [symbol, statementSpelling(text, lang)]));
 }
 
 export type DefinitionState = "new" | "changed" | "same";

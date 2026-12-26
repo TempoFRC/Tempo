@@ -39,10 +39,13 @@ namespace {
 using setlist_test::Harness;
 using namespace std::chrono_literals;
 
-nlohmann::json table() {
-    std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/commandWorkflow.json");
-    EXPECT_TRUE(file.good()) << "tests/fixtures/api/commandWorkflow.json is missing";
-    return nlohmann::json::parse(file);
+const nlohmann::json& table() {
+    static const auto parsed = [] {
+        std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/commandWorkflow.json");
+        EXPECT_TRUE(file.good()) << "tests/fixtures/api/commandWorkflow.json is missing";
+        return nlohmann::json::parse(file);
+    }();
+    return parsed;
 }
 
 std::string message(const std::string& key) {
@@ -463,7 +466,7 @@ TEST_F(CommandWorkflowTest, ASetlistRunWatchesItsStatesThroughTheRoute) {
     autonomous.drive(from_two_two().to(6.0, 2.0).to(6.0, 4.0))
         .run_while(tempo::Condition::when([&flag] { return flag; }), [&starts] { ++starts; },
                    [&ends] { ++ends; })
-        .run(tempo::Condition::near(6.0, 3.0, 0.3), note("near"));
+        .run(tempo::Condition::near(6.0, 2.0, 0.3), note("near"));
     autonomous.start();
     for (loop_ = 0; loop_ < 2000 && !autonomous.is_finished(); ++loop_) {
         flag = (loop_ / 10) % 2 == 1;

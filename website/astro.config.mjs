@@ -51,7 +51,7 @@ const movedPages = {
 const redirects = {
   ...movedPages,
   '/learn/how-do-i/': '/',
-  '/learn/why-tempo/': '/',
+  '/learn/why-tempo/': '/why-tempo/',
   '/learn/cheat-sheet/': '/reference/',
   '/learn/understand/': '/contributing/architecture/',
   '/reference/overview/': '/reference/',

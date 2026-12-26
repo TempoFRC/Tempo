@@ -1,13 +1,14 @@
 //! a `fieldCenter` pack fixes the origin, the bounds and the flip pivot, and
 //! no axis direction. A field authored with its origin at the center and its
-//! axes turned 180 degrees about +Z (WPILib's proposed 2027 frame, +X toward
-//! the blue wall) is therefore an ordinary `fieldCenter` pack, and it must
+//! axes turned 180 degrees about +Z (WPILib's frame since 2027 beta 1, +X
+//! toward the blue wall) is therefore an ordinary `fieldCenter` pack, and it must
 //! behave as its corner-origin twin seen through that turn:
 //! `x' = L/2 - x`, `y' = W/2 - y`, `theta' = theta + pi`.
 //!
 //! the twin is `tests/fixtures/planning/fields/rebuilt2026Field.toml` and the
 //! turned copy is `rebuilt2026FieldCenter.toml` beside it, test data that no
-//! artifact bundles.
+//! artifact bundles. The last test holds the packs that artifacts do bundle,
+//! `assets/fields/*.toml` and `assets/fields/center/*.toml`, to the same rules.
 
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -40,8 +41,8 @@ fn center_text() -> String {
 }
 
 /// the corner frame -> the center frame.
-fn turn(p: Point2d) -> Point2d {
-    Point2d::new(LENGTH_M / 2.0 - p.x_m, WIDTH_M / 2.0 - p.y_m)
+fn turn(pack: &GamePack, p: Point2d) -> Point2d {
+    Point2d::new(pack.length_m / 2.0 - p.x_m, pack.width_m / 2.0 - p.y_m)
 }
 
 fn aabb(shape: &Shape) -> (Point2d, Point2d) {
@@ -96,9 +97,13 @@ fn near(a: Point2d, b: Point2d, tol: f64) -> bool {
 fn assert_elements_turn(corner: &GamePack, center: &GamePack) {
     let (from, to) = (elements(corner), elements(center));
     assert_eq!(from.len(), to.len(), "element count");
-    assert!(from.len() >= 15, "derived red copies are part of the check");
+    assert!(
+        from.iter()
+            .any(|(_, alliance, _)| *alliance == Alliance::Red),
+        "derived red copies are part of the check"
+    );
     for (id, alliance, (min, max)) in &from {
-        let (a, b) = (turn(*min), turn(*max));
+        let (a, b) = (turn(corner, *min), turn(corner, *max));
         let want_min = Point2d::new(a.x_m.min(b.x_m), a.y_m.min(b.y_m));
         let want_max = Point2d::new(a.x_m.max(b.x_m), a.y_m.max(b.y_m));
         let twin = to.iter().find(|(other, other_alliance, (lo, hi))| {
@@ -121,9 +126,9 @@ fn assert_flips_commute(corner: &GamePack, center: &GamePack) {
     ];
     for (x, y, theta) in poses {
         let flipped = corner.mirror_pose(Pose2d::new(x, y, theta));
-        let start = turn(Point2d::new(x, y));
+        let start = turn(corner, Point2d::new(x, y));
         let got = center.mirror_pose(Pose2d::new(start.x_m, start.y_m, theta + PI));
-        let want = turn(Point2d::new(flipped.x_m, flipped.y_m));
+        let want = turn(corner, Point2d::new(flipped.x_m, flipped.y_m));
         assert!(
             near(Point2d::new(got.x_m, got.y_m), want, GEOMETRY_TOL_M),
             "flip of ({x}, {y}): got ({}, {}), want ({}, {})",
@@ -222,7 +227,48 @@ fn config(pack: Arc<GamePack>, alliance: Alliance, end: Point2d) -> ReplannerCon
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
+    }
+}
+
+/// a drive from one point to another, in the corner frame.
+type Route = ((f64, f64), (f64, f64), Alliance);
+
+fn assert_routes_plan_alike(corner: &Arc<GamePack>, center: &Arc<GamePack>, routes: &[Route]) {
+    for &((sx, sy), (ex, ey), alliance) in routes {
+        let in_corner = Replanner::plan_route(
+            &config(Arc::clone(corner), alliance, Point2d::new(ex, ey)),
+            Point2d::new(sx, sy),
+        )
+        .unwrap_or_else(|| panic!("({sx}, {sy}) -> ({ex}, {ey}) plans on the corner twin"));
+        let in_center = Replanner::plan_route(
+            &config(
+                Arc::clone(center),
+                alliance,
+                turn(corner, Point2d::new(ex, ey)),
+            ),
+            turn(corner, Point2d::new(sx, sy)),
+        )
+        .unwrap_or_else(|| panic!("({sx}, {sy}) -> ({ex}, {ey}) plans on the center pack"));
+        let (t_corner, t_center) = (in_corner.duration_s(), in_center.duration_s());
+        assert!(
+            (t_corner - t_center).abs() < 1e-6,
+            "({sx}, {sy}) -> ({ex}, {ey}): {t_corner} s vs {t_center} s"
+        );
+        for i in 0..=200 {
+            let fraction = i as f64 / 200.0;
+            let a = turn(corner, in_corner.sample(t_corner * fraction).position);
+            let b = in_center.sample(t_center * fraction).position;
+            assert!(
+                near(a, b, 1e-6),
+                "({sx}, {sy}) -> ({ex}, {ey}) at {fraction}: ({}, {}) vs ({}, {})",
+                a.x_m,
+                a.y_m,
+                b.x_m,
+                b.y_m
+            );
+        }
     }
 }
 
@@ -239,34 +285,48 @@ fn the_same_physical_route_plans_alike_in_both_frames() {
         ((6.5, 0.8), (6.5, 7.2), Alliance::Blue),
         ((3.0, 2.5), (13.5, 5.5), Alliance::Blue),
     ];
-    for ((sx, sy), (ex, ey), alliance) in routes {
-        let in_corner = Replanner::plan_route(
-            &config(Arc::clone(&corner), alliance, Point2d::new(ex, ey)),
-            Point2d::new(sx, sy),
-        )
-        .unwrap_or_else(|| panic!("({sx}, {sy}) -> ({ex}, {ey}) plans on the corner twin"));
-        let in_center = Replanner::plan_route(
-            &config(Arc::clone(&center), alliance, turn(Point2d::new(ex, ey))),
-            turn(Point2d::new(sx, sy)),
-        )
-        .unwrap_or_else(|| panic!("({sx}, {sy}) -> ({ex}, {ey}) plans on the center pack"));
-        let (t_corner, t_center) = (in_corner.duration_s(), in_center.duration_s());
-        assert!(
-            (t_corner - t_center).abs() < 1e-6,
-            "({sx}, {sy}) -> ({ex}, {ey}): {t_corner} s vs {t_center} s"
-        );
-        for i in 0..=200 {
-            let fraction = i as f64 / 200.0;
-            let a = turn(in_corner.sample(t_corner * fraction).position);
-            let b = in_center.sample(t_center * fraction).position;
-            assert!(
-                near(a, b, 1e-6),
-                "({sx}, {sy}) -> ({ex}, {ey}) at {fraction}: ({}, {}) vs ({}, {})",
-                a.x_m,
-                a.y_m,
-                b.x_m,
-                b.y_m
-            );
-        }
+    assert_routes_plan_alike(&corner, &center, &routes);
+}
+
+#[test]
+fn the_bundled_packs_are_one_field_in_both_frames() {
+    let bundled = |path: &str| {
+        let path = format!("{}/../../assets/fields/{path}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("read {path}: {e}"));
+        Arc::new(parse_game_pack(&text).unwrap_or_else(|e| panic!("parse {path}: {e:?}")))
+    };
+    // each pack's routes pass its blue structure, its red one, and midfield.
+    let packs: [(&str, [Route; 3]); 3] = [
+        (
+            "rebuilt-2026",
+            [
+                ((1.5, 4.0), (7.0, 2.0), Alliance::Blue),
+                ((15.0, 7.0), (14.0, 1.0), Alliance::Red),
+                ((3.0, 2.5), (13.5, 5.5), Alliance::Blue),
+            ],
+        ),
+        (
+            "reefscape-2025",
+            [
+                ((2.5, 5.5), (6.5, 3.0), Alliance::Blue),
+                ((15.0, 5.5), (11.0, 3.0), Alliance::Red),
+                ((6.5, 2.0), (11.0, 6.5), Alliance::Blue),
+            ],
+        ),
+        (
+            "crescendo-2024",
+            [
+                ((1.5, 5.5), (7.5, 2.0), Alliance::Blue),
+                ((15.0, 5.5), (9.0, 2.0), Alliance::Red),
+                ((2.0, 2.0), (14.0, 6.5), Alliance::Blue),
+            ],
+        ),
+    ];
+    for (id, routes) in packs {
+        let corner = bundled(&format!("{id}.toml"));
+        let center = bundled(&format!("center/{id}.toml"));
+        assert_elements_turn(&corner, &center);
+        assert_flips_commute(&corner, &center);
+        assert_routes_plan_alike(&corner, &center, &routes);
     }
 }

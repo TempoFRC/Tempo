@@ -2,6 +2,7 @@ import { errorText, type QuantityText } from "../../units/measurements";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useRobotStore } from "../robot/robotStore";
 import { pathLimitsForCode } from "../robot/defaultLimits";
+import { activePackOrigin } from "../packs/packStore";
 import { sortedPoses, usePoseStore } from "../poses/poseStore";
 import { autosFileCode } from "../sync/syncPayload";
 import type { CodeDestinations } from "./destinations";
@@ -27,7 +28,7 @@ export function workspaceRobotFiles(destinations?: CodeDestinations, spelling?: 
   catch (cause) { error = errorText(cause); }
   const poses = sortedPoses(usePoseStore.getState().poses);
   const limits = pathLimitsForCode(settings, robot);
-  const format = { angleUnit: settings.angularUnit };
+  const format = { angleUnit: settings.angularUnit, origin: activePackOrigin() };
   let files: RobotCodeFile[] = [];
   const autosError = error;
   try { files = robotProjectFiles(robot, lang, settings.wpilibYear, destinations ?? settings.robotCode[lang], payload, poses, limits, format, spelling ?? configSpelling(destinations)); }

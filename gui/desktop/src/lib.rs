@@ -10,10 +10,12 @@ use std::time::Duration;
 use tauri::webview::PageLoadEvent;
 use tauri::Manager as _;
 
+mod close;
 mod code_sync;
 mod display_facts;
 #[cfg(target_os = "linux")]
 mod display_link;
+mod downloads;
 mod external_link;
 mod linux_display;
 mod path_picker;
@@ -52,27 +54,24 @@ macro_rules! editor_commands {
             display_facts::display_facts,
             updater::check_update,
             updater::install_update,
+            close::finish_save,
             smoke_report
         ]
     };
 }
 
-/// Resolve relative persistence names such as `tempo-packs-v3.json` under the
-/// app data directory, independent of the process's working directory.
-/// Robot-project saves supply a user-selected absolute path, which is unchanged.
-pub(crate) fn resolve_path(
-    app: &tauri::AppHandle,
+/// Resolve a persistence name such as `tempo-packs-v3.json` under the app data
+/// directory, independent of the process's working directory. An absolute
+/// path is refused.
+pub(crate) fn resolve_path<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
     path: &str,
 ) -> Result<std::path::PathBuf, String> {
-    let p = std::path::Path::new(path);
-    if p.is_absolute() {
-        return Ok(p.to_path_buf());
-    }
     let base = app
         .path()
         .app_data_dir()
         .map_err(|e| format!("no app data dir: {e}"))?;
-    resolve_under(&base, p)
+    resolve_under(&base, std::path::Path::new(path))
 }
 
 /// Join a relative persistence name to the app data directory. Reject parent
@@ -96,25 +95,127 @@ fn resolve_under(
     Ok(base.join(relative))
 }
 
-/// write `contents` to `path`: generated code saved into a robot project, and
-/// the editor's own persistence. Returns an error string the editor surfaces.
+/// Write `contents` to the editor's persistence file `path`, a name under the
+/// app data directory. Returns an error string the editor surfaces.
 #[tauri::command]
-fn write_file(app: tauri::AppHandle, path: String, contents: String) -> Result<(), String> {
-    if std::path::Path::new(&path).is_absolute() {
-        practice_project::guard_root(&app, &path)?;
-    }
-    let full = resolve_path(&app, &path)?;
-    if let Some(parent) = full.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(&full, contents).map_err(|e| format!("write {}: {e}", full.display()))
+async fn write_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    path: String,
+    contents: String,
+) -> Result<(), String> {
+    write_in_turn(resolve_path(&app, &path)?, contents).await
 }
 
-/// Read a file for sync, reopening or persistence, resolving its path as in `write_file`.
+/// One record file is read or replaced at a time, in the order asked. A write
+/// flushes to disk before its rename, and a read that follows it, as a reload
+/// right after an edit sends, has to find the new file.
+static FILE_TURN: tauri::async_runtime::Mutex<()> = tauri::async_runtime::Mutex::const_new(());
+
+async fn write_in_turn(full: std::path::PathBuf, contents: String) -> Result<(), String> {
+    let _turn = FILE_TURN.lock().await;
+    let shown = full.display().to_string();
+    // the flush to disk runs off the main thread, which draws the window.
+    tauri::async_runtime::spawn_blocking(move || replace_file(&full, &contents))
+        .await
+        .map_err(|e| format!("write {shown}: {e}"))?
+}
+
+async fn read_in_turn(full: std::path::PathBuf) -> Result<String, String> {
+    let _turn = FILE_TURN.lock().await;
+    let shown = full.display().to_string();
+    tauri::async_runtime::spawn_blocking(move || read_text(&full))
+        .await
+        .map_err(|e| format!("read {shown}: {e}"))?
+}
+
+/// Replace `full` with `contents` through a temporary file in the same folder
+/// and a rename, so a write that fails or is cut off leaves the previous file
+/// whole. The file keeps its permissions; a new one gets the default for new files.
+fn replace_file(full: &std::path::Path, contents: &str) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("write {}: {e}", full.display());
+    let parent = full
+        .parent()
+        .ok_or_else(|| format!("write {}: no parent folder", full.display()))?;
+    let _ = fs::create_dir_all(parent);
+    let kept = match fs::metadata(full) {
+        Ok(metadata) => Some(metadata.permissions()),
+        Err(_) => None,
+    };
+    if kept
+        .as_ref()
+        .is_some_and(|permissions| permissions.readonly())
+    {
+        return Err(failed(std::io::ErrorKind::PermissionDenied.into()));
+    }
+    let mut pending = tempfile::Builder::new();
+    pending.prefix(WRITE_PREFIX);
+    #[cfg(unix)]
+    {
+        // the mode fs::write gives a new file: the process umask applies to it.
+        use std::os::unix::fs::PermissionsExt as _;
+        pending.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut pending = pending.tempfile_in(parent).map_err(failed)?;
+    pending.write_all(contents.as_bytes()).map_err(failed)?;
+    if let Some(permissions) = kept {
+        pending
+            .as_file()
+            .set_permissions(permissions)
+            .map_err(failed)?;
+    }
+    pending.as_file().sync_all().map_err(failed)?;
+    pending.persist(full).map_err(|e| failed(e.error))?;
+    Ok(())
+}
+
+/// What the name of a write's temporary file starts with.
+const WRITE_PREFIX: &str = ".tempo-write-";
+
+/// How long a write's temporary file has to sit untouched before the start-up
+/// sweep takes it for abandoned. No write runs that long, so the file of a
+/// write in progress in another copy of the app is left alone.
+const ABANDONED_WRITE: Duration = Duration::from_secs(60);
+
+/// Remove the temporary files that writes left in `folder` when the app ended
+/// before their rename. Each is as large as the record it was written for.
+fn sweep_abandoned_writes(folder: &std::path::Path) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let abandoned = entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(WRITE_PREFIX)
+            && entry.metadata().is_ok_and(|metadata| {
+                metadata.is_file()
+                    && metadata
+                        .modified()
+                        .ok()
+                        .and_then(|modified| modified.elapsed().ok())
+                        .is_some_and(|age| age > ABANDONED_WRITE)
+            });
+        if abandoned {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// Read the editor's persistence file `path`, resolved as in `write_file`.
 #[tauri::command]
-fn read_file(app: tauri::AppHandle, path: String) -> Result<String, String> {
-    let full = resolve_path(&app, &path)?;
-    fs::read_to_string(&full).map_err(|e| format!("read {}: {e}", full.display()))
+async fn read_file<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    path: String,
+) -> Result<String, String> {
+    read_in_turn(resolve_path(&app, &path)?).await
+}
+
+/// The error keeps the system's own text. The page takes a record for
+/// missing only when it reads `(os error 2)` or `(os error 3)` there
+/// (`loadPersistedChecked` in web/src/workspace/persist.ts), and refuses to
+/// start on any other failure.
+fn read_text(full: &std::path::Path) -> Result<String, String> {
+    fs::read_to_string(full).map_err(|e| format!("read {}: {e}", full.display()))
 }
 
 // CI smoke test
@@ -226,6 +327,7 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
         .initialization_script(format!(
             "window.__TEMPO_DISPLAY__ = Object.freeze({{ browserColorFilter: {page_filter} }});"
         ))
+        .on_download(downloads::on_download)
         .build()?;
     #[cfg(target_os = "linux")]
     let handle = window.gtk_window();
@@ -253,6 +355,33 @@ fn create_main_window(app: &tauri::App) -> tauri::Result<()> {
     )
 }
 
+/// Whether this launch hands over to a copy of the app that is already
+/// running. Every window saves whole workspace records into the one app data
+/// directory, so a second copy would overwrite the first one's work. A smoke
+/// launch always loads its own page, because its exit code is the verdict.
+/// On Linux the guard is the session bus, and tauri-plugin-single-instance
+/// 2.4.5 panics on a bus address it cannot parse, so such a launch runs
+/// unguarded.
+fn guards_single_instance(smoke: bool) -> bool {
+    if smoke {
+        return false;
+    }
+    #[cfg(target_os = "linux")]
+    if zbus::Address::session().is_err() {
+        return false;
+    }
+    true
+}
+
+/// Bring the main window forward for a second launch of the app.
+fn focus_main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // webkit2gtk's DMA-BUF renderer dies with a Wayland protocol error (Gdk
@@ -270,7 +399,17 @@ pub fn run() {
 
     let smoke = std::env::var_os(SMOKE_ENV).is_some();
 
-    let builder = tauri::Builder::default().on_page_load(move |webview, payload| {
+    let builder = tauri::Builder::default();
+    // Registered first, so a second launch ends before another plugin or the
+    // window starts.
+    let builder = if guards_single_instance(smoke) {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            focus_main_window(app)
+        }))
+    } else {
+        builder
+    };
+    let builder = builder.on_page_load(move |webview, payload| {
         if matches!(payload.event(), PageLoadEvent::Started) && webview.label() == "main" {
             practice_project::on_page_load(webview.app_handle(), payload.url());
         }
@@ -287,7 +426,21 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(practice_project::PracticeProject::default())
         .manage(updater::PendingUpdate::default())
+        .manage(downloads::Downloads::default())
+        .manage(close::PendingClose::default())
+        .manage(close::PageSaves::default())
+        .on_window_event(move |window, event| {
+            // a smoke launch ends through its own exit code and never waits.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if !smoke && close::hold(window) {
+                    api.prevent_close();
+                }
+            }
+        })
         .setup(move |app| {
+            if let Ok(folder) = app.path().app_data_dir() {
+                sweep_abandoned_writes(&folder);
+            }
             practice_project::sweep_on_start(app.handle());
             create_main_window(app)?;
             zoom::restore(app.handle());
@@ -325,7 +478,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_under;
+    use super::{read_file, read_text, replace_file, resolve_under, write_file};
     use std::path::Path;
     use tauri::ipc::Origin;
 
@@ -352,6 +505,232 @@ mod tests {
         );
     }
 
+    /// Names the file the child process of
+    /// `a_write_cut_off_part_way_keeps_the_previous_file` writes.
+    #[cfg(unix)]
+    const CUT_OFF_WRITE: &str = "TEMPO_TEST_CUT_OFF_WRITE";
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_cut_off_part_way_keeps_the_previous_file() {
+        const SAVED: &str = r#"{"version":1,"commands":[{"id":"shoot"}]}"#;
+        if let Some(file) = std::env::var_os(CUT_OFF_WRITE) {
+            // The child: no file of this process grows past 1 KiB, so the
+            // write fails after its first kilobyte the way a full disk fails it.
+            unsafe {
+                libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+                let limit = libc::rlimit {
+                    rlim_cur: 1024,
+                    rlim_max: 1024,
+                };
+                assert_eq!(libc::setrlimit(libc::RLIMIT_FSIZE, &limit), 0);
+            }
+            let result = replace_file(Path::new(&file), &"x".repeat(8192));
+            assert!(result.is_err(), "{result:?}");
+            return;
+        }
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("tempo-bindings-v1.json");
+        std::fs::write(&file, SAVED).unwrap();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::a_write_cut_off_part_way_keeps_the_previous_file",
+            ])
+            .env(CUT_OFF_WRITE, &file)
+            .output()
+            .unwrap();
+        assert!(
+            child.status.success(),
+            "{}",
+            String::from_utf8_lossy(&child.stdout)
+        );
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), SAVED);
+        let left: Vec<_> = std::fs::read_dir(folder.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["tempo-bindings-v1.json"]);
+    }
+
+    /// A reload right after an edit reads the record while its write is still
+    /// flushing. The read has to wait for that write, or the page loads the
+    /// older file and its next save replaces the edit.
+    #[test]
+    fn a_read_waits_for_the_write_in_progress_and_finds_what_it_wrote() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("tempo-paths-v2.json");
+        std::fs::write(&file, "older").unwrap();
+        // a write in progress holds the turn until its rename is done.
+        let writing = tauri::async_runtime::block_on(super::FILE_TURN.lock());
+        let reader = std::thread::spawn({
+            let file = file.clone();
+            move || tauri::async_runtime::block_on(super::read_in_turn(file))
+        });
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        assert!(!reader.is_finished());
+        replace_file(&file, "newer").unwrap();
+        drop(writing);
+        assert_eq!(reader.join().unwrap().unwrap(), "newer");
+        // through the same turn, a write and the read after it.
+        tauri::async_runtime::block_on(async {
+            super::write_in_turn(file.clone(), "newest".into())
+                .await
+                .unwrap();
+            assert_eq!(super::read_in_turn(file.clone()).await.unwrap(), "newest");
+        });
+        let missing = folder.path().join("tempo-poses-v1.json");
+        let error = tauri::async_runtime::block_on(super::read_in_turn(missing)).unwrap_err();
+        assert!(error.contains("(os error 2)"), "{error}");
+    }
+
+    #[test]
+    fn a_start_removes_the_temporary_files_abandoned_writes_left() {
+        let folder = tempfile::tempdir().unwrap();
+        let at = |name: &str| folder.path().join(name);
+        let aged = |name: &str| {
+            let file = std::fs::OpenOptions::new()
+                .write(true)
+                .open(at(name))
+                .unwrap();
+            file.set_modified(std::time::SystemTime::now() - 2 * super::ABANDONED_WRITE)
+                .unwrap();
+        };
+        for name in [
+            ".tempo-write-abandoned",
+            ".tempo-write-in-progress",
+            "tempo-paths-v2.json",
+            "tempo-paths-v2.damaged-1733.json",
+        ] {
+            std::fs::write(at(name), "{}").unwrap();
+        }
+        aged(".tempo-write-abandoned");
+        aged("tempo-paths-v2.json");
+        aged("tempo-paths-v2.damaged-1733.json");
+        std::fs::create_dir(at(".tempo-write-folder")).unwrap();
+        super::sweep_abandoned_writes(folder.path());
+        let mut left: Vec<_> = std::fs::read_dir(folder.path())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        left.sort();
+        assert_eq!(
+            left,
+            [
+                ".tempo-write-folder",
+                ".tempo-write-in-progress",
+                "tempo-paths-v2.damaged-1733.json",
+                "tempo-paths-v2.json",
+            ]
+        );
+        // a folder that does not exist yet, as on a first start.
+        super::sweep_abandoned_writes(&at("missing"));
+    }
+
+    #[test]
+    fn a_missing_file_reads_as_the_error_the_page_takes_for_no_record() {
+        let folder = tempfile::tempdir().unwrap();
+        for missing in [
+            folder.path().join("tempo-bindings-v1.json"),
+            folder.path().join("no-folder").join("tempo-paths-v2.json"),
+        ] {
+            let error = read_text(&missing).unwrap_err();
+            assert!(
+                error.contains("(os error 2)") || error.contains("(os error 3)"),
+                "{error}"
+            );
+        }
+        // a file that exists and cannot be read as text is another error.
+        let binary = folder.path().join("tempo-paths-v2.json");
+        std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
+        let error = read_text(&binary).unwrap_err();
+        assert!(
+            !error.contains("(os error 2)") && !error.contains("(os error 3)"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_write_replaces_the_file_and_creates_its_folder() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("data").join("tempo-paths-v2.json");
+        replace_file(&file, "first").unwrap();
+        replace_file(&file, "second").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "second");
+        // the page empties a record it set aside.
+        replace_file(&file, "").unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "");
+        assert_eq!(
+            std::fs::read_dir(file.parent().unwrap()).unwrap().count(),
+            1
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_keeps_the_file_mode_and_refuses_a_read_only_file() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let folder = tempfile::tempdir().unwrap();
+        let usual = folder.path().join("usual.json");
+        std::fs::write(&usual, "").unwrap();
+        let file = folder.path().join("tempo-paths-v2.json");
+        replace_file(&file, "first").unwrap();
+        assert_eq!(mode(&file), mode(&usual));
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
+        replace_file(&file, "second").unwrap();
+        assert_eq!(mode(&file), 0o600);
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).unwrap();
+        assert!(replace_file(&file, "third").is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "second");
+    }
+
+    /// The shell's file-drop target replaces WebView2's own drop handling on
+    /// Windows, which stops HTML5 drag and drop in the page: the Home cards
+    /// and the waypoint rows.
+    #[test]
+    fn the_main_window_leaves_drag_and_drop_to_the_page() {
+        let context: tauri::Context<tauri::Wry> = tauri::generate_context!();
+        let main = context
+            .config()
+            .app
+            .windows
+            .iter()
+            .find(|window| window.label == "main")
+            .unwrap();
+        assert!(!main.drag_drop_enabled);
+    }
+
+    #[test]
+    fn a_smoke_launch_runs_beside_a_copy_that_is_already_open() {
+        assert!(!super::guards_single_instance(true));
+    }
+
+    #[test]
+    fn the_file_commands_refuse_a_path_outside_the_app_data_directory() {
+        let app = tauri::test::mock_builder()
+            .build(tauri::generate_context!())
+            .unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let kept = folder.path().join("notes.txt");
+        std::fs::write(&kept, "team notes").unwrap();
+        let new = folder.path().join("new.txt");
+        for target in [&kept, &new] {
+            let path = target.to_str().unwrap().to_owned();
+            let read =
+                tauri::async_runtime::block_on(read_file(app.handle().clone(), path.clone()));
+            assert!(read.is_err(), "{}", target.display());
+            let written = tauri::async_runtime::block_on(write_file(
+                app.handle().clone(),
+                path,
+                "from the page".into(),
+            ));
+            assert!(written.is_err(), "{}", target.display());
+        }
+        assert_eq!(std::fs::read_to_string(&kept).unwrap(), "team notes");
+        assert!(!new.exists());
+    }
+
     #[test]
     fn bare_names_and_subdirectories_resolve_under_the_base() {
         let base = Path::new("/data/tempo");
@@ -367,6 +746,17 @@ mod tests {
             resolve_under(base, Path::new("./a/./b.json")).unwrap(),
             Path::new("/data/tempo/a/b.json")
         );
+        // the copies the page keeps of a record it could not read or set aside.
+        for name in [
+            "tempo-bindings-v1.damaged-1733.json",
+            "tempo-paths-v2.set-aside-1733.json",
+            "tempo-paths-v2.browser-copy-1733.json",
+        ] {
+            assert_eq!(
+                resolve_under(base, Path::new(name)).unwrap(),
+                base.join(name)
+            );
+        }
     }
 
     #[test]

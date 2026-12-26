@@ -180,6 +180,35 @@ TEST(Background, ATaskDiscardedWhileItRunsCleansUpOnItsOwnThread) {
     EXPECT_EQ(cleaned_on, worker);
 }
 
+TEST(Background, DiscardingARunningTaskTwiceKeepsTheFirstCleanup) {
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool started = false;
+    bool release = false;
+    auto running = submit_background([&] {
+        std::unique_lock lock(mutex);
+        started = true;
+        changed.notify_all();
+        changed.wait_for(lock, std::chrono::seconds(10), [&] { return release; });
+    });
+    {
+        std::unique_lock lock(mutex);
+        ASSERT_TRUE(changed.wait_for(lock, std::chrono::seconds(10), [&] { return started; }));
+    }
+    std::atomic<bool> cleaned{false};
+    running->discard([&] { cleaned = true; });
+    running->discard({});
+    {
+        std::lock_guard lock(mutex);
+        release = true;
+    }
+    changed.notify_all();
+    for (int i = 0; i < 10000 && !cleaned.load(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    EXPECT_TRUE(cleaned.load()) << "a second discard dropped the cleanup";
+}
+
 TEST(Background, APromotedTaskRunsOnTheUrgentHelper) {
     Busy busy;
     std::thread::id ran_on;

@@ -2,7 +2,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { navigate } from "../../app/router";
 import { InfoHint } from "../../components/InfoHint";
-import { isTauri, openExternalUrl } from "../../platform/tauriBridge";
+import { isTauri } from "../../platform/tauriBridge";
+import { openLink } from "../../platform/externalLink";
 import { useWorkspaceActivity } from "../../workspace/activity";
 import { fileLocation, insertedAutosFile, placement } from "../robotCode/where";
 import { trackingKey, writtenFile } from "../robotCode/writtenFiles";
@@ -132,7 +133,7 @@ export function DiscoveryStatus({ discovery }: { discovery: ProjectDiscovery }) 
     <span role="status" className="binding-discovery__state">{state === "ready" && <Icon name="check" size={14} className="binding-discovery__ok" />}{label}</span>
     {(state === "unconfigured" || problems.length > 0) && <InfoHint text={problems.join("\n") || "Choose the robot project on the Code screen."} />}
     {discovery.setup && <a className="binding-discovery__link" href={ANNOTATION_SETUP_URL} target="_blank" rel="noreferrer"
-      onClick={(event) => { event.preventDefault(); void openExternalUrl(event.currentTarget.href).catch(() => undefined); }}>Setup guide</a>}
+      onClick={(event) => { event.preventDefault(); openLink(event.currentTarget.href); }}>Setup guide</a>}
     <a className="binding-discovery__link" href="#code" title="The Code screen chooses the robot project Tempo reads"
       onClick={(event) => { event.preventDefault(); navigate({ view: "code" }); }}>Scan settings</a>
   </div>;

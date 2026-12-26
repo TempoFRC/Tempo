@@ -84,7 +84,12 @@ def _drive_plain_route(loops):
     """the commands of a route's first ``loops`` ticks from its start, on the active pack."""
     from tempo import Composer
     from tempo._geometry import _Point, _Pose
-    route = Composer.start_at(_Pose(3.0, 2.0, 0.0)).to(_Point(6.5, 2.4))
+    from tempo._wpilib_version import poses_from_field_center
+    start, end = _Pose(3.0, 2.0, 0.0), _Point(6.5, 2.4)
+    if poses_from_field_center():
+        # the bundled pack measures from the field center: a clear drive toward +X there.
+        start, end = _Pose(-6.5, -2.4, 0.0), _Point(-3.0, -2.0)
+    route = Composer.start_at(start).to(end)
     runtime = route._new_runtime_for_testing()
     try:
         start = runtime._runtime_start_pose()

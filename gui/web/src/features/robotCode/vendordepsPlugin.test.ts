@@ -22,10 +22,12 @@ function dist(files: Record<string, object | string>): string {
 it("reads the vendordep lines java/build.gradle defines", () => {
   const lines = readVendordeps(gradle, "/nonexistent");
   expect(lines.version).toMatch(/^\d+\.\d+\.\d+/);
-  expect(lines.bundles.map((bundle) => bundle.id)).toEqual(expect.arrayContaining(["alpha6", "alpha7", "alpha8"]));
+  expect(lines.bundles.map((bundle) => bundle.id)).toEqual(expect.arrayContaining(["alpha6", "alpha7", "alpha8", "beta1"]));
   expect(lines.bundles.find((bundle) => bundle.id === "alpha7")).toEqual({ id: "alpha7", wpilibVersion: "2027.0.0-alpha-7", fileName: "Tempo-wpilib2027-alpha7.json" });
   expect(lines.bundles.find((bundle) => bundle.id === "alpha8")).toEqual({ id: "alpha8", wpilibVersion: "2027.0.0-alpha-8", fileName: "Tempo-wpilib2027-alpha8.json" });
-  expect(lines.defaultBundle).toBe("alpha8");
+  expect(lines.bundles.find((bundle) => bundle.id === "beta1")).toEqual({ id: "beta1", wpilibVersion: "2027.1-1.0-beta", fileName: "Tempo-wpilib2027-beta1.json" });
+  expect(lines.wpilib2026Version).toMatch(/^2026\.\d+\.\d+$/);
+  expect(lines.defaultBundle).toBe("beta1");
   expect(lines.bundles.map((bundle) => bundle.id)).toContain(lines.defaultBundle);
   expect(lines.descriptors).toEqual({});
 });
@@ -34,7 +36,7 @@ it("carries each descriptor the vendordep output holds for build.gradle's versio
   const { version } = readVendordeps(gradle, "/nonexistent");
   const folder = dist({
     "vendordep/Tempo.json": { fileName: "Tempo.json", version, uuid: "4f4207fb-0f71-4b90-a5e6-03e0fe2782f3" },
-    "vendordep-wpilib2027-alpha7/Tempo-wpilib2027-alpha7.json": { fileName: "Tempo-wpilib2027-alpha7.json", version: "0.9.0-wpilib2027-alpha7",
+    "vendordep-wpilib2027-alpha7/Tempo-wpilib2027-alpha7.json": { fileName: "Tempo-wpilib2027-alpha7.json", version: "0.0.1-wpilib2027-alpha7",
       uuid: "8884b82a-83cb-48bf-af4f-aeb1e1c26884" },
     "vendordep-wpilib2027-alpha6/Tempo-wpilib2027-alpha6.json": "not json",
     "vendordep-wpilib2027-alpha1/Tempo-wpilib2027-alpha1.json": {},
@@ -43,7 +45,7 @@ it("carries each descriptor the vendordep output holds for build.gradle's versio
   expect(Object.keys(lines.descriptors)).toEqual(["Tempo.json"]);
   expect(JSON.parse(lines.descriptors["Tempo.json"]).version).toBe(version);
   expect(lines.skipped).toEqual(expect.arrayContaining([
-    expect.stringMatching(/^Tempo-wpilib2027-alpha7\.json: names 0\.9\.0/), "Tempo-wpilib2027-alpha6.json: not JSON",
+    expect.stringMatching(/^Tempo-wpilib2027-alpha7\.json: names 0\.0\.1/), "Tempo-wpilib2027-alpha6.json: not JSON",
     "vendordep-wpilib2027-alpha1: not a line in build.gradle"]));
 });
 

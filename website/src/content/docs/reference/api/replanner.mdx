@@ -1,16 +1,20 @@
 ---
 title: Replanner
-description: The low-level single-leg planner and follower for custom command wrappers, with its arguments, tick, completion and lifetime.
+description: Plan and follow one leg from a custom command, including timing, completion and cleanup.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-A `Replanner` plans one leg and follows it. Each tick it takes a measured pose and a
-timestamp, returns robot-relative speeds, and replans when the robot drifts. It doesn't
-schedule commands, require the drivetrain, reset odometry or drive motors. For a teleop
-target, use [point to point](/robot-code/point-to-point/), which requires the drivetrain
-and stops on release. Authored routes use [Composer](/reference/api/composer/).
+Call `tick` with the measured pose and a timestamp to get robot-relative
+speeds. The replanner updates the path when the robot drifts. Your code
+must reserve the drivetrain, send the speeds and [stop the robot](#tick).
+`Replanner` doesn't schedule commands or reset odometry.
+
+For a teleop target, [point to point](/robot-code/point-to-point/) requires
+the drivetrain and stops on release. Use [Composer](/reference/api/composer/)
+for authored routes.
 
 ## Building
 
@@ -70,10 +74,9 @@ auto replanner = tempo::Replanner::build(
 | Target | `Translation2d` | `Translation2d` or `(x, y)` | `frc::Translation2d` |
 | Start time | s | s | s |
 
-- Pass the alliance the robot runs as. Coordinates are used as given and aren't
-  mirrored, and every pack obstacle and avoid zone applies whichever alliance is
-  passed. C++ has no `from_driver_station()`, so pass the alliance your code reads
-  ([Alliance](/reference/api/alliance/#runtime-alliance)).
+- Pass the robot's alliance. Coordinates don't mirror, and all pack
+  obstacles and enabled avoid zones still apply. C++ has no
+  `from_driver_station()`; pass the [alliance read by robot code](/reference/api/alliance/#runtime-alliance).
 - Java and C++ only have the seven-argument form, which has no rotation targets, aims
   or turn-rate caps. Those are Composer options.
 - The pack's default avoid zones apply. Python's `build` takes more optional arguments
@@ -112,8 +115,9 @@ drive.RunVelocity(speeds);
   </Fragment>
 </CodeTabs>
 
-Call `tick` every 20 ms loop, with the same monotonic clock in seconds that gave the
-start time. It returns robot-relative `ChassisSpeeds` (`ChassisVelocities` on 2027).
+Call `tick` every 20 ms. Use the same monotonic clock as the start time,
+in seconds. The return type is robot-relative `ChassisSpeeds` on 2026
+and [`ChassisVelocities` on 2027](/getting-started/wpilib-years/).
 
 <LangOnly langs="python">
 

@@ -9,7 +9,7 @@ the source or assets they cover.
 | Editor | [MIT](../../gui/LICENSE-MIT), [Apache-2.0](../../gui/LICENSE-APACHE) |
 | Documentation site | [MIT](../../website/LICENSE-MIT), [Apache-2.0](../../website/LICENSE-APACHE) |
 | Robot examples and test robots | Each project's license; `tests/robot/java_sim` also carries [AdvantageKit](../../tests/robot/java_sim/AdvantageKit-License.md) and [WPILib](../../tests/robot/java_sim/WPILib-License.md) notices |
-| Editor field images (`gui/web/public/fields/field-{2024,2025,2026}.png`) | [PathPlanner MIT license](../../gui/web/public/fields/LICENSE-PathPlanner.txt). Unmodified `images/field{24,25,26}.png` from mjansen4857/pathplanner at `e02bbf31`; the notice ships in the web bundle and desktop installers under `LICENSES/` |
+| Editor field images (`gui/web/public/fields/field-{2024,2025,2026}.png`) | [PathPlanner MIT license](../../gui/web/public/fields/LICENSE-PathPlanner.txt). Unmodified `images/field{24,25,26}.png` from mjansen4857/pathplanner at `e02bbf31`, plus a copy of each turned 180 degrees (`field-<year>-center.png`); the notice ships in the web bundle and desktop installers under `LICENSES/` |
 | Inter fonts | [Shared font license](../../assets/fonts/inter/OFL.txt) |
 | Core math (`rust/core/src/portable_math/`) | [CORE-MATH](../../rust/core/LICENSES/core-math.txt) |
 | Offline vendordep bundles | Third-party Java libraries, unmodified from Maven Central: JNA (Apache-2.0 or LGPL-2.1-or-later) in every bundle; gson and error_prone_annotations (Apache-2.0) in the alpha-6 bundle. `maven/com/tempo/THIRD-PARTY-NOTICES.txt` in the zip names each with its license |

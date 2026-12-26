@@ -1,14 +1,16 @@
-import { practiceRealm } from "../../workspace/activity";
+import { practiceRealm, workspaceGeneration } from "../../workspace/activity";
 import { observePractice, practiceGeneration, practiceSignal } from "../../tutorial/signals";
 // the editing session of one path: loading it into the path editor store,
 // marking it open for code sync, the routed preview sent on the next task
 // after each edit, and the autosave into the workspace. The Paths page runs one, and a
 // view that edits a path in place runs the same one.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useBindingsStore } from "../bindings/bindingsStore";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { canSaveWorkspaceEdits, useBindingsStore } from "../bindings/bindingsStore";
+import { flushCodeBuffers } from "../../code/useCodeBuffer";
 import { usePackStore, selectActivePack } from "../packs/packStore";
-import { configuredAngularLimits } from "../robot/angularLimits";
+import { projectWpilibRelease, subscribeProjectWpilib } from "../robot/deriveConstraints";
 import { useRobotStore } from "../robot/robotStore";
+import { useSettingsStore } from "../settings/settingsStore";
 import { drivetrainPlanStamp } from "../robot/mecanum";
 import { useProjectStore } from "../../workspace/projectStore";
 import { usePlanner } from "../../planner/plannerContext";
@@ -16,8 +18,8 @@ import { isPlanStale } from "../../planner/planStamp";
 import { createPreviewScheduler } from "../../planner/previewScheduler";
 import { invalidateActivePackLoad, planPreviewRouted, previewFootprint } from "../../planner/routedPreviewCache";
 import { editorRoutedInputs } from "./editorPlanInputs";
-import { configuredRobotLimits } from "./pathLimits";
-import { currentEditorPlanStamp, useEditorStore } from "./pathEditorStore";
+import { configuredRobotLimits, robotAngularLimits } from "./pathLimits";
+import { currentEditorPlanStamp, downsamplePlan, useEditorStore } from "./pathEditorStore";
 
 /** how long edits settle before they are written to the workspace, ms. */
 export const AUTOSAVE_MS = 600;
@@ -52,7 +54,7 @@ export interface PathEditing {
 /**
  * edit the saved path `id` in the path editor store while mounted: load it,
  * hold it open (isPathOpen), plan it on the next task after each edit, and
- * write edits back 600 ms after they settle. A workspace import
+ * write edits back 600 ms after they settle, or at once on pagehide. A workspace import
  * loads it again from the new workspace; a path the workspace does not have
  * is never loaded or held open. Unmounting cancels the pending autosave; a
  * host that closes with edits pending calls `save`.
@@ -79,7 +81,13 @@ export function usePathEditing(id: string | null): PathEditing {
   const drivetrainType = useRobotStore((s) => s.config.drivetrainType);
   // track width for a differential drive, strafe efficiency and wheel lever arm for mecanum.
   const drivetrainStamp = useRobotStore((s) => drivetrainPlanStamp(s.config));
-  const robotLimitsStamp = useRobotStore((s) => JSON.stringify([configuredRobotLimits(s.config), configuredAngularLimits(s.config)]));
+  // what the plan takes from the robot beside its drivetrain and body: the limits it runs
+  // with and the preferred obstacle gap. The limits follow the default path limits and the
+  // connected project's WPILib release too.
+  const defaultLimits = useSettingsStore((s) => JSON.stringify([s.maxV, s.maxA, s.maxC, s.autoPathLimits]));
+  const wpilibRelease = useSyncExternalStore(subscribeProjectWpilib, projectWpilibRelease);
+  const robotLimitsStamp = useRobotStore((s) => JSON.stringify([configuredRobotLimits(s.config), robotAngularLimits(s.config),
+    s.config.obstacleMarginM ?? 0.10, defaultLimits, wpilibRelease]));
   const cmds = useBindingsStore((s) => s.bindings.commands);
   const exts = useRobotStore((s) => s.config.extensions ?? []);
   // pack + robot-footprint stamps: a change to either re-plans (and re-loads the pack).
@@ -121,6 +129,16 @@ export function usePathEditing(id: string | null): PathEditing {
     };
   }, [id, generation]);
 
+  const externalVersion = useProjectStore((s) => id ? s.externalPathVersions[id] ?? 0 : 0);
+  useEffect(() => {
+    const editor = useEditorStore.getState();
+    if (!id || editor.pathId !== id || editor.externalPathVersion === externalVersion) return;
+    const updated = useProjectStore.getState().paths[id];
+    if (!updated) return;
+    if (editor.dirty) useEditorStore.setState({ saveConflict: true });
+    else editor.loadProject(updated);
+  }, [id, externalVersion]);
+
   // completed previews retain their input stamp while newer coordinates wait.
   // context changes invalidate results from another document, field or robot.
   const topologyStamp = JSON.stringify(waypoints.map((waypoint) => waypoint.id));
@@ -144,11 +162,24 @@ export function usePathEditing(id: string | null): PathEditing {
     // flag, so an edit per frame does not render the page twice more per frame.
     if (blocked.current !== undefined || !isPlanStale(st.planStamp, stamp)) setPlanning(true);
     const generation = practiceGeneration();
+    const activity = workspaceGeneration();
+    const workspace = useProjectStore.getState().generation;
     // the plan, its stamp and the page's state change in one task, so they render once.
     const settle = () => setPlanning(stamp !== currentEditorPlanStamp());
     return planPreviewRouted(planner, editorRoutedInputs(st), undefined, pass).then(({ plan, routed, reason }) => {
       if (myId !== planSeq.current) return;
       useEditorStore.setState({ plan, planStamp: stamp });
+      const current = useEditorStore.getState();
+      const projects = useProjectStore.getState();
+      const path = current.pathId && current.pathId === st.pathId && current.openPathId === current.pathId
+        ? projects.paths[current.pathId] : undefined;
+      // Autosave can clear an old thumbnail before its matching preview finishes.
+      if (path?.thumb === null && plan && !current.dirty && !current.saveConflict && canSaveWorkspaceEdits()
+        && workspaceGeneration() === activity && projects.generation === workspace
+        && current.externalPathVersion === (projects.externalPathVersions[path.id] ?? 0)
+        && stamp === currentEditorPlanStamp()) {
+        projects.fillPathThumbnail(path, { samples: downsamplePlan(plan) });
+      }
       practiceSignal({ kind: "plan", generation, stamp, plan, routed, error: reason });
       setUnrouted(!routed);
       setUnroutedReason(reason);
@@ -188,6 +219,18 @@ export function usePathEditing(id: string | null): PathEditing {
     const handle = setTimeout(() => useEditorStore.getState().saveProject(), AUTOSAVE_MS);
     return () => clearTimeout(handle);
   }, [dirty, waypoints, avoidZones, disableZones, enableZones]);
+
+  // a page closed or reloaded inside the autosave delay writes the pending edits first,
+  // a Code view's buffered text among them.
+  useEffect(() => {
+    const flush = () => {
+      flushCodeBuffers();
+      const editor = useEditorStore.getState();
+      if (editor.dirty && canSaveWorkspaceEdits()) editor.saveProject();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, []);
 
   const retry = useCallback(() => {
     planSeq.current += 1;

@@ -1,6 +1,6 @@
 [[permission]]
 identifier = "allow-editor-commands"
-description = "Allows workspace persistence, code synchronization, path selection, the practice robot project, startup reporting, and release updates."
+description = "Allows workspace persistence, code synchronization, path selection, the practice robot project, startup reporting, release updates, and saving before the window closes or the app restarts."
 commands.allow = [
     "write_file",
     "read_file",
@@ -27,9 +27,10 @@ commands.allow = [
     "display_facts",
     "check_update",
     "install_update",
+    "finish_save",
 ]
 
 [[permission]]
 identifier = "allow-open-external-url"
-description = "Allows opening the approved donation and releases URLs in the system browser."
+description = "Allows opening the approved donation, releases and setup guide URLs in the system browser."
 commands.allow = ["open_external_url"]

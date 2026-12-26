@@ -6,6 +6,7 @@ import { defaultDestinations } from "../robotCode/destinations";
 import { ownFileDestinations } from "../../test/destinations";
 import { workspaceRobotFiles } from "../robotCode/workspaceFiles";
 import { usePoseStore, sortedPoses } from "./poseStore";
+import { useProjectStore } from "../../workspace/projectStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import type { Lang } from "../../planner/types";
 
@@ -148,6 +149,41 @@ describe("the Waypoints Code view", () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
+  it("copies edited source, keeps it on navigation and regeneration, and can reset", async () => {
+    const poses = usePoseStore.getState().poses;
+    useProjectStore.setState({ generation: useProjectStore.getState().generation + 1 });
+    const view = render(<View />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+    const draft = "/* custom waypoint export */\n";
+    fireEvent.change(screen.getByRole("textbox", { name: "Edit waypoints code" }), { target: { value: draft } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy" })); });
+    expect(writeText).toHaveBeenLastCalledWith(draft);
+    expect(usePoseStore.getState().poses).toBe(poses);
+    chooseLanguage("Python");
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    chooseLanguage("Java");
+    expect(screen.getByRole("textbox")).toHaveValue(draft);
+    view.unmount();
+    render(<View />);
+    expect(screen.getByRole("textbox")).toHaveValue(draft);
+    act(() => usePoseStore.setState({ poses: { ...poses, a: { ...poses.a, x: 9 } } }));
+    expect(screen.getByRole("textbox")).toHaveValue(draft);
+    expect(screen.getByText(/Generated code changed/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Reset to generated" }));
+    expect(shownFile()).toEqual(writtenFile("java").text);
+  });
+
+  it("does not expose a draft after another workspace replaces the project", () => {
+    const scope = useProjectStore.getState().generation + 1;
+    useProjectStore.setState({ generation: scope });
+    render(<View />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "/* original workspace */" } });
+    act(() => useProjectStore.setState({ generation: scope + 1 }));
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(shownFile()).toEqual(writtenFile("java").text);
+  });
+
   it("shows why a copy did not reach the clipboard and clears it on a language change", async () => {
     writeText.mockRejectedValueOnce(new Error("denied"));
     render(<View />);
@@ -241,6 +277,11 @@ describe("waypoints as members of a team class", () => {
         "public static final Translation2d HUB = new Translation2d(8.27, 4.035);",
       ].join("\n"),
     });
+  });
+
+  it.each([["java", "// Field poses in meters, field-center origin."], ["python", "# Field poses in meters, field-center origin."],
+    ["cpp", "// Field poses in meters, field-center origin."]] as const)("says where a field center pack measures from in %s", (lang, comment) => {
+    expect(poseMembers(library(), lang, "2027", { origin: "fieldCenter" }).body.split("\n")[0]).toBe(comment);
   });
 
   it("are Python constants of the class's module", () => {

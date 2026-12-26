@@ -1,15 +1,11 @@
 # How a route runs: core to bindings
 
-A route starts as builder calls in robot code, crosses the C ABI as two handles,
-runs inside the Rust core's auto runtime, and comes back each loop as three
-speeds, a status block and a list of fired hooks. Read this chapter before a
-change that spans a binding and the core, or when a bug could be on either side
-of `rust/core/src/ffi.rs`.
-
-The deep references stay where they are: [Architecture](architecture.md) for each
-core module, the [FFI contract](ffi-contract.md) for ABI rules and every block
-layout, [Wrapper policy](wrappers.md) for cross-language parity, and
-[Repository layout](repositoryLayout.md) for where each component lives.
+Robot code passes a route through the C ABI as two handles. Each loop,
+the Rust runtime returns three speeds, a status block and a list of fired
+hooks. To trace a bug across `rust/core/src/ffi.rs`, compare the
+[core modules](architecture.md), [ABI layouts](ffi-contract.md) and
+[binding behavior](wrappers.md). See [Repository layout](repositoryLayout.md)
+for the source directories.
 
 ## The path at a glance
 

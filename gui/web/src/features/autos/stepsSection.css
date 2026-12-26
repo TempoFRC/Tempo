@@ -73,7 +73,9 @@
 .auto-bar { position: relative; display: flex; gap: 2px; min-width: 0; touch-action: none; }
 .auto-bar[data-scrubbing] { cursor: grabbing; }
 .auto-bar__empty { flex: 1 1 auto; height: 28px; display: flex; align-items: center; color: var(--text-muted); font: var(--fs-small)/1 var(--font-ui); }
-.auto-bar__column { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 40px; }
+/* the column carries the segment's font so the `ch` in its flex basis (StepsSection) measures the segment's text. */
+.auto-bar__column { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 40px; font: var(--fw-medium) var(--fs-small)/1 var(--font-ui); }
+.auto-bar__column--check { max-width: 240px; }
 .auto-bar__seg { display: flex; align-items: center; gap: 6px; height: 28px; min-width: 0; padding: 0 8px; box-sizing: border-box;
   border: 0; border-radius: var(--radius-md); background: var(--surface-hover); color: var(--text-heading);
   font: var(--fw-medium) var(--fs-small)/1 var(--font-ui); white-space: nowrap; overflow: hidden; cursor: pointer; text-align: left; }
@@ -86,8 +88,7 @@
 .auto-bar__lane > .auto-bar__seg { flex: 1 1 auto; }
 .auto-bar__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .auto-bar__time { margin-left: auto; flex: 0 0 auto; color: var(--text-muted); font: var(--fs-micro)/1 var(--font-mono); }
-.auto-bar__branch { flex: 0 0 auto; width: auto; min-width: 60px; height: 22px; margin-left: auto; padding: 0 4px; border: 1px solid var(--tempo-line); border-radius: var(--radius-sm);
-  background: var(--surface-control); color: var(--text-heading); font: var(--fs-small)/1 var(--font-ui); }
+.auto-bar__branch.tempo-select { flex: 0 0 auto; height: 22px; margin-left: auto; padding: 0 6px; gap: 4px; border-radius: var(--radius-sm); }
 .auto-bar__playhead { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--tempo-white); cursor: grab; touch-action: none; z-index: 1; }
 .auto-bar__playhead::before { content: ""; position: absolute; inset: 0 -5px; }
 .auto-bar__playhead:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }

@@ -277,8 +277,9 @@ describe("the step bar and the playback row", () => {
     expect(bar("c")).toHaveAttribute("title", "Runs alongside Score; stopped when the leader finishes");
     expect(bar("w")).toHaveTextContent("Wait 1 s1 s");
     const column = (id: string) => bar(id).closest<HTMLElement>("[data-column]")!;
-    expect(column("d1").style.flex).toMatch(/^2 1 0/);
-    expect(column("lead").style.flex).toMatch(/^3 1 0/);
+    // each segment asks for its name's room first (segmentBasis), then grows by its time.
+    expect(column("d1").style.flex).toMatch(/^2 1 calc/);
+    expect(column("lead").style.flex).toMatch(/^3 1 calc/);
     expect(screen.getByTestId("playback-total")).toHaveTextContent(/^6\.000 s$/);
   });
 
@@ -291,12 +292,110 @@ describe("the step bar and the playback row", () => {
     expect(bar("w")).toHaveAttribute("data-hot");
   });
 
+  function layoutBar() {
+    render(<StepsOnly blocked={false} />);
+    const track = screen.getByTestId("playback-track");
+    Object.assign(track, { setPointerCapture: vi.fn() });
+    for (const [index, cell] of [...track.querySelectorAll<HTMLElement>("[data-column]")].entries()) {
+      cell.getBoundingClientRect = () => new DOMRect(index * 102, 0, 100, 28);
+    }
+    return track;
+  }
+
+  function pointer(target: Element, type: string, clientX: number, pointerId = 1) {
+    const event = new MouseEvent(type, { bubbles: true, clientX });
+    Object.defineProperty(event, "pointerId", { value: pointerId });
+    fireEvent(target, event);
+  }
+
+  it("holds the boundary in each gap while scrubbing across the steps and clamps outside the bar", () => {
+    const track = layoutBar();
+    pointer(bar("d1"), "pointerdown", 40);
+    for (const [x, time] of [[-1, 0], [50, 1], [101, 2], [152, 3.5], [203, 5], [254, 5.5], [310, 6]]) {
+      pointer(track, "pointermove", x);
+      expect(state().cursorS).toBeCloseTo(time);
+    }
+    pointer(track, "pointerup", 310);
+    expect(state().selectedNodeId).toBeNull();
+  });
+
+  it("locates a late step without measuring the entire bar or pausing an already paused auto", () => {
+    seed(Array.from({ length: 64 }, (_, i) => wait(`w${i}`)));
+    const track = layoutBar();
+    const reads = [...track.querySelectorAll<HTMLElement>("[data-column]")].map((cell) => vi.spyOn(cell, "getBoundingClientRect"));
+    pointer(bar("w0"), "pointerdown", 10);
+    const changed = vi.fn();
+    const stop = useAutoEditorStore.subscribe(changed);
+    pointer(track, "pointermove", 63 * 102 + 50);
+    stop();
+    pointer(track, "pointerup", 63 * 102 + 50);
+    expect(state().cursorS).toBeCloseTo(63.5);
+    expect(changed).toHaveBeenCalledTimes(1);
+    expect(reads.reduce((sum, read) => sum + read.mock.calls.length, 0)).toBeLessThanOrEqual(8);
+  });
+
+  it("ignores a hover after a press released off the bar", () => {
+    const track = layoutBar();
+    pointer(bar("d1"), "pointerdown", 40);
+    pointer(document.body, "pointerup", 40);
+    pointer(track, "pointermove", 152);
+    expect(state().cursorS).toBe(0);
+    expect(track.setPointerCapture).not.toHaveBeenCalled();
+  });
+
+  it.each(["pointercancel", "lostpointercapture", "blur"])("ends the scrub on %s", (cause) => {
+    const track = layoutBar();
+    pointer(bar("d1"), "pointerdown", 40);
+    pointer(track, "pointermove", 50);
+    expect(track).toHaveAttribute("data-scrubbing");
+    if (cause === "blur") fireEvent(window, new Event("blur"));
+    else pointer(track, cause, 50);
+    pointer(track, "pointermove", 152);
+    expect(track).not.toHaveAttribute("data-scrubbing");
+    expect(state().cursorS).toBeCloseTo(1);
+  });
+
+  it("keeps the drag with its pointer and accepts the first click on a parallel step after release", () => {
+    const track = layoutBar();
+    pointer(bar("d1"), "pointerdown", 40);
+    pointer(track, "pointermove", 80);
+    pointer(track, "pointerup", 80, 2);
+    pointer(track, "pointermove", 152);
+    expect(state().cursorS).toBeCloseTo(3.5);
+    pointer(track, "pointerup", 152);
+    expect(track).not.toHaveAttribute("data-scrubbing");
+    pointer(bar("c"), "pointerdown", 140);
+    pointer(bar("c"), "pointerup", 140);
+    fireEvent.click(bar("c"), { detail: 1 });
+    expect(state().selectedNodeId).toBe("c");
+  });
+
+  it("allows keyboard selection after the playhead is released without a click", () => {
+    const track = layoutBar();
+    pointer(screen.getByRole("slider", { name: "playback position" }), "pointerdown", 0);
+    pointer(track, "pointermove", 50);
+    pointer(track, "pointerup", 50);
+    fireEvent.click(bar("w"), { detail: 0 });
+    expect(state().selectedNodeId).toBe("w");
+  });
+
   it("names a step just selected until the playhead moves, and the step under the playhead from then on", () => {
     render(<AutoPage />);
     act(() => state().selectNode("w"));
     expect(screen.getByTestId("timeline-step")).toHaveTextContent("Step4 · Wait 1 s");
     act(() => state().setCursorS(1));
     expect(screen.getByTestId("timeline-step")).toHaveTextContent("Step1 · Pickup");
+  });
+
+  it("samples the pose once while scrubbing through a wait before the first drive", () => {
+    seed([wait("pause"), drive("d1")]);
+    state().setPlan("a", plan(2));
+    render(<StepsOnly blocked={false} />);
+    const sample = vi.spyOn(state().timeline, "poseAt");
+    act(() => state().setCursorS(0.5));
+    expect(sample).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("playback-stats")).toHaveTextContent(/Position.*1.000, 1.000 m.*Speed.*0.000 m\/s/);
+    sample.mockRestore();
   });
 
   it("reads the position, speed, time left and the total at the playhead, and goes back to the start", () => {
@@ -339,7 +438,14 @@ describe("the step bar and the playback row", () => {
   });
 });
 
-import { StepsSection } from "./StepsSection";
+import { StepsSection, segmentBasis } from "./StepsSection";
 function StepsOnly({ blocked }: { blocked: boolean }) {
   return <StepsSection blocked={blocked} />;
 }
+
+describe("segmentBasis", () => {
+  it("asks for a step's name up to a cap, then its time, swatch and padding", () => {
+    expect(segmentBasis("Pick a path", "", false)).toBe("calc(min(11ch, 120px) + 0ch + 16px)");
+    expect(segmentBasis("Drive to Depot", "0.7 s", true)).toBe("calc(min(14ch, 120px) + 5ch + 36px)");
+  });
+});

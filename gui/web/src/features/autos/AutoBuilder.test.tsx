@@ -76,6 +76,19 @@ describe("AutoBuilder", () => {
     expect(autoTools().getByRole("button", { name: "Mirror auto" })).toBeDisabled();
   });
 
+  it("writes an edit made inside the autosave delay when the page closes", () => {
+    const auto = useProjectStore.getState().newAuto("Close test");
+    act(() => useEditorStore.getState().setScreen({ view: "auto", id: auto.id }));
+    renderBuilder();
+    vi.useFakeTimers();
+    act(() => { useAutoEditorStore.getState().addWait(useAutoEditorStore.getState().auto!.root.id, 2); });
+    act(() => { vi.advanceTimersByTime(300); });
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    vi.useRealTimers();
+    expect(JSON.parse(localStorage.getItem("tempo.autos.v2")!)[auto.id].root.children).toHaveLength(1);
+    expect(useAutoEditorStore.getState().dirty).toBe(false);
+  });
+
   it("floats Undo, Redo and Mirror auto on the field, and counts what stops the code on the Code tab", () => {
     const a = useProjectStore.getState().newAuto("Header");
     act(() => useEditorStore.getState().setScreen({ view: "auto", id: a.id }));
@@ -530,15 +543,19 @@ describe("AutoBuilder", () => {
     await screen.findByText("Unable to plan route");
     expect(planPreview).not.toHaveBeenCalled();
     expect(useAutoEditorStore.getState().plans.has("route")).toBe(false);
-    expect(within(screen.getByTestId("plan-status")).getByRole("note")).toHaveAttribute("title", expect.stringContaining("Depot Run: Waypoint is inside the hub"));
+    expect(screen.getByTestId("plan-status")).toHaveTextContent("Depot Run: Waypoint is inside the hub");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(planRouted).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByTestId("plan-status")).toBeNull());
   });
 
-  it("clears a failed geometry preview instead of keeping a previous auto route", async () => {
-    useRobotStore.getState().setRobot({ autoAngularLimits: { velocity: false, acceleration: false },
-      maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 });
+  // Without a pack a swerve drive plans on an empty field with the routed planner, since it
+  // always turns under limits, and a tank plans the plain geometry preview.
+  it.each([
+    ["swerve", "planRouted"],
+    ["differential", "planPreview"],
+  ] as const)("clears a failed packless %s preview instead of keeping a previous auto route", async (drivetrainType, failing) => {
+    useRobotStore.getState().setRobot({ drivetrainType });
     const drive = path("route", "Depot Run", [1, 4, 0], [5, 4, 0]);
     useProjectStore.setState({ paths: { route: drive } });
     const auto = useProjectStore.getState().newAuto("Auto");
@@ -546,15 +563,19 @@ describe("AutoBuilder", () => {
       { kind: "composer", id: "drive", composerId: "route" },
     ] } });
     useEditorStore.getState().setScreen({ view: "auto", id: auto.id });
-    renderBuilder({ ...mockPlanner, planPreview: async () => { throw new Error("preview worker disconnected"); } });
+    const other = failing === "planRouted" ? "planPreview" : "planRouted";
+    const answered = vi.fn(async () => ({ samples: new Float64Array([0,1,4,0,0, 2,5,4,0,0]), stride: 5, count: 2, duration: 2 }));
+    renderBuilder({ ...mockPlanner, [failing]: async () => { throw new Error("preview worker disconnected"); }, [other]: answered });
     act(() => {
       useAutoEditorStore.getState().setPlan("route", { samples: new Float64Array([0,1,4,0,0, 2,5,4,0,0]), stride: 5, count: 2, duration: 2 });
       useAutoEditorStore.getState().setPlaying(true);
     });
     await screen.findByText("Unable to plan route");
-    expect(within(screen.getByTestId("plan-status")).getByRole("note")).toHaveAttribute("title", "Depot Run: preview worker disconnected");
+    expect(screen.getByTestId("plan-status")).toHaveTextContent("Unable to plan routeDepot Run: preview worker disconnectedChoose game pack");
     expect(useAutoEditorStore.getState().plans.has("route")).toBe(false);
     expect(screen.getByRole("button", { name: "Play auto" })).toBeDisabled();
+    // the failure is shown, not papered over with the other planner's plan
+    expect(answered).not.toHaveBeenCalled();
   });
 
   it.each(["empty", "removed"])("clears the auto preview when a referenced path is %s", async (change) => {
@@ -608,13 +629,13 @@ describe("AutoBuilder", () => {
     expect(planPreview).not.toHaveBeenCalled();
   });
 
-  // A packless preview with disabled angular caps uses geometry-only planning.
-  it("passes referenced path rotation targets into preview planning (packless fallback)", async () => {
-    useRobotStore.getState().setRobot({ autoAngularLimits: { velocity: false, acceleration: false },
-      maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 });
+  // Without a pack a swerve preview plans on an empty field, under the robot's angular limits.
+  it("passes referenced path rotation targets into preview planning without a pack", async () => {
     vi.useFakeTimers();
     const planPreview = vi.fn(async (_req: PlanRequest) => ({ samples: new Float64Array(), stride: 5, count: 0, duration: 0 }));
-    const planner: PlannerService = { ...mockPlanner, planPreview };
+    const planRouted = vi.fn(async (_req: RoutedPlanRequest) => ({ samples: new Float64Array(), stride: 5, count: 0, duration: 0 }));
+    const loadPack = vi.fn(mockPlanner.loadPack);
+    const planner: PlannerService = { ...mockPlanner, planPreview, planRouted, loadPack };
     useProjectStore.setState({
       paths: {
         p1: {
@@ -642,15 +663,19 @@ describe("AutoBuilder", () => {
     renderBuilder(planner);
     await act(async () => {
       vi.advanceTimersByTime(200);
-      // flush the ensure-pack (false) + planPreview microtask chain.
+      // flush the empty-field load + planRouted microtask chain.
       for (let i = 0; i < 8; i++) await Promise.resolve();
     });
-    expect(planPreview).toHaveBeenCalled();
-    const req = planPreview.mock.calls[0][0];
-    expect(req.kfSeg).toEqual([1]);
-    expect(req.kfAt).toEqual([0.4]);
-    expect(req.kfAngle[0]).toBeCloseTo(Math.PI / 2);
-    // the fallback surfaces the same status pill the path editor shows.
+    expect(planRouted).toHaveBeenCalled();
+    expect(planPreview).not.toHaveBeenCalled();
+    // the field it plans on is the empty one, not a game pack
+    expect(loadPack.mock.calls[0][0]).toContain('name = "Preview"');
+    const req = planRouted.mock.calls[0][0];
+    expect(req.keyframes).toHaveLength(1);
+    expect(req.keyframes![0]).toMatchObject({ seg: 1, at: 0.4 });
+    expect((req.keyframes![0] as { angle: number }).angle).toBeCloseTo(Math.PI / 2);
+    expect(req).toMatchObject({ max_angular_velocity_rad_s: 12.7776, max_angular_acceleration_rad_s2: 30.6012 });
+    // the status pill says no field was routed against, as the path editor's does.
     expect(screen.getByTestId("plan-status")).toHaveAttribute("data-state", "unrouted");
   });
 
@@ -1388,6 +1413,43 @@ describe("AutoBuilder", () => {
     expect(codeBadge()).toBeNull();
     expect(screen.queryByTestId("auto-problems")).toBeNull();
     expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
+  });
+
+  it("holds export for an auto that shares its name with another while autos go on the chooser, and keeps its code editable", () => {
+    const auto = useProjectStore.getState().newAuto("Score");
+    useProjectStore.getState().newAuto("Other");
+    act(() => { useAutoEditorStore.getState().loadAuto(auto.id); useAutoEditorStore.getState().addWait(auto.root.id, 1); useAutoEditorStore.getState().save(); });
+    const other = Object.values(useProjectStore.getState().autos).find((entry) => entry.name === "Other")!;
+    act(() => useEditorStore.getState().setScreen({ view: "auto", id: auto.id }));
+    renderBuilder();
+    expect(codeBadge()).toBeNull();
+    act(() => useProjectStore.getState().renameAuto(other.id, "Score"));
+    expect(codeBadge()).toBe("1");
+    openCode();
+    expect(screen.getByTestId("auto-problems")).toHaveTextContent(
+      'Two autos are named "Score", and the auto chooser on the robot takes one auto per name. Rename one of them.');
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: / code, editable$/ })).toBeInTheDocument();
+    const registered = useSettingsStore.getState().robotCode;
+    act(() => useSettingsStore.setState({ robotCode: { ...registered,
+      java: { homes: { autos: { path: "frc/robot/TempoPaths.java", kind: "file" } }, chooser: false } } }));
+    expect(codeBadge()).toBeNull();
+    act(() => useSettingsStore.setState({ robotCode: registered }));
+  });
+
+  it("holds export for a drive of a path with only its start waypoint", () => {
+    const lone: PathProject = { id: "lone", name: "Lone", createdAt: 0, updatedAt: 0, fieldLen: 16.541, fieldWid: 8.069,
+      maxV: 3, maxA: 3, maxC: 3, waypoints: [{ x: 2, y: 2, heading: { fixedRad: 0 } }] };
+    useProjectStore.setState({ paths: { lone } });
+    const auto = useProjectStore.getState().newAuto("Drives lone");
+    useProjectStore.getState().updateAuto(auto.id, { root: { kind: "group", id: auto.root.id, type: "sequence", children: [
+      { kind: "composer", id: "drive", composerId: "lone" }] } });
+    act(() => useEditorStore.getState().setScreen({ view: "auto", id: auto.id }));
+    renderBuilder();
+    expect(codeBadge()).toBe("1");
+    openCode();
+    expect(screen.getByTestId("auto-problems")).toHaveTextContent("Lone has only a start waypoint. Add a waypoint to drive to, or pick a different path.");
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
   });
 
   it("marks the step that runs a nested auto when an issue sits inside that auto", () => {

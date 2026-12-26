@@ -163,4 +163,28 @@ class PackSelectionTest {
         }
         assertThrows(IllegalArgumentException.class, () -> GamePack.bundled("../unknown"));
     }
+
+    /** a WPILib pose goes to Tempo as it is, so the pack uses the origin of that WPILib. */
+    @Test
+    void theBundledPacksUseThePoseOriginOfTheirWpilib() throws Exception {
+        var build = new java.util.Properties();
+        try (var stream = GamePack.class.getResourceAsStream("internal/wpilib-build.properties")) {
+            build.load(stream);
+        }
+        String wpilib = build.getProperty("wpilibVersion");
+        boolean center = !wpilib.startsWith("2026") && !wpilib.contains("alpha");
+        for (GamePacks id : GamePacks.values()) {
+            try (var pack = GamePack.bundled(id)) {
+                assertEquals(center, pack.isRotationallySymmetric(), id + " on WPILib " + wpilib);
+            }
+        }
+        try (var pack = Tempo.bundledGamePack()) {
+            assertEquals(center, pack.isRotationallySymmetric());
+        }
+        // the blue hub: 4.0 m from the blue wall, which is at x = 0 or at +length/2.
+        try (var pack = GamePack.bundled(GamePacks.REBUILT_2026)) {
+            assertArrayEquals(center ? new double[] {3.0455, -0.59835, 4.2405, 0.59865}
+                : new double[] {4.03, 3.436, 5.225, 4.633}, pack.elementBounds("hub"), 1e-12);
+        }
+    }
 }

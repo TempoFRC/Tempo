@@ -4,6 +4,7 @@ import type { RouteConnection } from "./routeSummary";
 import type { PlannerService } from "../../planner/types";
 import { DEFAULT_ROBOT, useRobotStore, type RobotConfig } from "../robot/robotStore";
 import { useSettingsStore } from "../settings/settingsStore";
+import { quantize } from "../../units/precision";
 
 const robot = useRobotStore.getState().config;
 const settings = useSettingsStore.getState();
@@ -75,7 +76,8 @@ describe("turn-in-place connector", () => {
     const config = useRobotStore.getState().config;
     useRobotStore.setState({ config: { ...config, bumper: { ...config.bumper, style: "round", radius: "0.1 m" } } });
     const k = 0.55 + 0.1 * Math.SQRT2;
-    expect(await turnDuration()).toBeCloseTo(quarterTurnS(1.5 / k, 3 / k), 9);
+    // the robot-wide limits the turn plans under are held to 1e-4
+    expect(await turnDuration()).toBeCloseTo(quarterTurnS(Math.min(1.5 / k, quantize(1.5 / k, 4)), Math.min(3 / k, quantize(3 / k, 4))), 9);
   });
 
   it("caps an unlimited mecanum angular acceleration at max acceleration / k", async () => {
@@ -95,9 +97,12 @@ describe("turn-in-place connector", () => {
     expect(await turnDuration()).toBeCloseTo(quarterTurnS(2, 4), 9);
   });
 
-  it("leaves a swerve turn at the configured rate", async () => {
+  it("leaves a swerve turn at the configured rate, under the angular acceleration the robot derives", async () => {
+    // no angular acceleration is stated, so robot code takes the one 3 m/s^2 gives: through the
+    // mean module offset against the 0.9 m x 0.6 m bumper outline's plate, a r / k^2
     configure({ drivetrainType: "swerve" }, 2);
-    expect(await turnDuration()).toBeCloseTo((Math.PI / 2) / 10, 9);
+    const alpha = quantize(3 * Math.hypot(0.279, 0.279) / ((0.9 ** 2 + 0.6 ** 2) / 12), 4);
+    expect(await turnDuration()).toBeCloseTo(quarterTurnS(10, alpha), 9);
   });
 });
 

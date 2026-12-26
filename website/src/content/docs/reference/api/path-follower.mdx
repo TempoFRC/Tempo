@@ -1,25 +1,25 @@
 ---
 title: PathFollower
 description: Replace a leg's controller with your own, which reads the planned setpoint and the measured pose.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import Callout from '../../../../components/Callout.astro';
 import CodeTabs from '../../../../components/CodeTabs.astro';
-import LangOnly from '../../../../components/LangOnly.astro';
 
-A `PathFollower` computes a leg's velocity command, and Tempo still plans the trajectory
-and checks when the leg ends. Wrap it in `Control.custom(...)` and pass that to the route's
-`control(...)` before the route [freezes](/reference/api/composer/#freeze-and-errors).
+Pass `Control.custom(...)` to `route.control(...)` before the route
+[freezes](/reference/api/composer/#freeze-and-errors). The custom follower
+computes a velocity once per robot loop in the [`DRIVING` phase](/reference/api/tempo-auto/#phases).
+Tempo still plans the trajectory and checks when the leg ends.
 
-`control(...)` applies from the leg it follows on, so the example calls it on a route
-that has no `to(...)` yet and the follower drives every leg. It runs once per robot loop
-while the leg is in its [`DRIVING` phase](/reference/api/tempo-auto/#phases).
+Call `control(...)` before the first `to(...)` for every leg, or after
+a `to(...)` for that leg and later ones. A later `control(...)` replaces it.
 
 ## Example
 
-This is a proportional position controller that keeps Tempo's heading command. Tempo
-doesn't limit a custom controller's output, so limit it yourself before running one on a
-robot.
+This controller corrects position with proportional feedback and keeps
+Tempo's heading command. Limit its output before running it on a robot.
+Tempo doesn't limit a custom controller's output.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -86,8 +86,10 @@ route.control(follower);
 | Python | A callable, or a `PathFollower` subclass with `compute(ctx)`. It may return a `(vx, vy, omega)` tuple in place of `ChassisSpeeds` |
 | C++ | `struct PathFollower`: a compute callable plus optional `initialize`, `reset` and `end` |
 
-The return value is robot-frame `ChassisSpeeds` in m/s and rad/s. On 2027 it's
-`ChassisVelocities`, and Java's `omegaRadiansPerSecond` field is `omega`.
+Return robot-relative velocities in m/s and rad/s. On
+[WPILib 2027](/getting-started/wpilib-years/) use `ChassisVelocities`
+instead of `ChassisSpeeds`. In Java, read `omega` instead of
+`omegaRadiansPerSecond`.
 
 <Callout type="warn" title="Convert field velocity to robot velocity">
 The setpoint pose and velocities are field frame but the command you return is robot
@@ -96,16 +98,10 @@ frame, so rotate a field velocity by the negative measured heading before return
 
 ## Stateful controllers
 
-If your controller has state, such as PID history or a profile, pass a factory, and it
-builds a new instance for each leg and run. In the samples, `MyFollower` is your own
-class that implements `PathFollower` in Java and subclasses it in Python, and
-`MyController` is your own class that the C++ lambdas call.
-
-<LangOnly langs="python">
-
-Python passes it by keyword, `Control.custom(factory=...)`.
-
-</LangOnly>
+For controllers with PID history or a motion profile, pass a factory
+that creates a new instance for each leg and run. Here `MyFollower`
+implements `PathFollower` in Java and subclasses it in Python.
+The C++ lambdas call a team-defined `MyController`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -189,6 +185,15 @@ setpoint heading as the desired heading.
 
 - Tempo plans the leg, replans it under the drift policy, and logs the `path` item.
 - Tempo ends the leg on arrival, settle, timeouts and early-exit conditions.
+- A leg with a
+  [custom follower or output filter](/robot-code/followers/#custom-controllers-and-output-filters)
+  has a check of its own. While the robot is outside the arrival tolerance, the leg ends as
+  missed and failed once its distance to the target hasn't dropped by 1 cm for 1 s and its
+  heading error hasn't dropped by 1 degree for 2 s.
+- A leg with a custom controller or filter that ends at rest arrives when the robot is inside
+  the arrival tolerance and could stop inside it. If the robot stays inside the tolerance for
+  1 second without slowing enough, for example while it pushes against a wall, the leg arrives
+  anyway.
 - While Tempo holds the robot still itself, such as while it waits for a plan,
   the controller isn't called, and `reset` runs when the hold ends. A terrain
   heading-alignment hold allows rotation with translation clamped to zero.

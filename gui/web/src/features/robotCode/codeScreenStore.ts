@@ -10,7 +10,7 @@ import { create } from "zustand";
  * file and `constants:<path>` each other one, and `bindings` the commands
  * and sensors found in the robot project.
  */
-export type CodeFileId = "autos" | "poses" | "setup" | "call" | "pack" | "deploy" | "gradle" | "constants" | `constants:${string}` | "bindings";
+export type CodeFileId = "autos" | "poses" | "setup" | "call" | "create" | "pack" | "deploy" | "gradle" | "constants" | `constants:${string}` | "bindings";
 export type CodePanelTab = "files" | "activity" | "checks";
 export type CodeView = "changes" | "whole" | "place";
 
@@ -20,7 +20,7 @@ export const fileOfRoute = (route: string | undefined): CodeFileId | null => {
   if (!route) return null;
   if (route === "waypoints") return "poses";
   if (route.startsWith("constants:")) return route as CodeFileId;
-  return (["autos", "poses", "setup", "call", "pack", "deploy", "gradle", "constants", "bindings"] as const).find((id) => id === route) ?? null;
+  return (["autos", "poses", "setup", "call", "create", "pack", "deploy", "gradle", "constants", "bindings"] as const).find((id) => id === route) ?? null;
 };
 
 interface CodeScreenState {

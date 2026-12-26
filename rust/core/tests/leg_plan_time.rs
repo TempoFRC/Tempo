@@ -685,10 +685,13 @@ struct Run {
     /// host's load made
     commands: u64,
     distinct: u64,
-    /// the drive's quality, measured when `TEMPO_QUALITY_OUT` is set
+    /// the drive's quality, including clearance when measured
     quality: Quality,
     /// the legs the auto skipped for want of a route, by index
     skipped: Vec<u32>,
+    completed: bool,
+    final_pose: Pose2d,
+    holds: (u32, f64),
 }
 
 /// how a route drove: when it finished on the auto clock, and the least
@@ -948,6 +951,60 @@ fn the_ten_leg_autos_plan_under_the_limits_a_binding_writes() {
     assert_eq!(guides["expected"], json!([omega, alpha]));
 }
 
+#[test]
+fn a_smooth_join_keeps_the_depth_of_its_parked_waypoint() {
+    replay_parked_smooth_join(false);
+}
+
+#[test]
+fn a_mirrored_smooth_join_keeps_the_depth_of_its_parked_waypoint() {
+    replay_parked_smooth_join(true);
+}
+
+fn replay_parked_smooth_join(red: bool) {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let toml =
+        std::fs::read_to_string(root.join("tests/fixtures/planning/fields/rebuilt2026Field.toml"))
+            .unwrap();
+    let pack = Arc::new(parse_game_pack(&toml).expect("pack parses"));
+    let seed = 0x10_1e65 ^ (8u64 << 8) ^ (("field".len() as u64) << 40);
+    let json = auto_json(&pack, seed, red);
+    let route: Value = serde_json::from_str(&json).unwrap();
+    let via = &route["segments"][8]["target"];
+    assert!((via[0].as_f64().unwrap() - 12.767087842823532).abs() < 1e-9);
+    assert!((via[1].as_f64().unwrap() - 5.967132083578326).abs() < 1e-9);
+    assert_eq!(route["segments"][9]["junction"]["type"], "smooth");
+
+    let destination = &route["segments"][9]["target"];
+    let goal = Pose2d::new(
+        destination[0].as_f64().unwrap(),
+        destination[1].as_f64().unwrap(),
+        0.0,
+    );
+    let goal = if red { pack.mirror_pose(goal) } else { goal };
+    let first = replay_with_clearance(Arc::clone(&pack), &json, red, true);
+    let again = replay_with_clearance(pack, &json, red, true);
+    for run in [&first, &again] {
+        assert!(run.completed);
+        assert!(run.skipped.is_empty(), "skipped {:?}", run.skipped);
+        assert!(
+            (run.final_pose.x_m - goal.x_m).hypot(run.final_pose.y_m - goal.y_m) < 0.05,
+            "final pose {:?}, destination {goal:?}",
+            run.final_pose,
+        );
+        assert_eq!(run.holds, (0, 0.0));
+        let q = run.quality;
+        assert!(q.complete_s < 40.0 && q.trajectories >= 9, "{q:?}");
+        assert_eq!(q.touched, 0);
+        assert!(
+            q.endpoint_relative_clear_m.is_finite() && q.endpoint_relative_clear_m >= -0.0011,
+            "the body pressed past an authored contact: {q:?}"
+        );
+    }
+    assert_eq!(first.commands, again.commands);
+    assert_eq!(first.distinct, again.distinct);
+}
+
 /// A ten-leg auto planned again over the same pack is served by the plans
 /// its first run kept, while the plan records hold all of them
 /// (`plan_reuse.rs`). Under the limits a binding writes, the legs facing
@@ -1049,7 +1106,8 @@ fn a_route_with_no_junction_and_no_via_point_is_served_again() {
 /// (0.38 s) at this leg. The route waits on no plan inside a tick
 /// (`planWaitS` 0) and every plan lands by the next tick, so a leg start
 /// that asks for a plan holds one loop, unless its worker is done by the
-/// tick's one look at it. The auto skips one leg, which has no route.
+/// tick's one look at it. Every leg drives, including a later contact start
+/// within the numerical reuse bound.
 #[test]
 fn a_robot_flowing_into_a_refused_plan_made_ahead_drives_on_at_speed() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -1071,7 +1129,7 @@ fn a_robot_flowing_into_a_refused_plan_made_ahead_drives_on_at_speed() {
         true,
     );
     assert!(run.complete, "the auto ends");
-    assert_eq!(run.skipped, 1, "a leg that did not drive");
+    assert_eq!(run.skipped, 0, "every leg drives");
     assert!(
         run.holds_by_cause[0].0 > 0,
         "no leg start refused its plan made ahead: the auto no longer covers the case"
@@ -1149,6 +1207,26 @@ fn trajectory_clearance(
     let (Some(first), Some(last)) = (poses.first(), poses.last()) else {
         return (f64::INFINITY, f64::INFINITY, f64::INFINITY);
     };
+    // A merged trajectory can park at an interior authored waypoint. Its
+    // contact is an endpoint of the authored leg, with the same allowance
+    // as the complete trajectory's start and end.
+    let vias: Vec<_> =
+        body.ends
+            .iter()
+            .filter_map(|end| {
+                let nearest = poses.iter().min_by(|a, b| {
+                    let distance = |p: &Pose2d| (p.x_m - end.x_m).hypot(p.y_m - end.y_m);
+                    distance(a).total_cmp(&distance(b))
+                })?;
+                // At 6 m/s a 5 ms grid has a sample within 15 mm of a via.
+                ((nearest.x_m - end.x_m).hypot(nearest.y_m - end.y_m) <= 0.0151)
+                    .then_some(Pose2d::new(end.x_m, end.y_m, nearest.theta_rad))
+            })
+            .collect();
+    let via_depths: Vec<_> = vias
+        .iter()
+        .map(|p| body.contact_clearances(pack, *p))
+        .collect();
     let (a, b) = (
         body.clearances(pack, *first, false),
         body.clearances(pack, *last, false),
@@ -1158,7 +1236,15 @@ fn trajectory_clearance(
     let endpoint_floors: Vec<_> = initial
         .iter()
         .zip(&final_depths)
-        .map(|(a, b)| a.zip(*b).map(|(a, b)| a.min(b).min(0.0)))
+        .enumerate()
+        .map(|(j, (a, b))| {
+            a.zip(*b).map(|(a, b)| {
+                via_depths
+                    .iter()
+                    .filter_map(|depths| depths[j])
+                    .fold(a.min(b).min(0.0), f64::min)
+            })
+        })
         .collect();
     let endpoint_terrain: Vec<_> = pack
         .terrain
@@ -1168,12 +1254,19 @@ fn trajectory_clearance(
                 Point2d::new(measured.x_m, measured.y_m),
                 &terrain.obstacle.shape,
             ) || point_in_shape(Point2d::new(last.x_m, last.y_m), &terrain.obstacle.shape)
+                || vias
+                    .iter()
+                    .any(|p| point_in_shape(Point2d::new(p.x_m, p.y_m), &terrain.obstacle.shape))
         })
         .collect();
     let kept: Vec<bool> = a
         .iter()
         .zip(&b)
         .map(|(a, b)| *a >= 0.0 && *b >= 0.0)
+        .collect();
+    let via_clearances: Vec<_> = vias
+        .iter()
+        .map(|p| body.clearances(pack, *p, false))
         .collect();
     let contacts: Vec<(Point2d, Vec<bool>)> = body
         .ends
@@ -1216,7 +1309,11 @@ fn trajectory_clearance(
             let parked = contacts.iter().any(|(end, touched)| {
                 touched[j] && (end.x_m - pose.x_m).hypot(end.y_m - pose.y_m) <= near
             });
-            if kept[j] && !parked && c < least {
+            if kept[j]
+                && via_clearances.iter().all(|clearances| clearances[j] >= 0.0)
+                && !parked
+                && c < least
+            {
                 least = c;
                 closest = Some((j, pose));
             }
@@ -1263,8 +1360,11 @@ fn arrived_by_tolerance(runtime: &AutoRuntime, pose: Pose2d, tolerances: &[(f64,
 /// [`run_route`] on `pack`, whose plan cache keeps what runs before it on
 /// the same pack baked and planned
 fn run_route_on(pack: Arc<GamePack>, json: &str, red: bool) -> Run {
+    replay_with_clearance(pack, json, red, std::env::var("TEMPO_QUALITY_OUT").is_ok())
+}
+
+fn replay_with_clearance(pack: Arc<GamePack>, json: &str, red: bool, measure: bool) -> Run {
     let cache = plan_cache_for_pack(&pack);
-    let measure = std::env::var("TEMPO_QUALITY_OUT").is_ok();
     let mut body = Body::of(json);
     if red {
         for end in &mut body.ends {
@@ -1432,6 +1532,9 @@ fn run_route_on(pack: Arc<GamePack>, json: &str, red: bool) -> Run {
         distinct,
         quality,
         skipped: runtime.skipped_segments().to_vec(),
+        completed: runtime.is_complete(),
+        final_pose: sim_true,
+        holds: runtime.plan_holds(),
     }
 }
 
@@ -2114,8 +2217,19 @@ fn ten_leg_auto_plan_totals() {
                     .map(|t| t.0)
                     .collect();
                 let total: u64 = times.iter().sum();
-                if var("TEMPO_LEG_SHOW").is_some() && !run.skipped.is_empty() {
-                    eprintln!("{name} {kind} {i} skipped {:?}", run.skipped);
+                if var("TEMPO_LEG_SHOW").is_some() {
+                    if !run.skipped.is_empty() {
+                        eprintln!("{name} {kind} {i} skipped {:?}", run.skipped);
+                    }
+                    eprintln!(
+                        "{name} {kind} {i} completed {} holds {} {:.9} pose {:016x} {:016x} {:016x}",
+                        run.completed,
+                        run.holds.0,
+                        run.holds.1,
+                        run.final_pose.x_m.to_bits(),
+                        run.final_pose.y_m.to_bits(),
+                        run.final_pose.theta_rad.to_bits(),
+                    );
                 }
                 if kind == "cold" {
                     plans.extend_from_slice(&times);
@@ -2180,6 +2294,10 @@ fn ten_leg_auto_plan_totals() {
 /// warm-up planned and how long it took to land, and what the auto planned
 /// once it started.
 struct AutoRun {
+    /// Plan records and clearance measurements for `TEMPO_QUALITY_OUT`.
+    measurement: Run,
+    /// Per-tick true pose, reference and command for `TEMPO_PATH_DUMP`.
+    trace: Vec<[f64; 13]>,
     /// the plans the warm-up made, the first leg's and the later groups'
     warm_plans: usize,
     /// from `warm` until the first leg's plan has landed (ns)
@@ -2237,8 +2355,36 @@ fn run_auto(
     drain: bool,
 ) -> AutoRun {
     let cache = plan_cache_for_pack(&pack);
+    let measure = std::env::var_os("TEMPO_QUALITY_OUT").is_some();
+    let mut body = Body::of(json);
+    if red {
+        for end in &mut body.ends {
+            let flipped = pack.mirror_pose(Pose2d::new(end.x_m, end.y_m, 0.0));
+            *end = Point2d::new(flipped.x_m, flipped.y_m);
+        }
+    }
+    let geometry = Arc::clone(&pack);
+    let mut quality = Quality {
+        complete_s: 0.0,
+        settle_s: 0.0,
+        replans: 0,
+        tracking_m: 0.0,
+        tracking_rad: 0.0,
+        min_clear_m: f64::INFINITY,
+        raw_min_clear_m: f64::INFINITY,
+        endpoint_relative_clear_m: f64::INFINITY,
+        touched: 0,
+        trajectories: 0,
+    };
+    let mut installed = (0, 0);
     let (mut config, start_pose, segments) = route_from_json(json).expect("route parses");
     config.planning_mode = mode;
+    if let Some(lag) = realism_lag() {
+        config.follower_latency_s = lag;
+    }
+    let route_acceleration = segments
+        .first()
+        .map_or(0.0, |segment| segment.constraints.max_acceleration_mps2);
     let tolerances: Vec<_> = segments
         .iter()
         .map(|segment| {
@@ -2297,20 +2443,12 @@ fn run_auto(
     let disabled_ns = configuring.elapsed().as_nanos() as u64;
     cache.take_plan_records();
     let start = runtime.runtime_start_pose();
-    let mut sim = SimPhysics::new(
-        start,
-        SimPhysicsConfig {
-            tick_s: 0.02,
-            motor_lag_tau_s: 0.0,
-            accel_limit_mps2: 0.0,
-            odom_sigma_xy_m: 0.0,
-            odom_sigma_theta_rad: 0.0,
-            loop_jitter_sigma_s: 0.0,
-            seed: 42,
-        },
-    );
+    let mut sim = SimPhysics::new(start, realism(route_acceleration));
     let mut digest = 0xcbf2_9ce4_8422_2325u64;
     let mut reported = start;
+    let mut sim_true = start;
+    let trace_on = std::env::var_os("TEMPO_PATH_DUMP").is_some();
+    let mut trace = Vec::new();
     let mut t = 0.0;
     let mut tick_ns = Vec::new();
     // Plan-bit probes can drain background work between ticks. Timing
@@ -2325,6 +2463,45 @@ fn run_auto(
             }
         };
         tick_ns.push(began.elapsed().as_nanos() as u64);
+        if trace_on {
+            let reference = runtime.current_target_state(t);
+            trace.push([
+                t,
+                runtime.current_segment_index() as f64,
+                f64::from(u8::from(runtime.holding_for_plan())),
+                sim_true.x_m,
+                sim_true.y_m,
+                sim_true.theta_rad,
+                reference.map_or(f64::NAN, |s| s.position.x_m),
+                reference.map_or(f64::NAN, |s| s.position.y_m),
+                reference.map_or(f64::NAN, |s| s.target_heading_rad),
+                command.vx_mps,
+                command.vy_mps,
+                command.omega_rad_ps,
+                f64::from(u8::from(runtime.phase() == AutoPhase::Driving)),
+            ]);
+        }
+        if measure && runtime.phase() == AutoPhase::Driving {
+            if let Some(state) = runtime.current_target_state(t) {
+                quality.tracking_m = quality.tracking_m.max(
+                    (state.position.x_m - sim_true.x_m).hypot(state.position.y_m - sim_true.y_m),
+                );
+                quality.tracking_rad = quality.tracking_rad.max(
+                    tempo_core::field::wrap_pi(state.target_heading_rad - sim_true.theta_rad).abs(),
+                );
+            }
+            if runtime.path_key() != installed {
+                installed = runtime.path_key();
+                let (least, raw_least, endpoint_relative) =
+                    trajectory_clearance(&runtime, &geometry, &body, t, reported);
+                quality.trajectories += 1;
+                quality.touched += u32::from(least < -1e-6);
+                quality.min_clear_m = quality.min_clear_m.min(least);
+                quality.raw_min_clear_m = quality.raw_min_clear_m.min(raw_least);
+                quality.endpoint_relative_clear_m =
+                    quality.endpoint_relative_clear_m.min(endpoint_relative);
+            }
+        }
         match runtime.phase() {
             AutoPhase::PreBlocking | AutoPhase::PostBlocking => runtime.notify_blocking_done(t),
             AutoPhase::Driving if arrived_by_tolerance(&runtime, reported, &tolerances) => {
@@ -2350,14 +2527,53 @@ fn run_auto(
             fold(&mut digest, word);
         }
         let step = sim.step(command);
+        if (step.true_pose.x_m - sim_true.x_m).hypot(step.true_pose.y_m - sim_true.y_m)
+            > 0.05 * step.dt_s
+        {
+            quality.settle_s = step.t_s;
+        }
+        sim_true = step.true_pose;
         reported = step.reported_pose;
         t = step.t_s;
     }
     let_background_finish();
-    let run_ns = cache.take_plan_records().iter().map(|r| r.ns).collect();
+    let records = cache.take_plan_records();
+    let run_ns = records.iter().map(|r| r.ns).collect();
     cache.time_plans(false);
+    quality.complete_s = t;
+    quality.replans = runtime.replan_stats().0;
     fold(&mut digest, runtime.skipped_segments().len() as u64);
+    let mut plans: Vec<u64> = warm_records
+        .iter()
+        .chain(&records)
+        .filter_map(|r| r.digest)
+        .collect();
+    plans.sort_unstable();
+    plans.dedup();
+    let mut distinct = 0xcbf2_9ce4_8422_2325u64;
+    for plan in plans {
+        fold(&mut distinct, plan);
+    }
     AutoRun {
+        trace,
+        measurement: Run {
+            warm_ns: times(&warm_records),
+            phases: warm_records
+                .iter()
+                .chain(&records)
+                .map(|r| r.phases)
+                .collect(),
+            auto_ns: times(&records),
+            background_ns: 0,
+            digest,
+            commands: digest,
+            distinct,
+            quality,
+            skipped: runtime.skipped_segments().to_vec(),
+            completed: runtime.is_complete(),
+            final_pose: sim_true,
+            holds: runtime.plan_holds(),
+        },
         warm_plans,
         first_ns,
         preplan_ns,
@@ -2429,6 +2645,10 @@ fn run_auto(
 /// tick (`config.planWaitS`); at 0 a tick looks once for a plan it asks for
 /// and does not wait, as a roboRIO's loop has no time to, so nearly every
 /// leg start that asks for a plan holds.
+/// `TEMPO_PATH_DUMP=<file>` records each tick's pack, mode, preplan flag,
+/// auto, clock, leg index, hold flag, true pose, reference pose, command
+/// and driving flag. `TEMPO_QUALITY_OUT`, `TEMPO_LEG_LAG` and
+/// `TEMPO_LEG_NOISE` use the corpus measurements and simulated drivetrain.
 #[test]
 #[ignore]
 fn ten_leg_auto_runtime_planning() {
@@ -2443,6 +2663,10 @@ fn ten_leg_auto_runtime_planning() {
     let read = |path: &str| std::fs::read_to_string(root.join(path)).expect("pack");
     let mut auto_dump = var("TEMPO_AUTO_DUMP")
         .map(|path| std::io::BufWriter::new(std::fs::File::create(path).expect("dump file")));
+    let mut quality = var("TEMPO_QUALITY_OUT")
+        .map(|path| std::io::BufWriter::new(std::fs::File::create(path).expect("quality file")));
+    let mut path_dump = var("TEMPO_PATH_DUMP")
+        .map(|path| std::io::BufWriter::new(std::fs::File::create(path).expect("path file")));
     tempo_core::worker_pool::start();
     println!(
         "{:<8} {:<6} {:<7} {:>5} | {:>5} {:>8} {:>8} | {:>5} {:>5} {:>8} {:>8} {:>8} {:>8} | {:>7} {:>5} {:>8} | digest",
@@ -2504,6 +2728,9 @@ fn ten_leg_auto_runtime_planning() {
                         0x10_1e65 ^ (i << 8) ^ ((name.len() as u64) << 40),
                         red,
                     );
+                    if var("TEMPO_LEG_SHOW").is_some() {
+                        eprintln!("auto {name} {mode_name} {preplan} {i}: {json}");
+                    }
                     if option_env!("TEMPO_BAKE_COUNTERS").is_some() {
                         eprintln!("BAKE_ROUTE {name} {mode_name} {preplan} {i}");
                     }
@@ -2517,6 +2744,26 @@ fn ten_leg_auto_runtime_planning() {
                             None => json,
                         };
                     let run = run_auto(pack, &json, red, mode, preplan, false);
+                    if let Some(out) = path_dump.as_mut() {
+                        for tick in &run.trace {
+                            let values: Vec<_> = tick.iter().map(f64::to_string).collect();
+                            writeln!(out, "{name} {mode_name} {preplan} {i} {}", values.join(" "))
+                                .expect("path tick");
+                        }
+                    }
+                    if var("TEMPO_LEG_SHOW").is_some() && !run.measurement.skipped.is_empty() {
+                        eprintln!(
+                            "auto {name} {mode_name} {preplan} {i} skipped {:?}",
+                            run.measurement.skipped
+                        );
+                    }
+                    if let Some(out) = quality.as_mut() {
+                        write_quality(
+                            out,
+                            &format!("{name} {mode_name} {preplan} {i}"),
+                            &run.measurement,
+                        );
+                    }
                     if let Some(out) = auto_dump.as_mut() {
                         let mut ticks = run.tick_ns.clone();
                         ticks.sort_unstable();

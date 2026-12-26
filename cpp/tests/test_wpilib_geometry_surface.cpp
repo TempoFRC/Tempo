@@ -270,10 +270,13 @@ TEST(WpilibGeometrySurfaceTest, PublicHeadersNameNoTempoGeometry) {
     EXPECT_TRUE(bad.empty()) << "public C++ declarations name a Tempo geometry type:" << bad;
 }
 
-nlohmann::json geometry_fixture() {
-    std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/wpilibGeometry.json");
-    EXPECT_TRUE(file.good());
-    return nlohmann::json::parse(file);
+const nlohmann::json& geometry_fixture() {
+    static const auto parsed = [] {
+        std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/wpilibGeometry.json");
+        EXPECT_TRUE(file.good());
+        return nlohmann::json::parse(file);
+    }();
+    return parsed;
 }
 
 double from_bits(const std::string& hex) {

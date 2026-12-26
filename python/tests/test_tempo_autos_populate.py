@@ -258,7 +258,7 @@ def test_the_teams_own_change_listener_still_fires(commands):
     Setlist.named("Left").drive(_two_legs(2))
     chooser = _chooser()
     heard = []
-    getattr(chooser, native("onChange"))(heard.append)
+    getattr(chooser, native("onChange"))(lambda *change: heard.append(change[-1]))
     TempoAutos.populate(chooser)
     pick(chooser, "Left")
     assert heard == [_option(chooser, "Left")]
@@ -1480,7 +1480,7 @@ def test_populate_on_a_real_selectable(commands, harness, robot):
     left = Setlist.named("Left").drive(_two_legs(2))
     chooser = tunables.Selectable()
     heard = []
-    chooser.on_change(heard.append)
+    chooser.on_change(lambda *change: heard.append(change[-1]))
     _with_default(chooser, "Left")
     own = _Probe()
     chooser.add("Drive forward", own)

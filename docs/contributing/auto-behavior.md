@@ -1,22 +1,21 @@
 # Ending early and robot actions
 
-A path defines where the robot goes. An auto combines paths and commands.
-This page covers early drive endings and the names that connect commands and
-conditions to robot code.
+Set an early ending on the drive step to affect one use of a path. Set
+it on the path itself to affect every run.
 
 ## Ending early belongs to a drive in an auto
 
-A path is reused. The same pickup path can end when the intake has a piece in
-one auto and run to its end in another. So ending early is set where the path
-is used, on a drive step in an auto. The drive step's inspector has an Ending
-early section under its path. It stays collapsed until one of its rows is set:
+The same pickup path can stop when the intake gets a piece in one auto
+and run to the end in another. In the drive step's inspector, **Ending
+early** sits under the path. It stays collapsed until a row is set:
 
 - End when (Simple names: Until): a sensor, or a typed code name, that ends the
   drive when it is true.
 - Give up after (Time limit): seconds of driving after which the drive ends and
   counts as failed.
-- Run on failure (If it fails): a command that runs when the robot stalls on the
-  drive or reaches the time limit. None runs nothing.
+- Run on failure (If it fails): a command to run on failure, including
+  a stall, timeout or [failed connecting drive](sequencing.md#connecting-drives).
+  Select None for no recovery command.
 
 Each row is a whole-run entry of the step's commands (`RunCommand` with phase
 `endWhen`, `giveUpAfter` or `onFailure` and no leg). The Setlist bindings
@@ -30,8 +29,8 @@ The outline marks such a step with a flag whose label says what it does.
 
 The robot runtime detects a stall after 0.75 s without 5 cm of progress. Once
 only a leg's heading is owed, it detects one after 2 s without 1 degree of
-heading progress. The GUI offers a time limit and a failure command, but the
-stall thresholds are not configurable. A failed drive lets the auto continue.
+heading progress. The GUI exposes the timeout and recovery command, but
+the stall thresholds are fixed. A failed drive lets the auto continue.
 Setlist has no verb that ends the whole auto when a drive fails.
 
 ## Paths keep the ending they already have

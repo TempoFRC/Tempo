@@ -53,10 +53,10 @@ export function createPlanMemo(): PlanMemo {
   };
 }
 
-/** the inputs a missing value plans alike with: an empty list, and an end speed of 0. */
+/** the inputs a missing value plans alike with: an empty list, an end speed of 0, and limits of the path's own. */
 const UNSET_WHEN = new Map<string, (value: unknown) => boolean>([
   ["rotTargets", isEmptyList], ["constraintZones", isEmptyList], ["avoidZones", isEmptyList], ["disableZones", isEmptyList],
-  ["enableZones", isEmptyList], ["endVel", (value) => value === 0],
+  ["enableZones", isEmptyList], ["endVel", (value) => value === 0], ["robotLimits", (value) => value === false],
 ]);
 
 function isEmptyList(value: unknown): boolean {
@@ -65,8 +65,8 @@ function isEmptyList(value: unknown): boolean {
 
 /**
  * a path drive's planner inputs as a memo key. A path open in the path editor
- * fills in an empty list or an end speed of 0 where the saved path it was
- * loaded from has none; the planner reads both alike, so both key alike.
+ * fills in an empty list, an end speed of 0 or limits of its own where the saved
+ * path it was loaded from has none; the planner reads both alike, so both key alike.
  */
 export function planInputsKey(inputs: object): string {
   return JSON.stringify(inputs, function (this: unknown, key, value) {

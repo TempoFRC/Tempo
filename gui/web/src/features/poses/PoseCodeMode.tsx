@@ -1,35 +1,40 @@
 // the Waypoints screen's Code tab: the library as constants the robot code
-// can refer to, with the selected entry's line marked. Read-only: entries are
-// authored on the field and in the panel, and the constants carry nothing
-// those do not.
+// can refer to, with the selected entry's line marked.
 import { quantizeDocument } from "../../units/documentPrecision";
 import { storedNumber } from "../../units/measurements";
 import { useMemo } from "react";
+import { create } from "zustand";
 import { usePoseStore, sortedPoses, type NamedPose } from "./poseStore";
 import { cppConstant, screamingSnake, uniqueNames } from "./poseConstantNames";
 import { useSettingsStore } from "../settings/settingsStore";
 import { javaImport, javaWpilibName, pythonMember, pythonWpimathImport, type WpilibYear } from "../../code/wpilibNames";
 import type { Lang } from "../../planner/types";
+import { CodeEditor } from "../../components/code/CodeEditor";
+import { downloadTextFile, safeFilename } from "../../platform/saveFile";
+import { useWorkspaceActivity, workspaceGeneration } from "../../workspace/activity";
+import { useProjectStore } from "../../workspace/projectStore";
 import { useCopyText } from "../../components/code/useCopyText";
 import { renderTokens, syntaxLines } from "../../components/code/SyntaxCode";
 import { SegmentedControl } from "../../components/form/SegmentedControl";
 import { Button } from "../../components/Button";
 import { placement, type Placement } from "../robotCode/where";
 import type { CodeDestinations } from "../robotCode/destinations";
-import { angleSource, type SourceFormat } from "../../code/sourceFormat";
+import { selectActivePack, usePackStore } from "../packs/packStore";
+import { angleSource, degreesNumber, type SourceFormat } from "../../code/sourceFormat";
 
 /** What a poses file declares for the library: its imports, the comment above the constants and one declaration per entry. */
 function poseDeclarations(poses: readonly NamedPose[], lang: Lang, year: WpilibYear, format: SourceFormat): { imports: string[]; comment: string; lines: string[] } {
   poses = quantizeDocument(poses);
   const landmarks = poses.some((p) => p.kind === "landmark");
   const xy = (p: NamedPose) => `${storedNumber(p.x, 3)}, ${storedNumber(p.y, 3)}`;
+  const measured = `Field poses in meters, ${format.origin === "fieldCenter" ? "field-center" : "blue-alliance"} origin.`;
   if (lang === "java") {
     const names = uniqueNames(poses, screamingSnake);
     const pose2d = javaWpilibName("edu.wpi.first.math.geometry.Pose2d", year).split(".").pop();
     return {
       imports: [javaImport("edu.wpi.first.math.geometry.Pose2d", year), javaImport("edu.wpi.first.math.geometry.Rotation2d", year),
         ...(landmarks ? [javaImport("edu.wpi.first.math.geometry.Translation2d", year)] : [])],
-      comment: "/** Field poses in meters, blue-alliance origin. */",
+      comment: `/** ${measured} */`,
       lines: poses.map((p) => p.kind === "landmark"
         ? `public static final Translation2d ${names.get(p.id)} = new Translation2d(${xy(p)});`
         : `public static final ${pose2d} ${names.get(p.id)} = new Pose2d(${xy(p)}, ${angleSource(p.headingRad, lang, format, "rotation")});`),
@@ -39,9 +44,9 @@ function poseDeclarations(poses: readonly NamedPose[], lang: Lang, year: WpilibY
     const names = uniqueNames(poses, screamingSnake);
     return {
       imports: [pythonWpimathImport("wpimath.geometry", ["Pose2d", "Rotation2d", ...(landmarks ? ["Translation2d"] : [])], year)],
-      comment: "# Field poses in meters, blue-alliance origin.",
+      comment: `# ${measured}`,
       lines: poses.map((p) => p.kind === "landmark" ? `${names.get(p.id)} = Translation2d(${xy(p)})`
-        : `${names.get(p.id)} = Pose2d(${xy(p)}, ${format.angleUnit === "deg" ? `Rotation2d.${pythonMember("fromDegrees", year)}(${storedNumber(p.headingRad * 180 / Math.PI, 3)})` : `Rotation2d(${storedNumber(p.headingRad)})`})`),
+        : `${names.get(p.id)} = Pose2d(${xy(p)}, ${format.angleUnit === "deg" ? `Rotation2d.${pythonMember("fromDegrees", year)}(${degreesNumber(p.headingRad)})` : `Rotation2d(${storedNumber(p.headingRad)})`})`),
     };
   }
   const names = uniqueNames(poses, cppConstant);
@@ -52,9 +57,9 @@ function poseDeclarations(poses: readonly NamedPose[], lang: Lang, year: WpilibY
   const meters = (p: NamedPose) => `${units}::meter_t{${storedNumber(p.x, 3)}}, ${units}::meter_t{${storedNumber(p.y, 3)}}`;
   return {
     imports: [header("math/geometry/Pose2d"), ...(landmarks ? [header("math/geometry/Translation2d")] : []), header("units/angle"), header("units/length")],
-    comment: "// Field poses in meters, blue-alliance origin.",
+    comment: `// ${measured}`,
     lines: poses.map((p) => p.kind === "landmark" ? `inline const ${geometry}::Translation2d ${names.get(p.id)}{${meters(p)}};`
-      : `inline const ${geometry}::Pose2d ${names.get(p.id)}{${meters(p)}, ${units}::${format.angleUnit === "deg" ? `degree_t{${storedNumber(p.headingRad * 180 / Math.PI, 3)}` : `radian_t{${storedNumber(p.headingRad)}`}}};`),
+      : `inline const ${geometry}::Pose2d ${names.get(p.id)}{${meters(p)}, ${units}::${format.angleUnit === "deg" ? `degree_t{${degreesNumber(p.headingRad)}` : `radian_t{${storedNumber(p.headingRad)}`}}};`),
   };
 }
 
@@ -168,6 +173,24 @@ export function declarationLine(text: string, name: string): number {
   return text.split("\n").findIndex((line) => declares.test(line));
 }
 
+interface PoseCodeDraft {
+  text: string;
+  generated: string;
+}
+
+const usePoseCodeDrafts = create<{
+  drafts: Readonly<Record<string, PoseCodeDraft>>;
+  setDraft: (scope: string, draft?: PoseCodeDraft) => void;
+}>((set) => ({
+  drafts: {},
+  setDraft: (scope, draft) => set(({ drafts }) => {
+    const other = { ...drafts };
+    if (draft) other[scope] = draft;
+    else delete other[scope];
+    return { drafts: other };
+  }),
+}));
+
 const LANGUAGES = [{ value: "java", label: "Java" }, { value: "python", label: "Python" }, { value: "cpp", label: "C++" }];
 
 /**
@@ -181,19 +204,28 @@ export function PoseCodeView({ lang, onLang, selectedId }: { lang: Lang; onLang:
   const wpilibYear = useSettingsStore((s) => s.wpilibYear);
   const destinations = useSettingsStore((s) => s.robotCode[lang]);
   const angleUnit = useSettingsStore((s) => s.angularUnit);
+  const origin = usePackStore((s) => selectActivePack(s)?.origin);
+  const codebaseDir = useSettingsStore((s) => s.codebaseDir);
+  const activity = useWorkspaceActivity();
+  const revision = useProjectStore((s) => s.generation);
+  const scope = JSON.stringify([activity, workspaceGeneration(), revision, codebaseDir, lang, wpilibYear, destinations.homes.poses]);
+  const draft = usePoseCodeDrafts((state) => state.drafts[scope]);
+  const setDraft = usePoseCodeDrafts((state) => state.setDraft);
   const list = useMemo(() => sortedPoses(poses), [poses]);
+  const file = useMemo(() => posesFile(list, lang, wpilibYear, destinations, { angleUnit, origin }), [list, lang, wpilibYear, destinations, angleUnit, origin]);
   const text = useMemo(() => {
-    const file = posesFile(list, lang, wpilibYear, destinations, { angleUnit });
     if (file) return file.text;
-    const members = poseMembers(list, lang, wpilibYear, { angleUnit });
+    const members = poseMembers(list, lang, wpilibYear, { angleUnit, origin });
     return `${members.imports}\n\n${members.body}`;
-  }, [list, lang, wpilibYear, destinations, angleUnit]);
+  }, [file, list, lang, wpilibYear, angleUnit, origin]);
   // a whole file's last line ends with a newline, which is no line of its own to number.
   const lines = useMemo(() => syntaxLines(text.replace(/\n$/, ""), lang), [text, lang]);
   const name = selectedId ? poseConstantName(list, selectedId, lang) : null;
   const marked = name ? declarationLine(text, name) : -1;
   const empty = list.length === 0;
-  const copy = useCopyText(empty ? null : text);
+  const visibleText = draft?.text ?? (empty ? "" : text);
+  const copy = useCopyText(visibleText.trim() ? visibleText : null);
+  const exportName = safeFilename(file?.name ?? (lang === "java" ? "FieldPoses.java" : lang === "python" ? "field_poses.py" : "FieldPoses.h"));
 
   return (
     <section className="pose-code" aria-label="Generated waypoints code" data-testid="pose-code" data-pose-code>
@@ -201,7 +233,12 @@ export function PoseCodeView({ lang, onLang, selectedId }: { lang: Lang; onLang:
         <span className="pose-code__spacer" />
         <SegmentedControl size="sm" ariaLabel="Language" options={LANGUAGES} value={lang} onChange={(value) => onLang(value as Lang)} />
       </div>
-      {empty ? <p className="pose-code__empty">No saved waypoints yet. Add one on the field and its constant appears here.</p>
+      {draft ? <div className="pose-code__draft">
+        <p className="pose-code__status">Draft for copy or download. Saved waypoints are unchanged.</p>
+        {draft.generated !== text && <p className="pose-code__status">Generated code changed. Reset to use the latest version.</p>}
+        <CodeEditor key={scope} ariaLabel="Edit waypoints code" value={draft.text}
+          onChange={(next) => setDraft(scope, { ...draft, text: next })} language={lang} />
+      </div> : empty ? <p className="pose-code__empty">No saved waypoints yet. Add one on the field and its constant appears here.</p>
         : <div className="pose-code__source" role="region" aria-label="Code" tabIndex={0}>
           {lines.map((line, index) => <div key={index} className="pose-code__line" data-marked={index === marked || undefined}>
             <span className="pose-code__number" aria-hidden="true">{index + 1}</span>
@@ -210,7 +247,11 @@ export function PoseCodeView({ lang, onLang, selectedId }: { lang: Lang; onLang:
         </div>}
       <div className="pose-code__foot">
         <span className="pose-code__status" role="status">{copy.copied ? "Copied" : ""}</span>
-        <Button size="sm" variant="primary" disabled={empty} onClick={() => { void copy.copy(); }}>Copy</Button>
+        {draft ? <>
+          <Button size="sm" onClick={() => setDraft(scope)}>Reset to generated</Button>
+          <Button size="sm" disabled={!visibleText.trim()} onClick={() => downloadTextFile(exportName, visibleText)}>Download draft</Button>
+        </> : <Button size="sm" disabled={empty} onClick={() => setDraft(scope, { text, generated: text })}>Edit code</Button>}
+        <Button size="sm" variant="primary" disabled={!visibleText.trim()} onClick={() => { void copy.copy(); }}>Copy</Button>
       </div>
       {copy.error && <p className="pose-code__error" role="alert">{copy.error}</p>}
     </section>

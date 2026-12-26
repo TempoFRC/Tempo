@@ -169,6 +169,32 @@ class BackgroundWorkTest {
     }
 
     @Test
+    void discardingARunningTaskTwiceKeepsTheFirstCleanup() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        Background.Task<String> running = Background.submit(() -> {
+            started.countDown();
+            try {
+                release.await(10, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            return "built";
+        });
+        assertTrue(started.await(10, TimeUnit.SECONDS));
+        AtomicReference<String> cleaned = new AtomicReference<>();
+        CountDownLatch cleanedUp = new CountDownLatch(1);
+        assertFalse(running.discard(result -> {
+            cleaned.set(result);
+            cleanedUp.countDown();
+        }));
+        assertFalse(running.discard(null));
+        release.countDown();
+        assertTrue(cleanedUp.await(10, TimeUnit.SECONDS), "a second discard dropped the cleanup");
+        assertEquals("built", cleaned.get());
+    }
+
+    @Test
     void aPromotedTaskRunsOnTheUrgentHelper() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         occupy(release);

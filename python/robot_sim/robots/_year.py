@@ -1,8 +1,9 @@
 """the RobotPy names the robot programs, the harness and the tests use, under
 whichever RobotPy is installed.
 
-The simulation runs on RobotPy 2026.2.2, 2027.0.0a6.post1, 2027.0.0a7 and
-2027.0.0a8 (a8 has a7's names, which "a7" below covers):
+The simulation runs on RobotPy 2026.2.2, 2027.0.0a6.post1, 2027.0.0a7, 2027.0.0a8
+and 2027.1.0b1 (a8 has a7's names, and b1 all but its robot hooks, so "a7" below
+covers both):
 
 - wpimath is split into submodules on 2026 and flat on 2027, where
   ``ChassisSpeeds`` is ``ChassisVelocities``, ``Pose2d.exp(twist)`` is
@@ -13,6 +14,8 @@ The simulation runs on RobotPy 2026.2.2, 2027.0.0a6.post1, 2027.0.0a7 and
 - ``TimedRobot`` has ``robotInit`` on 2026 only; on 2027 a robot sets itself
   up in ``__init__``. 2027 sets the robot mode with ``setRobotMode`` instead
   of ``setAutonomous`` and has no test mode.
+- b1 ends the ``TimedRobot`` hooks that open and close a mode in ``_start`` and
+  ``_end``, where every earlier RobotPy has ``Init`` and ``Exit``.
 - the alliance stations are ``kRed1`` on 2026 and ``RED_1`` on 2027.
 - a7 ships no ``SmartDashboard``: Tempo's chooser is a ``tunables.Selectable``
   published with ``tunables.publish``, and telemetry goes through
@@ -53,6 +56,8 @@ FLAT_WPIMATH = hasattr(wpimath, "Pose2d")
 YEAR = 2027 if FLAT_WPIMATH else 2026
 #: whether ``TimedRobot`` calls ``robotInit`` (RobotPy 2026).
 HAS_ROBOT_INIT = hasattr(wpilib.TimedRobot, "robotInit")
+#: whether ``TimedRobot`` calls ``autonomous_start`` (RobotPy 2027.1.0b1).
+STARTS_AND_ENDS = hasattr(wpilib.TimedRobot, "autonomous_start")
 
 
 def _wpimath(flat: str, module: str, nested: str) -> Any:
@@ -277,9 +282,10 @@ _OVERRIDES = ("isFinished", "getRequirements", "getName", "runsWhenDisabled",
               "getInterruptionBehavior", "simulationPeriodic")
 
 
-def _keep_native_spelling(cls: type, camels: tuple, keep_camel: bool = False) -> None:
+def _keep_native_spelling(cls: type, camels: tuple, keep_camel: bool = False,
+                          spell: Any = native) -> None:
     for camel in camels:
-        spelled = native(camel)
+        spelled = spell(camel)
         if spelled != camel and camel in cls.__dict__:
             setattr(cls, spelled, cls.__dict__[camel])
             if not keep_camel:
@@ -311,6 +317,15 @@ LIFECYCLE = ("robotPeriodic", "simulationInit", "simulationPeriodic", "disabledI
              "autonomousExit", "teleopInit", "teleopPeriodic", "teleopExit")
 
 
+def hook(camel: str) -> str:
+    """the ``TimedRobot`` hook ``camel``, a 2026 name, as the installed RobotPy calls it."""
+    if STARTS_AND_ENDS:
+        for old, new in (("Init", "Start"), ("Exit", "End")):
+            if camel.endswith(old):
+                camel = camel[:-len(old)] + new
+    return native(camel)
+
+
 class TimedRobot(wpilib.TimedRobot):
     """``wpilib.TimedRobot`` for a robot class written once for every year.
 
@@ -324,7 +339,7 @@ class TimedRobot(wpilib.TimedRobot):
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
         super().__init_subclass__(**kwargs)
-        _keep_native_spelling(cls, LIFECYCLE, keep_camel=True)
+        _keep_native_spelling(cls, LIFECYCLE, keep_camel=True, spell=hook)
 
     if not HAS_ROBOT_INIT:
         def __init__(self, *args: Any) -> None:

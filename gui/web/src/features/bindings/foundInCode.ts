@@ -16,6 +16,9 @@ import { inspectPlainSource } from "../sync/plainSource";
 import { bindingReferenceIssue } from "./BindingReference";
 import { mergeDiscovered, type DiscoveredBinding } from "./codeDiscovery";
 import { useBindingsStore } from "./bindingsStore";
+import { commandUses, sensorUses } from "./bindingUses";
+import { useProjectStore } from "../../workspace/projectStore";
+import { useEditorStore } from "../paths/pathEditorStore";
 import { markJavaCommand, spottedBindings, spottedReference, type ProjectFinds, type SpottedCommand } from "./spottedCommands";
 import type { WorkspaceBindings } from "./bindingsModel";
 
@@ -87,6 +90,8 @@ export const useScanSettings = create<ScanSettings & { set: (change: Partial<Sca
 
 /** commands an Undo took back out of Library; auto-add leaves them out until the app restarts. */
 const undone = new Set<string>();
+/** each entry an add made, as it made it, while the app runs. Undo takes back only an entry still just that. */
+const addedAs = new Map<string, string>();
 const undoneKey = (lang: Lang, entry: Pick<DiscoveredBinding, "kind" | "name" | "call">) => `${lang}:${entry.kind}:${discoveredReference(entry)}`;
 
 const nameList = (names: string[]) => names.length <= 2 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -100,6 +105,8 @@ export function addFoundToLibrary(entries: readonly DiscoveredBinding[], lang: L
   // a found name can also fill in the code name of a Library entry with its label.
   if (JSON.stringify(merged) !== JSON.stringify(current)) useBindingsStore.getState().setBindings(merged);
   if (!added.length) return 0;
+  const stored = useBindingsStore.getState().bindings;
+  for (const item of [...stored.commands, ...stored.sensors]) if (added.some((entry) => entry.id === item.id)) addedAs.set(item.id, JSON.stringify(item));
   const named = added.flatMap((item) => entries.find((entry) => discoveredReference(entry) === item.codeRefs[lang]) ?? []);
   const commands = named.filter((entry) => entry.kind === "command").length;
   const what = commands === named.length ? commands === 1 ? "a command" : `${commands} commands`
@@ -110,9 +117,31 @@ export function addFoundToLibrary(entries: readonly DiscoveredBinding[], lang: L
   return added.length;
 }
 
-/** Takes the Library entries an add made back out, if they are still there. */
+/**
+ * Takes the Library entries an add made back out, if they are still there as
+ * the add made them and nothing uses them. An entry edited or used since stays,
+ * and the log says so: Delete in Commands or Sensors removes it with its own
+ * warning.
+ */
 export function undoLibraryAdd(ids: readonly string[]): void {
-  const remove = new Set(ids);
+  const library = useBindingsStore.getState().bindings, projects = useProjectStore.getState(), editor = useEditorStore.getState();
+  // a code-only step keeps its code, so it reads as it was stored once the command is gone: only references by id or path alias count.
+  const sources = { autos: projects.autos, paths: projects.paths, draftPathId: editor.pathId, draftWaypoints: editor.waypoints, commands: [] };
+  const remove = new Set<string>(), kept: string[] = [];
+  for (const id of ids) {
+    const command = library.commands.find((entry) => entry.id === id), sensor = library.sensors.find((entry) => entry.id === id);
+    const item = command ?? sensor;
+    if (!item) continue;
+    const used = command ? commandUses(id, command.name ?? command.label, sources).length > 0 : sensorUses(id, sources).length > 0;
+    if (addedAs.get(id) === JSON.stringify(item) && !used) remove.add(id);
+    else kept.push(item.label);
+  }
+  if (kept.length) {
+    logActivity({ tone: "muted", icon: "undo", title: `Kept ${kept.length === 1 ? "an entry" : `${kept.length} entries`} in Library`,
+      detail: `${nameList(kept)} changed or came into use after the add. Delete ${kept.length === 1 ? "it" : "them"} in Commands or Sensors to remove ${kept.length === 1 ? "it" : "them"}.`, actions: [] });
+  }
+  if (!remove.size) return;
+  for (const id of remove) addedAs.delete(id);
   useBindingsStore.getState().setBindings((current) => {
     for (const item of [...current.commands.map((entry) => ({ ...entry, kind: "command" as const })), ...current.sensors.map((entry) => ({ ...entry, kind: "sensor" as const }))]) {
       if (!remove.has(item.id)) continue;

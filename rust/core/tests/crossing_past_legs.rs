@@ -149,6 +149,7 @@ fn config(pack: &Arc<GamePack>, side_m: f64, end: Point2d) -> ReplannerConfig {
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     }
 }
@@ -583,6 +584,7 @@ fn runtime_config(side_m: f64) -> AutoRuntimeConfig {
         plan_wait_s: tempo_core::auto_runtime::PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,

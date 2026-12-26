@@ -5,14 +5,10 @@ description: PlanningConfigs, planning threads, warming autos while disabled and
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`PlanningConfigs` sets where plans run, whether autos are warmed while disabled, and
-how many planning units a route keeps planned ahead. Pass it to `withPlanning(...)`.
-None of its values takes a supplier.
-
-A planning unit is one leg planned on its own, or several legs in a row that share one
-trajectory. When legs that share a trajectory can't be planned together, Tempo plans them
-one at a time and skips only the leg it can't solve. The robot then stops at each waypoint
-between them.
+By default, a robot plans in the background, warms the selected auto while
+disabled and plans two [units](#planning-units) ahead. Pass
+`PlanningConfigs` to `withPlanning(...)` to change these settings. None
+accepts a supplier.
 
 <span id="tempoplanningconfig" />
 
@@ -94,11 +90,11 @@ A config that calls `inBackground(...)` ignores the variable everywhere.
 
 ### warmWhileDisabled
 
-With `true`, Tempo builds every registered auto that is already
-[frozen](/reference/api/composer/#freeze-and-errors) on a helper thread when it's
-configured. An auto is built again when it freezes and after each run. While the robot is
-disabled, each loop also plans a little more of the auto picked on a
-[`TempoAutos` chooser](/reference/api/tempo-autos/#chooser).
+With `true`, Tempo builds registered autos that are already
+[frozen](/reference/api/composer/#freeze-and-errors) at configuration.
+It builds an auto again when it freezes and after each run. Each disabled
+loop also plans more of the selection from [`TempoAutos.chooser()`](/reference/api/tempo-autos/#chooser)
+or [`TempoAutos.populate(...)`](/reference/api/tempo-autos/#your-own-chooser).
 
 A route that doesn't reset odometry is planned from the robot's live pose once the pose
 has held still for half a second, and again if the robot is moved.
@@ -112,21 +108,22 @@ With `false`, none of that runs. Each auto's first start builds its route and pl
 its first leg, and the robot holds still until that plan is ready. A warm-up that robot code
 asks for, with an auto's `warmup()` or a `TempoAutos.prePlan` pick, still runs.
 
+Later warm-up calls reuse the routes and plans unless the alliance changes. A Setlist warms
+every route, including both sides of each `when`.
+
 ### First-tick line
 
-In Java, a route's command prints one line on its first loop
+In Java, with `PLAN_WAIT` console output enabled, a route prints one line on its first loop
 ([The first tick](/robot-code/scheduling/#the-first-tick-report)):
 
 ```text
 [Tempo] first tick 0.812 ms (init 0.340 ms, odometry reset 0.096 ms, live plan, phase DRIVING)
 ```
 
-The words before `phase` say where the first leg's plan came from:
-
 | Plan token | Meaning |
 |---|---|
 | `warm-adopted plan` | The first leg drives the plan warmed while disabled |
-| `live plan (no warmed plan)` | Nothing was warmed, or the warm plan hadn't landed or found no route |
+| `live plan (no warmed plan)` | Warm-up never ran, was still running or found no route |
 | `live plan (start offset beyond tolerance)` | The robot was farther from the start than the route's arrival tolerance. On a route that doesn't reset odometry, it was also that far from where it sat while disabled |
 | `live plan (clearance check failed)` | The offset could bring the robot into something along the leg |
 | `live plan (heading beyond tolerance)` | The robot's heading was farther from the start's than the tolerance |
@@ -140,9 +137,36 @@ its plans failed.
 
 ### preplanAhead
 
-This is how many later planning units a route keeps planned while driving and warming.
-With 0 each unit plans as it starts, and the robot holds still at each one until its plan
-is ready. Larger values use more CPU and memory on the helper threads. A negative value
-throws
-`[Tempo] the planning units kept ahead must be 0 or more; got -1`. A Composer's own
-`preplanAhead(n)` overrides it for that route, and there a negative value clamps to 0.
+`preplanAhead(n)` sets how many later units to plan while warming or
+driving. With 0, the robot waits for a plan at the start of each unit.
+Larger values use more CPU and memory on the helper threads.
+
+A negative value on `PlanningConfigs` throws
+`[Tempo] the planning units kept ahead must be 0 or more; got -1`.
+A `Composer` override applies to that route only and clamps negative values
+to 0.
+
+## Planning units
+
+A planning unit is one leg planned on its own, or several legs in a row that share one
+trajectory. When legs that share a trajectory can't be planned together, Tempo plans them
+one at a time and skips only the leg it can't solve. The robot then stops at each waypoint
+between them.
+
+Legs are planned separately when any of these is true:
+
+- the arrival between them is `STOP` or `pause(...)`
+- the first leg has a `runAfter` or a `waitUntil`, or the second a `runBefore`
+  ([hooks](/robot-code/hooks-and-triggers/#before-leaving-and-after-arriving))
+- either leg has one of the [failure calls](/robot-code/fail-cases/) `endWhen`, `giveUpAfter`
+  or `runOnFailure`
+- either leg has a [`stayWithin`](/robot-code/stay-within/), an
+  [`aimTarget`](/robot-code/headings/#aim-at-a-point), an
+  [`arriveWith`](/robot-code/arrive-with/), a
+  [bias](/robot-code/writing-routines/#shape-the-curve-with-a-bias), a
+  [Rotation Lock](/robot-code/headings/#locks-and-keys), its own `arriveWithin` or a
+  [terrain crossing](/robot-code/terrain/)
+- either leg uses a
+  [custom control](/robot-code/followers/#custom-controllers-and-output-filters)
+- the legs have different rotation (for example, a waypoint heading turns the robot on one of
+  them), limits, follower, track width, gains, replanning or extension

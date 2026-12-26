@@ -10,23 +10,19 @@ import math
 
 import pytest
 
-from _year import (CommandXboxController, Pose2d, Rotation2d, Translation2d, UserCommand,
-                   XboxControllerSim, call, press, rotation_deg)
+from _year import (CommandXboxController, Translation2d, UserCommand, XboxControllerSim, call,
+                   press)
+from field import on, point, pose, red
 from harness import distance, heading_error
 from mechanisms import Mechanism, Timeline
 from swerve import SwerveRobot
-from test_alliance import red
 
 from tempo import Alliance, Arrival, Composer, Setlist, Tempo
 
-TELEOP_START = Pose2d(6.0, 2.0, Rotation2d(0.0))
-BUTTON_TARGET = Pose2d(9.0, 5.0, rotation_deg(90.0))
+TELEOP_START = pose(6.0, 2.0)
+BUTTON_TARGET = pose(9.0, 5.0, 90.0)
 #: a field point a function returns, which Tempo never mirrors.
-LIVE_TARGET = Translation2d(7.0, 5.5)
-
-
-def on(station: str, pose: Pose2d) -> Pose2d:
-    return red(pose) if station.startswith("Red") else pose
+LIVE_TARGET = point(7.0, 5.5)
 
 
 class ButtonRobot(SwerveRobot):
@@ -36,7 +32,7 @@ class ButtonRobot(SwerveRobot):
         call(self.controller.a(), "whileTrue", Tempo.to(BUTTON_TARGET).command())
         call(self.controller.b(), "whileTrue", Tempo.to(lambda: LIVE_TARGET).command())
         call(self.controller.x(), "whileTrue",
-             Tempo.to(8.0, 2.0).to(9.0, 3.0).arrive_within(0.03, math.radians(2))
+             Tempo.to(point(8.0, 2.0)).to(point(9.0, 3.0)).arrive_within(0.03, math.radians(2))
              .give_up_after(4.0).command())
 
 
@@ -61,10 +57,10 @@ def test_a_held_button_drives_to_a_fixed_target_mirrored_on_red(sim_factory, sta
     sim = sim_factory(ButtonRobot, station=station).start()
     controller = teleop_at_start(sim)
     hold(sim, controller, "A", 5.0)
-    pose = sim.robot.drive.get_pose()
+    ended = sim.robot.drive.get_pose()
     target = on(station, BUTTON_TARGET)
-    assert distance(pose, target) < 0.06, pose
-    assert heading_error(pose, target) < math.radians(4)
+    assert distance(ended, target) < 0.06, ended
+    assert heading_error(ended, target) < math.radians(4)
     release(sim, controller, "A")
     assert sim.robot.auto_done()
 
@@ -99,7 +95,7 @@ def test_a_two_leg_drive_to_with_leg_options(sim_factory):
     sim = sim_factory(ButtonRobot, station="Blue1").start()
     controller = teleop_at_start(sim)
     hold(sim, controller, "X", 6.0)
-    assert distance(sim.robot.drive.get_pose(), Translation2d(9.0, 3.0)) < 0.03
+    assert distance(sim.robot.drive.get_pose(), point(9.0, 3.0)) < 0.03
 
 
 class FailureRobot(SwerveRobot):
@@ -128,10 +124,10 @@ class GiveUp(FailureRobot):
         arm = self.arm
         self.routine = Setlist.named("Give up").drive(
             self.route().arrival(Arrival.STOP)
-            .to(10.5, 2.0).give_up_after(0.6)
+            .to(point(10.5, 2.0)).give_up_after(0.6)
             .run_after(arm.timed("skipped", 0.1))
             .run_on_failure(arm.timed("recover", 0.3))
-            .to(9.0, 5.0)
+            .to(point(9.0, 5.0))
             .run_after(arm.action("second leg")))
 
 
@@ -145,16 +141,16 @@ def test_give_up_after_skips_run_after_and_runs_the_recovery(sim_factory):
     assert "skipped:start" not in labels
     assert labels[:1] == ["recover:start"], labels
     assert "second leg:action" in labels
-    assert distance(robot.drive.get_pose(), Translation2d(9.0, 5.0)) < 0.06
+    assert distance(robot.drive.get_pose(), point(9.0, 5.0)) < 0.06
     recover = robot.timeline.first("recover", "start")
-    assert distance(recover.pose, Translation2d(10.5, 2.0)) > 1.0, "gave up short of the target"
+    assert distance(recover.pose, point(10.5, 2.0)) > 1.0, "gave up short of the target"
 
 
 class EndWhen(FailureRobot):
     def build_autos(self) -> None:
         intake = self.intake
         self.routine = Setlist.named("End when").drive(
-            self.route().to(10.5, 2.0).end_when(intake.has_piece)
+            self.route().to(point(10.5, 2.0)).end_when(intake.has_piece)
             .run_after(intake.action("after")))
 
 
@@ -166,7 +162,7 @@ def test_end_when_ends_the_leg_on_a_sensor_and_runs_run_after(sim_factory):
     robot.intake.piece = True
     sim.run_until(robot.auto_done, 5.0, "the auto finishing")
     after = robot.timeline.first("after", "action")
-    assert distance(after.pose, red(Pose2d(10.5, 2.0, Rotation2d()))) > 1.0
+    assert distance(after.pose, red(pose(10.5, 2.0))) > 1.0
     assert not robot.recorder.give_ups
 
 
@@ -175,8 +171,8 @@ class NoRoute(FailureRobot):
         arm = self.arm
         # the first target is inside the hub: the leg cannot be planned.
         self.routine = Setlist.named("No route").drive(
-            self.route().to(4.6, 4.0).run_on_failure(arm.action("recover"))
-            .to(8.0, 3.0))
+            self.route().to(point(4.6, 4.0)).run_on_failure(arm.action("recover"))
+            .to(point(8.0, 3.0)))
 
 
 @pytest.mark.parametrize("station", ["Red3", "Blue3"])
@@ -186,7 +182,7 @@ def test_a_leg_into_an_obstacle_is_skipped_and_the_route_moves_on(sim_factory, s
     robot = sim.robot
     assert [g.cause.value for g in robot.recorder.give_ups] == ["noRoute"]
     assert robot.timeline.labels() == ["recover:action"]
-    assert distance(robot.drive.get_pose(), on(station, Pose2d(8.0, 3.0, Rotation2d()))) < 0.06
+    assert distance(robot.drive.get_pose(), on(station, pose(8.0, 3.0))) < 0.06
 
 
 class Align(UserCommand):
@@ -219,10 +215,10 @@ class Align(UserCommand):
 
 class ArriveWith(FailureRobot):
     def build_autos(self) -> None:
-        # the align's target is in the field frame; this robot runs on blue.
-        self.align_target = Translation2d(9.0, 2.0)
+        # the align's target is a field point; this robot runs on blue.
+        self.align_target = point(9.0, 2.0)
         self.routine = Setlist.named("Arrive with").drive(
-            self.route().to(9.0, 2.0)
+            self.route().to(point(9.0, 2.0))
             .arrive_with(0.7, Align(self, self.align_target))
             .run_after(self.arm.action("after align")))
 
@@ -233,5 +229,5 @@ def test_arrive_with_hands_the_end_of_the_leg_to_a_drive_command(sim_factory):
     timeline = sim.robot.timeline
     assert timeline.labels() == ["align:start", "align:end", "after align:action"]
     handover = timeline.first("align", "start").pose
-    assert abs(handover.x - (6.0 + 0.7 * 3.0)) < 0.2, handover
-    assert distance(sim.robot.drive.get_pose(), Translation2d(9.0, 2.0)) < 0.03
+    assert abs(handover.x - point(6.0 + 0.7 * 3.0, 2.0).x) < 0.2, handover
+    assert distance(sim.robot.drive.get_pose(), point(9.0, 2.0)) < 0.03

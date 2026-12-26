@@ -95,3 +95,57 @@ describe("authoring in inches", () => {
     }
   });
 });
+
+describe("quoted keys, literal strings and type through the conversion for the core", () => {
+  const authored = `[meta]
+"name" = 'Quoted'
+year = 2027
+version = 1
+'fieldImage' = '/fields/x.png'
+"fieldImageCorners" = [
+  10, 20,
+  300, 400,
+]
+
+[field]
+'lengthIn' = 651.22
+"widthIn" = 317.677
+origin = 'alwaysBlue'
+
+[[obstacles]]
+"id" = 'post'
+type = "circle"
+"centerIn" = [100, 100]
+'radiusIn' = 10
+`;
+
+  it("converts every inch key and comments out every [meta] link line, so the core loads the editor's field", () => {
+    const forCore = packTomlForCore(authored);
+    expect(forCore.split("\n")).toHaveLength(authored.split("\n").length);
+    expect(forCore).not.toMatch(/In["']? =/);
+    expect(forCore).toMatch(/^centerM = \[2\.54, 2\.54\]$/m);
+    expect(forCore).toMatch(/^radiusM = 0\.254$/m);
+    for (const line of forCore.split("\n").slice(4, 9)) expect(line).toMatch(/^\s*#/);
+    const receipt = JSON.parse(parseCore(forCore)) as PackReceipt;
+    expect(receipt.length).toBeCloseTo(651.22 * 0.0254, 9);
+    const editor = parsePackToml(authored);
+    expect(editor.name).toBe("Quoted");
+    expect(editor.links).toEqual({ fieldImage: "/fields/x.png", fieldImageCorners: [10, 20, 300, 400] });
+    expect(editor.shapes[0].geom).toEqual({ kind: "circle", centerM: [2.54, 2.54], radiusM: 0.254 });
+    const core = receipt.shapes.find((shape) => shape.alliance === "Blue")!.shape as { kind: string; c: [number, number]; r: number };
+    expect(core).toMatchObject({ kind: "circle", r: 0.254 });
+    expect(core.c[0]).toBeCloseTo(2.54, 9);
+  });
+});
+
+describe("an inch key spelled with an escape inside its quotes", () => {
+  it("converts for the core, which reads the key as the editor does", () => {
+    const authored = '[meta]\nname = "Escaped"\nyear = 2027\nversion = 1\n\n[field]\n"length\\u0049n" = 600\n"width\\u0049n" = 300\norigin = "alwaysBlue"\n';
+    expect(parsePackToml(authored)).toMatchObject({ fieldLen: 600 * 0.0254, fieldWid: 300 * 0.0254 });
+    const forCore = packTomlForCore(authored);
+    expect(forCore).toMatch(/^lengthM = 15\.24$/m);
+    const receipt = JSON.parse(parseCore(forCore)) as PackReceipt;
+    expect(receipt.length).toBeCloseTo(15.24, 9);
+    expect(receipt.width).toBeCloseTo(7.62, 9);
+  });
+});

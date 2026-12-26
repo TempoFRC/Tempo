@@ -9,6 +9,7 @@ import { PlannerContext } from "../../planner/plannerContext";
 import type { PackResult, PlannerService } from "../../planner/types";
 import { parsePackToml } from "./toml/parseToml";
 import { PRESET_DOCS } from "./presets";
+import { packTomlForCore } from "./toml/forCore";
 
 const FIELD = `[meta]\nname = "Test Field"\nyear = 2026\nversion = 1\n\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = "alwaysBlue"\nsymmetry = "rotational"\n`;
 
@@ -512,4 +513,27 @@ test("the Field tab without a pack id opens the active pack", () => {
   useEditorStore.setState({ screen: { view: "packs" } });
   renderWith(plannerFor(() => packResult([])));
   expect(useEditorStore.getState().screen).toEqual({ view: "packs", id: "p1" });
+});
+
+test("Export TOML downloads the text the robot loads: meters, standard comments and no editor links", async () => {
+  const authored = `[meta]\nname = "Inch Field"\nyear = 2026\nversion = 1\nfieldImage = "/fields/x.png"\n\n[field]\nlengthIn = 651.22 // the 2026 field\nwidthIn = 317.677\norigin = "alwaysBlue"\nsymmetry = "rotational"\n\n[[obstacles]]\nid = "post"\nshape = "circle"\ncenterIn = [100, 150]\nradiusIn = 10\n`;
+  usePackStore.setState({ packs: { p1: { id: "p1", toml: authored, fieldImage: null, createdAt: 1, updatedAt: 1 } } });
+  const blobs: Blob[] = [];
+  Object.assign(URL, { createObjectURL: (blob: Blob) => { blobs.push(blob); return "blob:pack"; }, revokeObjectURL: () => {} });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  try {
+    renderWith(plannerFor(() => packResult(["post"])));
+    fireEvent.click(screen.getByRole("button", { name: "Export TOML" }));
+    expect(click).toHaveBeenCalledOnce();
+    // jsdom's Blob has no text(); FileReader reads it.
+    const text = await new Promise<string>((done) => { const reader = new FileReader(); reader.onload = () => done(String(reader.result)); reader.readAsText(blobs[0]); });
+    expect(text).toBe(packTomlForCore(authored));
+    expect(text).toMatch(/^lengthM = 16\.54/m);
+    expect(text).toMatch(/^centerM = \[2\.54, 3\.81\]/m);
+    expect(text).toMatch(/^# fieldImage = /m);
+    expect(text).not.toMatch(/In = |\/\//);
+  } finally {
+    click.mockRestore();
+    delete (URL as Partial<typeof URL>).createObjectURL; delete (URL as Partial<typeof URL>).revokeObjectURL;
+  }
 });

@@ -208,23 +208,26 @@ std::shared_future<void> g_last_work;
 // handed off before or after it
 thread_local bool t_on_worker = false;
 
-std::shared_future<void> submit(std::function<void()> work) {
+void submit(std::function<void()> work) {
     std::lock_guard lock(g_work_mutex);
-    std::shared_future<void> previous = g_last_work;
-    g_last_work = std::async(std::launch::async, [previous, work = std::move(work)] {
-                      if (previous.valid()) previous.wait();
-                      // a pooled std::async thread may run other work after this
-                      struct OnWorker {
-                          OnWorker() { t_on_worker = true; }
-                          ~OnWorker() { t_on_worker = false; }
-                      } on_worker;
-                      try {
-                          work();
-                      } catch (const std::exception& e) {
-                          if (!console_quiet()) std::fprintf(stderr, "%s\n", e.what());
-                      }
-                  }).share();
-    return g_last_work;
+    auto run = [previous = g_last_work, work = std::move(work)]() mutable {
+        if (previous.valid()) previous.wait();
+        // A shared future can keep its callable alive. Release the previous
+        // future and keep the job's captures only for this invocation.
+        previous = {};
+        // a pooled std::async thread may run other work after this
+        struct OnWorker {
+            OnWorker() { t_on_worker = true; }
+            ~OnWorker() { t_on_worker = false; }
+        } on_worker;
+        auto task = std::exchange(work, {});
+        try {
+            task();
+        } catch (const std::exception& e) {
+            if (!console_quiet()) std::fprintf(stderr, "%s\n", e.what());
+        }
+    };
+    g_last_work = std::async(std::launch::async, std::move(run)).share();
 }
 
 }  // namespace

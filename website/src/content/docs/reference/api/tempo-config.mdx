@@ -1,14 +1,14 @@
 ---
 title: TempoConfig
 description: The TempoConfig chain, the game pack, arrival tolerance and obstacle margin, and reading the installed config.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`new TempoConfig()` (`TempoConfig()` in Python, `tempo::TempoConfig{}` in C++) starts a
-config, and each `with` call sets one thing on it. Every `with` call is listed on
-[Configuration](/reference/api/configuration/).
+Build the config before calling [`Tempo.configure(...)`](/reference/api/tempo/#configuration).
+For the full list of `with` calls, see [Configuration](/reference/api/configuration/#settings).
 
 <span id="tempoconfigof" />
 
@@ -63,23 +63,19 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
 
 <LangOnly langs="python">
 
-RobotPy 2027 alpha-7 and beyond spell the motor `DCMotor.kraken_x60_foc(1)`
-([2026 vs 2027](/getting-started/wpilib-years/#python)).
+On [RobotPy 2027](/getting-started/wpilib-years/#python), import
+`DCMotor` from `wpimath`. Alpha-7 and later use `DCMotor.kraken_x60_foc(1)`.
 
 </LangOnly>
 
-Every call changes the config and returns it, so a call on its own line works too. The order
-of the calls doesn't matter, and when the same setter is called twice the last value is kept.
-A group passed to a `with` call is copied, so changing the group afterward doesn't change the
-config.
+Each setter updates the config and returns it. Call them in any order,
+chained or on separate lines. If you set the same value twice, the last
+call wins.
 
-Pass the config to [`Tempo.configure(...)`](/reference/api/tempo/#configuration) once, before
-you build any route. It copies the config and loads the game pack, so changing `CONFIG`
-afterward does nothing until you configure again.
+A `with` call copies its group. `Tempo.configure(...)` copies the config and
+loads the game pack. Later changes to either original don't affect the robot.
 
-A bad single value throws on its own call. A problem with the whole config throws when the
-config is resolved, which is when `Tempo.configure(...)` runs or a value is read from it, such
-as `constraints()` (the `constraints` field in Python).
+### Settings and defaults
 
 | Java | Python / C++ | Effect |
 |---|---|---|
@@ -88,6 +84,12 @@ as `constraints()` (the `constraints` field in Python).
 | `withTolerance(m, rad)`, `withTolerance(Distance, Angle)`, `withTolerance(m, Angle)` | `with_tolerance(m, rad)` | Arrival tolerance, 0.05 m and 3 deg by default. Both are finite and positive |
 | `withLag(s)`, `withLag(Time)` | `with_lag(s)` | How far the follower leads its commands ([Follower latency](/reference/api/drivetrain/#follower-latency)) |
 | `withObstacleMargin(m)`, `withObstacleMargin(Distance)` | `with_obstacle_margin(m)` | The obstacle margin, the distance the planner prefers to keep beyond the body. 0.10 m by default |
+
+### Configuration errors
+
+A setter rejects a bad value immediately. Tempo checks the whole config
+when you call `Tempo.configure(...)` or read a result such as
+`constraints()` (the `constraints` field in Python).
 
 | Error (Java text) | Cause |
 |---|---|
@@ -117,9 +119,10 @@ Python and C++ word these with their own call names, such as `with_module` and
 
 <span id="game-pack-selection" />
 
-`Tempo.configure(...)` loads a pack given to `withGamePack(...)` first, then `tempo/game.toml` in the deploy folder
-(`src/main/deploy` for Java and C++, `deploy` beside `robot.py`), then the
-[default pack](/concepts/game-packs/).
+[Pack selection](/concepts/game-packs/#how-the-robot-finds-it) checks
+`withGamePack(...)` first, then `tempo/game.toml` in the deploy folder,
+then the bundled default. The deploy folder is `src/main/deploy` in Java
+and C++ or `deploy` beside `robot.py` in Python.
 
 <CodeTabs>
   <Fragment slot="java">

@@ -1601,6 +1601,7 @@ unsafe fn replanner_new_margin_impl(
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             // END TEMPO VIA-CAP ADDITIVE BOUNDARY
             follower_latency_s: c.follower_latency_s,
         };

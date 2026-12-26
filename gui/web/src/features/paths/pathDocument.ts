@@ -1,5 +1,5 @@
 import { useSettingsStore } from "../settings/settingsStore";
-import { nudgeAmount } from "../../units/measurements";
+import { nudgeAmount, nudgeTarget } from "../../units/measurements";
 // the path open in the path editor as an editor document: its history and
 // the keys that edit it, wherever the path is edited.
 import type { EditorDocument } from "../../app/editorDocuments";
@@ -16,6 +16,9 @@ const NUDGES: Record<string, [number, number, boolean]> = {
   "paths.nudgeLeftFar": [-1, 0, true], "paths.nudgeRightFar": [1, 0, true],
   "paths.nudgeUpFar": [0, 1, true], "paths.nudgeDownFar": [0, -1, true],
 };
+
+/** the exact place the last nudge aimed the anchor waypoint at (nudgeTarget). */
+let lastNudge: { id: string | undefined; x: number; y: number } | null = null;
 
 /** a move on screen, in field axes as the field is drawn, in the path's own coordinates. */
 export type ScreenToPath = (dx: number, dy: number) => [number, number];
@@ -66,7 +69,13 @@ function pathKey(e: KeyboardEvent, toPath: ScreenToPath): void {
     const [x, y, coarse] = nudge;
     const step = nudgeAmount(useSettingsStore.getState().units, coarse);
     const [dx, dy] = toPath(x * step, y * step);
-    st.nudgeSelection(dx, dy);
+    // every selected waypoint moves as the anchor does, so the selection keeps its shape.
+    const anchor = st.waypoints[st.selected ?? st.multi[0]];
+    if (!anchor) { st.nudgeSelection(dx, dy); return; }
+    const last = lastNudge?.id === anchor.id ? lastNudge : null;
+    const nx = nudgeTarget(anchor.x, dx, last?.x), ny = nudgeTarget(anchor.y, dy, last?.y);
+    lastNudge = { id: anchor.id, x: nx.exact, y: ny.exact };
+    st.nudgeSelection(nx.delta, ny.delta);
   }
 }
 

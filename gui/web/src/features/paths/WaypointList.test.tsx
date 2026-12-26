@@ -2,6 +2,8 @@ import { quantizeDocument } from "../../units/documentPrecision";
 import { afterEach, beforeEach, vi } from "vitest";
 import { render, screen, fireEvent, within, act } from "@testing-library/react";
 import { WaypointList, moveWaypointTo, addWaypointAfterSelection } from "./WaypointList";
+import { useKeybindStore } from "../keybinds/keybindStore";
+import { parseChord } from "../keybinds/chord";
 import { useEditorStore } from "./pathEditorStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { usePoseStore } from "../poses/poseStore";
@@ -10,6 +12,7 @@ import { expectRowRemoveButton } from "../../test/rowRemoveButton";
 beforeEach(() => {
   useEditorStore.setState(useEditorStore.getInitialState(), true);
   useSettingsStore.setState({ units: "m", angularUnit: "deg" });
+  useKeybindStore.setState({ overrides: {} });
 });
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -109,6 +112,46 @@ test.each([0, 1, 2])("the X removes waypoint %i without changing the remaining o
   expect(useEditorStore.getState().waypoints.map((waypoint) => waypoint.id)).toEqual(["a", "b", "c"]);
 });
 
+test("the X keeps a later rotation target on the leg to its own waypoint", () => {
+  const editor = useEditorStore.getState();
+  for (let x = 1; x <= 5; x++) editor.addWaypoint(x, 2);
+  editor.addRotTarget(3, 0.5, Math.PI / 2);
+  const destination = useEditorStore.getState().waypoints[3].id;
+  render(<WaypointList />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Waypoint 1" }));
+  const state = useEditorStore.getState();
+  expect(state.rotTargets[0].segment).toBe(state.waypoints.findIndex((waypoint) => waypoint.id === destination));
+});
+
+test("the X and the Delete key remove a waypoint with the same rotation targets, Locks and Keys", () => {
+  const editor = useEditorStore.getState();
+  for (let x = 1; x <= 4; x++) editor.addWaypoint(x, 2);
+  editor.addRotTarget(3, 0.5, Math.PI / 2);
+  editor.addLockMarker(2, 0.5, "lock");
+  render(<WaypointList />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Waypoint 1" }));
+  const byButton = useEditorStore.getState().rotTargets;
+  act(() => {
+    useEditorStore.getState().undo();
+    useEditorStore.getState().select(1);
+    useEditorStore.getState().deleteSelection();
+  });
+  expect(byButton).toEqual(useEditorStore.getState().rotTargets);
+  expect(byButton).toEqual([expect.objectContaining({ kind: "angle", segment: 2 }), expect.objectContaining({ kind: "lock", segment: 1, at: 0.75 })]);
+});
+
+test("the X renumbers the other selected waypoints and the selected command", () => {
+  useEditorStore.setState({ waypoints: ["a", "b", "c", "d"].map((id, x) => ({ id, x, y: 2, heading: "any" as const,
+    ...(id === "d" ? { events: [{ id: "e", name: "Intake", phase: "after" as const }] } : {}) })),
+  selected: 2, multi: [1, 3], selectedHook: { index: 3, eventId: "e" } });
+  render(<WaypointList />);
+  fireEvent.click(screen.getByRole("button", { name: "Remove Waypoint 1" }));
+  const state = useEditorStore.getState();
+  expect(state.selected).toBe(1);
+  expect(state.multi).toEqual([2]);
+  expect(state.selectedHook).toEqual({ index: 2, eventId: "e" });
+});
+
 test("one row is in the tab order and the arrow keys walk the list with the selection", () => {
   useEditorStore.setState({ waypoints: ["a", "b", "c"].map((id, index) => ({ id, x: index, y: 2, heading: "any" })), selected: 1 });
   render(<WaypointList />);
@@ -170,12 +213,25 @@ test("a row with an issue carries the red dot", () => {
   expect(within(screen.getByTestId("wp-row-0")).queryByRole("img", { name: "has an issue" })).toBeNull();
 });
 
-test("empty state when no waypoints", () => {
+test("an empty list names its state, and inside an auto its hint says each click on the field adds a waypoint", () => {
   render(<WaypointList />);
-  expect(screen.getByText("No waypoints yet")).toBeInTheDocument();
-  expect(screen.queryByText(/click the field to drop the start point/i)).toBeNull();
-  expect(screen.getByRole("note", { name: /click the field to drop the start point/i })).toBeInTheDocument();
+  // the state is the only visible text; what to do sits behind the "?".
+  expect(screen.getByRole("status")).toHaveTextContent(/^No waypoints yet\?$/);
+  expect(screen.getByRole("note")).toHaveAccessibleName("Click the field to drop the start point, then again for each waypoint.");
+  expect(screen.getByRole("note")).toHaveAttribute("title", "Click the field to drop the start point, then again for each waypoint.");
   expect(screen.queryByRole("button", { name: /add waypoint/i })).toBeNull();
+});
+
+test("an empty list's hint on the Paths page says the Waypoint tool stops after the first waypoint and how to add more, by the key as bound", () => {
+  render(<WaypointList panel />);
+  const hint = () => screen.getByRole("note").getAttribute("title");
+  expect(screen.getByRole("status")).toHaveTextContent(/^No waypoints yet\?$/);
+  expect(hint()).toBe("Click the field with the Waypoint tool to place the start, then the first waypoint. The tool then returns to Select. Press W or + Waypoint to add more.");
+  expect(screen.getByRole("note")).toHaveAccessibleName(hint()!);
+  act(() => useKeybindStore.getState().setChord("paths.toolWaypoint", 0, parseChord("p")));
+  expect(hint()).toContain("Press P or + Waypoint to add more.");
+  act(() => useKeybindStore.getState().setChord("paths.toolWaypoint", 0, null));
+  expect(hint()).toContain("Pick it again or press + Waypoint to add more.");
 });
 
 test("Add waypoint appends a waypoint on from the last one and selects it", () => {

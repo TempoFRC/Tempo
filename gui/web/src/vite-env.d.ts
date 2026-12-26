@@ -5,6 +5,7 @@ declare module "virtual:tempo-vendordeps" {
   const vendordeps: {
     version: string;
     pythonVersion: string;
+    wpilib2026Version: string;
     defaultBundle: string;
     bundles: { id: string; wpilibVersion: string; fileName: string }[];
     descriptors: Record<string, string>;

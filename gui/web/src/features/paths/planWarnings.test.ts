@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { BIAS_WARNING } from "./bias";
 import { LOCK_WARNINGS } from "./rotationLocks";
-import { connectorWarning, waypointWarning, waypointWarningText } from "./planWarnings";
+import { connectorWarning, waypointWarning, waypointWarningText, withoutNoRouteLabel } from "./planWarnings";
 
 test("the core's Leg N prefix reads as the waypoint the drive ends at, alone or after a drive's label", () => {
   expect(waypointWarning(BIAS_WARNING.replace("{leg}", "3")))
@@ -26,6 +26,16 @@ test("other messages and the quantities inside a warning stay as they are", () =
 test("a run of drives reads as its waypoints", () => {
   expect(waypointWarning("no route: legs 1-2 cannot be connected with this robot footprint"))
     .toBe("no route: Waypoints 1-2 cannot be connected with this robot footprint");
+});
+
+test("a reason drops the core's no-route label, alone or after a drive's label, and starts its clause with a capital", () => {
+  expect(withoutNoRouteLabel("no route: Waypoints 1-2 cannot be connected with this robot footprint"))
+    .toBe("Waypoints 1-2 cannot be connected with this robot footprint");
+  expect(withoutNoRouteLabel("Score: no route: point-facing junction clearance did not settle"))
+    .toBe("Score: Point-facing junction clearance did not settle");
+  expect(withoutNoRouteLabel("Required terrain target is blocked")).toBe("Required terrain target is blocked");
+  const quantity = { value: 0.5, unit: "m", precision: 2 };
+  expect(withoutNoRouteLabel(["no route: comes ", quantity, " short"])).toEqual(["Comes ", quantity, " short"]);
 });
 
 test("a connecting drive names no waypoint of its own", () => {

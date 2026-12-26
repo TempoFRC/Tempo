@@ -2,6 +2,8 @@
 // edited drive keeps its step's color on the field, and the rest of the auto
 // shows dimmed under it.
 import { useEffect, useMemo, useRef } from "react";
+import { useLeaveGuard } from "../../app/leaveGuard";
+import { PathSaveConflict } from "../paths/PathSaveConflict";
 import { DOCUMENT_ATTRIBUTE, useEditorDocument } from "../../app/editorDocuments";
 import { CanvasStage } from "../../canvas/CanvasStage";
 import { AutoCanvas, useAutoUnderlay } from "../../canvas/AutoCanvas";
@@ -44,6 +46,10 @@ export function AutoPathField({ pathId, stepId, alliance, viewSession, onDone }:
   const cursorS = useAutoEditorStore((s) => s.cursorS);
   const autoId = useAutoEditorStore((s) => s.auto?.id);
   usePathExit(onDone, viewSession);
+  useLeaveGuard(() => {
+    const editor = useEditorStore.getState();
+    return editor.pathId !== pathId || !editor.dirty || editor.saveProject();
+  });
   useEditorDocument("path", keys);
   const plan = useEditorStore((s) => (s.pathId === pathId ? s.plan : null));
   const waypoints = useEditorStore((s) => (s.pathId === pathId ? s.waypoints : null));
@@ -73,6 +79,7 @@ export function AutoPathField({ pathId, stepId, alliance, viewSession, onDone }:
     [commands, open, color]);
   if (playing || cursorS > 0) return <AutoCanvas viewSession={viewSession} />;
   return <div {...REGION} data-testid="auto-path-field" style={{ position: "absolute", inset: 0 }}>
+    <div className="editor__status"><PathSaveConflict /></div>
     <CanvasStage viewSession={viewSession} viewDocumentKey={autoId} viewField={view.geometry} viewAlliance={alliance} underlay={underlay} startFlag={starts} runCommands={runCommands} routeColor={color} />
   </div>;
 }

@@ -19,9 +19,8 @@ import type { PathAvoidance } from "../../workspace/projectStore";
 import { useRobotStore, type RobotConfig } from "../robot/robotStore";
 import { drivetrainPlanInputs, mecanumAngularAccelerationCapRadS2, mecanumAngularVelocityCapRadS } from "../robot/mecanum";
 import { useSettingsStore } from "../settings/settingsStore";
-import { plannedPathLimits } from "../robot/defaultLimits";
 import type { MotionLimits } from "../paths/pathLimits";
-import { plannedAngularLimits } from "../robot/angularLimits";
+import { plannedAngularLimits, plannedPathLimits } from "../robot/runtimeLimits";
 import { turnInPlacePlan, turnsInPlace } from "./connectors";
 import type { RouteConnection } from "./routeSummary";
 
@@ -95,7 +94,7 @@ export async function planConnector(planner: PlannerService, connection: RouteCo
   const { from, to } = connection;
   const fromHeading = from.headingRad ?? to.headingRad;
   if (turnsInPlace(connection)) {
-    const angular = plannedAngularLimits(config);
+    const angular = plannedAngularLimits(config, useSettingsStore.getState());
     return { plan: turnInPlacePlan(to.xM, to.yM, fromHeading, to.headingRad,
       turnInPlaceVelocityRadS(config, angular.maxAngularVelocityRadS, limits.maxV),
       turnInPlaceAccelerationRadS2(config, angular.maxAngularAccelerationRadS2, limits.maxA)), routed: true };

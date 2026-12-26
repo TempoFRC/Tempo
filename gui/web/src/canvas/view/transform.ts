@@ -26,9 +26,10 @@ export function makeTransform(
   fieldWid: number,
   margin: number,
   origin: FieldOrigin = "alwaysBlue",
+  marginY: number = margin,
 ): FieldTransform {
   const bounds = fieldBounds(fieldLen, fieldWid, origin);
-  const s = Math.max(1e-6, Math.min((w - 2 * margin) / fieldLen, (h - 2 * margin) / fieldWid));
+  const s = Math.max(1e-6, Math.min((w - 2 * margin) / fieldLen, (h - 2 * marginY) / fieldWid));
   const ox = (w - fieldLen * s) / 2;
   const oy = (h - fieldWid * s) / 2;
   return {

@@ -45,6 +45,7 @@ import { toRunPath } from "./toStep";
 import type { AutoError } from "./validate";
 import type { EventMarker } from "../paths/pathEditorStore";
 import { DRAFT_HOLD } from "../../code/useCodeBuffer";
+import { NO_COMMANDS_OPTION } from "./labels";
 import "../../components/navigation/sidebarEntries.css";
 import "./runCommands.css";
 
@@ -582,6 +583,7 @@ function RunCommandEditor({ step, entry, issues }: { step: DriveStep; entry: Run
     ...(entry.commandId && !commands.some((command) => command.id === entry.commandId)
       ? [{ value: entry.commandId, label: "Missing command", disabled: true }] : []),
     ...commands.map((command) => ({ value: command.id, label: command.label })),
+    ...(commands.length === 0 ? [NO_COMMANDS_OPTION] : []),
   ];
   // the whole drive's ending entries belong to the step's Ending early rows.
   const whenOptions = WHEN_ORDER.filter((phase) => !whole || phase === entry.phase || !ENDING_PHASES.has(phase)).map((phase) => {
@@ -608,7 +610,7 @@ function RunCommandEditor({ step, entry, issues }: { step: DriveStep; entry: Run
       <Select aria-label="when" value={entry.phase} options={whenOptions} onChange={(phase) => choosePhase(phase as RunPhase)} />
     </InspectorRow>
     {entry.phase === "at" && <AtFields entry={entry} onChange={put} sensors={sensors} />}
-    {entry.phase === "during" && <WindowFields entry={entry} onChange={put} commands={commands} whole={whole} />}
+    {entry.phase === "during" && <WindowFields entry={entry} onChange={put} whole={whole} />}
     {entry.phase === "endWhen" && <div data-row="run-end-until"><InspectorRow label={name("end.until")} stack>
       <EndConditionPicker allowNone={false} sensorId={entry.untilSensor} typed={entry.until}
         ariaLabel={name("end.until")} inputLabel={`${name("end.until")} code name`}
@@ -629,12 +631,13 @@ function RunCommandEditor({ step, entry, issues }: { step: DriveStep; entry: Run
 
 /**
  * a while-driving command's window: the share of the way it starts and stops
- * at, and an optional command that runs as it stops.
+ * at. No binding's `run` takes a command to run as the window stops, so one
+ * that saved data or code read back holds is a stop_command issue, with
+ * Clear to drop it.
  */
-function WindowFields({ entry, onChange, commands, whole }: {
+function WindowFields({ entry, onChange, whole }: {
   entry: RunCommand;
   onChange: (next: RunCommand) => void;
-  commands: readonly { id: string; label: string }[];
   whole: boolean;
 }) {
   const way = whole ? "the whole drive" : "the way to this waypoint";
@@ -644,12 +647,11 @@ function WindowFields({ entry, onChange, commands, whole }: {
     if (fraction === (key === "from" ? 0 : 1)) delete next[key]; else next[key] = fraction;
     onChange(next);
   };
-  const endOptions = [
-    { value: "", label: "Nothing" },
-    ...(entry.onEnd && !commands.some((command) => command.id === entry.onEnd)
-      ? [{ value: entry.onEnd, label: "Missing command", disabled: true }] : []),
-    ...commands.map((command) => ({ value: command.id, label: command.label })),
-  ];
+  const clearStop = () => {
+    const next: RunCommand = { ...entry };
+    delete next.onEnd;
+    onChange(next);
+  };
   return <>
     <div data-row="run-window" style={{ display: "contents" }}>
       <InspectorRow label={<>From<InfoHint text={`The share of ${way} at which the command starts.`} /></>}>
@@ -661,14 +663,9 @@ function WindowFields({ entry, onChange, commands, whole }: {
           onChange={(percent) => setBound("to", percent)} />
       </InspectorRow>
     </div>
-    <InspectorRow label={<>When it stops<InfoHint text="A command to run once as this one stops." /></>} stack>
-      <Select aria-label="stop command" value={entry.onEnd ?? ""} options={endOptions}
-        onChange={(onEnd) => {
-          const next: RunCommand = { ...entry };
-          if (onEnd) next.onEnd = onEnd; else delete next.onEnd;
-          onChange(next);
-        }} />
-    </InspectorRow>
+    {entry.onEnd != null && <InspectorRow label="When it stops">
+      <Button size="sm" aria-label="clear stop command" onClick={clearStop}>Clear</Button>
+    </InspectorRow>}
   </>;
 }
 

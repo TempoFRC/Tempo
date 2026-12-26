@@ -1,14 +1,22 @@
 // Copy field to robot project: the active game pack written to the robot
 // project's deploy folder, where a robot that loads no pack from code finds it
 // at startup. Desktop only.
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Lang } from "../../planner/types";
+import type { Lang, PlannerService } from "../../planner/types";
+import { PlannerContext } from "../../planner/plannerContext";
 import { Button } from "../../components/Button";
 import { Modal } from "../../components/layout/Modal";
 import { desktopHost, invoke, isTauri } from "../../platform/tauriBridge";
 import { useSettingsStore } from "../settings/settingsStore";
-import { selectActivePackDoc, usePackStore, type PackDoc } from "./packStore";
+import { packDocView, selectActivePackDoc, usePackStore, type PackDoc } from "./packStore";
+import { packView } from "./packDoc";
+import { packChanges } from "./packDiff";
+import { BUNDLED_PACKS, type BundledPack } from "./bundledRegistry";
+import { useRobotStore } from "../robot/robotStore";
+import { refreshProjectFacts, useProjectFactsStore } from "../robotCode/projectFacts";
+import { wpilibPoseOrigin } from "../../code/wpilibNames";
+import type { FieldOrigin } from "../../canvas/view/transform";
 import { withSourceLock } from "../sync/codeSync";
 import { robotProjectRoot } from "../bindings/codeImport";
 import { usePracticeView } from "../../tutorial/controlState";
@@ -27,6 +35,90 @@ export const MATCH_TEXT: Record<DeployMatchState, string> = {
   missing: "Not in the robot project",
   unreadable: "Cannot read the robot project's copy",
 };
+
+/**
+ * the robot's copy reads as `contents`: a checkout with CRLF line endings or a
+ * byte-order mark holds the same pack, which the robot loads the same way.
+ */
+export function sameDeployText(copy: string, contents: string): boolean {
+  const plain = (text: string) => text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  return plain(copy) === plain(contents);
+}
+
+/**
+ * why the robot would refuse `contents` as its field copy, or null when it
+ * loads. A copy the core refuses replaces the robot's working field and stops
+ * robot code at startup, so every copy runs this first. The core's reading
+ * decides; without a planner, the editor's own reading stands in for it.
+ */
+export async function deployPackProblem(contents: string, planner: Pick<PlannerService, "parsePack"> | null): Promise<string | null> {
+  if (!planner) return packView(contents) ? null : "The game pack's TOML doesn't parse. Fix it in Field to copy it.";
+  try { await planner.parsePack(contents); } catch (cause) {
+    return `The game pack's TOML doesn't load: ${cause instanceof Error ? cause.message : String(cause)} Fix it in Field to copy it.`;
+  }
+  return null;
+}
+
+/**
+ * the bundled pack the Robot screen's Game pack setting names when it is not
+ * the field the editor plans on: another game, or an edited copy. The config's
+ * game pack wins over the robot project's field copy, so the robot plans on
+ * this pack and ignores the copy. Null for Default, or a setting that names
+ * the active pack's field.
+ */
+export function robotPackOverride(gamePack: string | undefined, active: PackDoc | null): BundledPack | null {
+  const named = gamePack ? BUNDLED_PACKS.find((pack) => pack.id === gamePack) : undefined;
+  if (!named || !active) return null;
+  const editor = packDocView(active);
+  // the robot's WPILib picks which of the two origins it loads, so either one is
+  // that pack. The name is not part of the field.
+  const names = (toml: string) => {
+    const bundled = packView(toml);
+    return !!bundled && !!editor && !packChanges(bundled, { ...editor, name: bundled.name }).length;
+  };
+  return names(named.toml) || names(named.centerToml) ? null : named;
+}
+
+/** a bundled pack as the Robot screen's Game pack setting names it. */
+export const bundledPackLabel = (pack: BundledPack) => `${pack.gameName} ${pack.year}`;
+
+/** the Robot screen's Game pack when the robot plans on it instead of the active field; see `robotPackOverride`. */
+export function useRobotPackOverride(): BundledPack | null {
+  const gamePack = useRobotStore((state) => state.config.tuning?.gamePack);
+  const active = usePackStore(selectActivePackDoc);
+  return robotPackOverride(gamePack, active);
+}
+
+/** the robot's own copy of the active field, which it plans on when the config names that field's bundled pack. */
+export interface ConfigCopy {
+  pack: BundledPack;
+  /** where that copy measures from when it isn't where the active pack does; null when they agree or the project's WPILib isn't known. */
+  otherOrigin: FieldOrigin | null;
+}
+
+/** the bundled pack the robot config names when it is the active field, and the origin the robot's WPILib loads it from. */
+function useConfigCopy(override: BundledPack | null, active: PackDoc | null): ConfigCopy | null {
+  const gamePack = useRobotStore((state) => state.config.tuning?.gamePack);
+  const root = useSettingsStore((state) => state.codebaseDir);
+  const lang = useSettingsStore((state) => state.defaultLang);
+  const destinations = useSettingsStore((state) => state.robotCode[state.defaultLang]);
+  const factsKey = JSON.stringify([root, lang, destinations]);
+  const release = useProjectFactsStore((state) => state.key === factsKey ? state.facts?.gradleRio ?? state.facts?.robotpy : null);
+  const named = gamePack && active && !override ? BUNDLED_PACKS.find((pack) => pack.id === gamePack) ?? null : null;
+  const reads = !!named;
+  useEffect(() => {
+    if (!reads) return;
+    const read = () => void refreshProjectFacts(true);
+    read();
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [reads, factsKey]);
+  if (!named || !active) return null;
+  const loads = wpilibPoseOrigin(release), has = packDocView(active)?.origin ?? "alwaysBlue";
+  return { pack: named, otherOrigin: loads && loads !== has ? loads : null };
+}
+
+const ORIGIN_NAME: Record<FieldOrigin, string> = { alwaysBlue: "the blue corner", fieldCenter: "the field center" };
 
 /** The shell's deploy layout argument; Java and C++ send none. */
 const layout = (python: boolean) => python ? { python: true } : {};
@@ -56,6 +148,10 @@ export interface DeployPackMatch {
   pack: PackDoc | null;
   match: DeployMatchState;
   reason?: string;
+  /** the bundled pack the robot config loads instead of the robot project's copy, or null. */
+  override: BundledPack | null;
+  /** the robot's own copy of this same field, which its config loads instead of the project's copy, or null. */
+  configCopy: ConfigCopy | null;
   /** the comparison as text, or null when there is nothing to compare: the browser, no project or no pack. */
   text: string | null;
   recheck: () => void;
@@ -80,23 +176,34 @@ export function useDeployPackMatch(): DeployPackMatch {
     invoke<string | null>("read_deploy_pack", { root, ...layout(python) }).then((copy) => {
       if (!current) return;
       const contents = usePackStore.getState().getActivePackToml();
-      setState({ match: copy === null ? "missing" : copy === contents ? "same" : "different" });
+      setState({ match: copy === null ? "missing" : contents !== null && sameDeployText(copy, contents) ? "same" : "different" });
     }, (reason: unknown) => {
       if (current) setState({ match: "unreadable", reason: String(reason instanceof Error ? reason.message : reason) });
     });
     return () => { current = false; };
   }, [desktop, root, python, pack, checked]);
 
+  const override = useRobotPackOverride();
+  const configCopy = useConfigCopy(override, pack);
   const text = !desktop || !root || !pack ? null
+    : override ? overrideText(override)
+    : configCopy?.otherOrigin ? otherOriginText(configCopy.pack, configCopy.otherOrigin)
     : state.reason ? `${MATCH_TEXT[state.match]}. ${state.reason}` : MATCH_TEXT[state.match];
-  return { desktop, root, python, packPath: deployPackPath(lang), pack, match: state.match, reason: state.reason, text,
+  return { desktop, root, python, packPath: deployPackPath(lang), pack, match: state.match, reason: state.reason, override, configCopy, text,
     recheck: () => setChecked((value) => value + 1) };
 }
+
+/** the deploy status while the robot config's game pack wins over the robot project's copy. */
+export const overrideText = (pack: BundledPack) => `The robot loads ${bundledPackLabel(pack)} from its config, not this copy`;
+
+/** the deploy status while the robot plans on this field measured from the other origin. */
+export const otherOriginText = (pack: BundledPack, origin: FieldOrigin) =>
+  `The robot loads ${bundledPackLabel(pack)} from its config, measured from ${ORIGIN_NAME[origin]}`;
 
 /** the comparison as a short status, in the accent color unless the copies match. */
 export function DeployMatchText({ deploy }: { deploy: DeployPackMatch }) {
   if (!deploy.text) return null;
-  return <span className="deploy-pack__match" data-match={deploy.match}>{deploy.text}</span>;
+  return <span className="deploy-pack__match" data-match={deploy.override || deploy.configCopy?.otherOrigin ? "override" : deploy.match}>{deploy.text}</span>;
 }
 
 /**
@@ -109,11 +216,12 @@ export function CopyToRobot({ deploy, blocked }: { deploy: DeployPackMatch; bloc
 }
 
 function CopyToRobotButton({ deploy, blocked }: { deploy: DeployPackMatch; blocked?: string | null }) {
-  const { desktop, root, python, pack } = deploy;
+  const { desktop, root, python, pack, configCopy } = deploy;
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   const [error, setError] = useState("");
+  const planner = useContext(PlannerContext);
   usePracticeView("deployPreview", !!preview);
 
   const review = async () => {
@@ -123,6 +231,8 @@ function CopyToRobotButton({ deploy, blocked }: { deploy: DeployPackMatch; block
     try {
       const contents = usePackStore.getState().getActivePackToml();
       if (!contents) throw new Error("Select a game pack first.");
+      const problem = await deployPackProblem(contents, planner);
+      if (problem) throw new Error(problem);
       const expectedContents = await invoke<string | null>("read_deploy_pack", { root, ...layout(python) });
       const current = useSettingsStore.getState();
       if (current.codebaseDir !== folder || (current.defaultLang === "python") !== python || selectActivePackDoc(usePackStore.getState()) !== pack) {
@@ -172,7 +282,11 @@ function CopyToRobotButton({ deploy, blocked }: { deploy: DeployPackMatch; block
         <div className="deploy-pack__row"><span>Destination</span>
           <code title={`${preview.root}/${deployPackPath(preview.python ? "python" : "java")}`}>{deployPackPath(preview.python ? "python" : "java")}</code></div>
         <div className="deploy-pack__row"><span>Robot project</span><DeployMatchText deploy={deploy} /></div>
-        <p className="deploy-pack__note">{preview.expectedContents === null ? "Creates this file, which the robot reads at startup."
+        <p className="deploy-pack__note">{deploy.override
+          ? `${preview.expectedContents === null ? "Creates this file" : "Replaces this file and keeps a backup"}, but the robot config sets Game pack to ${bundledPackLabel(deploy.override)}, so the robot plans on that pack and ignores this file. Set Game pack to Default on the Robot screen to use it.`
+          : configCopy
+          ? `${preview.expectedContents === null ? "Creates this file" : "Replaces this file and keeps a backup"}, but the robot config sets Game pack to ${bundledPackLabel(configCopy.pack)}, so the robot plans on its own copy of that pack${configCopy.otherOrigin ? `, measured from ${ORIGIN_NAME[configCopy.otherOrigin]},` : ""} and ignores this file.`
+          : preview.expectedContents === null ? "Creates this file, which the robot reads at startup."
           : "Replaces this file and keeps a backup. The robot reads it at startup, so planning on the robot matches the editor."}</p>
       </div>
       <textarea className="code-sync-preview deploy-pack__preview" aria-label="Deploy pack preview" value={preview.contents} readOnly spellCheck={false} />

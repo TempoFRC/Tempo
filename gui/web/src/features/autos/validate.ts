@@ -1,20 +1,22 @@
 import { joinQuantityText, type QuantityText } from "../../units/measurements";
-import { languageLabel, type CommandCodeLanguage, type NamedCommandLookup } from "../bindings/commandLookup";
+import { languageLabel, type CommandCodeLanguage, type NamedCommandLookup, type NamedCommandLookupEntry } from "../bindings/commandLookup";
 import { NO_SENSORS, type SensorLookup } from "../bindings/sensorLookup";
 import { drivenPathChecks } from "../paths/pathChecks";
-import { buildCommandCallMap } from "../bindings/extensionResolve";
-import type { PathProject } from "../../workspace/projectStore";
+import { buildCommandCallMap, type EffectMap } from "../bindings/extensionResolve";
+import type { AutoProject, PathProject } from "../../workspace/projectStore";
 import { isLinearAuto, referenceCycle, type AutoLookup } from "./linearize";
 import {
   summarizeSetlistRoute,
   type ComposerRouteDefinition,
   type SetlistRouteLookup,
 } from "./routeSummary";
-import { innerNodes, isDriveLeaf, isGroup, stepCommandId, type AutoNode, type SetlistNode } from "./tree";
+import { findNode, innerNodes, isDriveLeaf, isGroup, stepCommandId, type AutoNode, type RunCommand, type SetlistNode } from "./tree";
 import { groupLabel } from "./labels";
-import { checkIssues, runCommandIssues } from "./runChecks";
+import { checkIssues, runCommandIssues, runCommandPath } from "./runChecks";
 import { EDITOR_FRAME_IDENTITY } from "./pathRoute";
 import { toRunPath } from "./toStep";
+import { RUN_EFFECT_PHASES, bindsFootprint, pathClears, plansWith, runFootprintBindings } from "./runFootprint";
+import { commandAlias } from "../bindings/cppNames";
 import { offFieldAxis, offFieldReason, routeFieldBounds } from "../paths/fieldBounds";
 import { quantityText } from "../../units/measurements";
 
@@ -31,6 +33,13 @@ export interface ValidateCtx extends SetlistRouteLookup {
   composerPath?(id: string): PathProject | undefined;
   /** the sensors a path's End when names; none when omitted. */
   sensors?: SensorLookup;
+  /** Library's commands' footprint effects, which a drive's own commands are planned with; without them none is noted. */
+  effects?: EffectMap;
+  /**
+   * every auto of the workspace, the validated one as edited, while robot code
+   * registers autos by name for the auto chooser; absent while it does not.
+   */
+  registeredAutos?: readonly Pick<AutoProject, "id" | "name" | "folder" | "root">[];
 }
 
 /** @deprecated Validation context for stored AutoNode trees with path and auto references. */
@@ -50,7 +59,7 @@ export interface AutoError {
   key?: string;
   /** the id of the drive step's own command the issue is about; the Commands list shows it on that entry. */
   runCommand?: string;
-  /** a note that does not stop export: saved data the load left out. */
+  /** a note that does not stop export: saved data the load left out, or a way the robot plans otherwise than the preview. */
   notice?: boolean;
   /**
    * on an issue moved from inside a nested auto onto the step that runs it:
@@ -129,8 +138,9 @@ interface FoundIssue extends AutoError {
 }
 
 function validateSetlistAuto(root: SetlistNode, ctx: ValidateCtx): AutoError[] {
-  const errors: FoundIssue[] = [...summarizeSetlistRoute(root, ctx).issues, ...frameIssues(root, ctx)];
+  const errors: FoundIssue[] = [...summarizeSetlistRoute(root, ctx).issues.map((issue) => namingPath(issue, root, ctx)), ...frameIssues(root, ctx)];
   if (runsNothing(root)) errors.push(emptyAuto(root));
+  errors.push(...sharedName(root, ctx));
   const visitedDefinitions = new Set<string>();
   const activeDefinitions = new Set<string>([ctx.hostSetlistId]);
   validateNode(root, ctx, errors, visitedDefinitions, activeDefinitions, undefined);
@@ -200,6 +210,16 @@ function runsNothing(node: SetlistNode): boolean {
   return node.kind === "group" && node.type === "sequence" && node.children.every(runsNothing);
 }
 
+/** a step's path that exists with no waypoints, named in its issue, which otherwise reads as a path that is gone. */
+function namingPath(issue: FoundIssue, root: SetlistNode, ctx: ValidateCtx): FoundIssue {
+  if (issue.code !== "missing_composer") return issue;
+  const holder = issue.setlistId === undefined ? root : ctx.setlistRoot(issue.setlistId);
+  const node = holder ? findNode(holder, issue.nodeId) : null;
+  const path = node?.kind === "composer" ? ctx.composerPath?.(node.composerId) : undefined;
+  return path && path.waypoints.length === 0
+    ? { ...issue, message: `${path.name} has no waypoints. Add waypoints to it or pick a different path.` } : issue;
+}
+
 /** how a path flips between alliances: a neutral path never does, and every other path follows its alliance source. */
 interface RouteFrame { readonly neutral: boolean; readonly identity: unknown }
 
@@ -244,6 +264,125 @@ function frameIssues(root: SetlistNode, ctx: ValidateCtx): AutoError[] {
   visit(root);
   return issues;
 }
+
+/**
+ * `Setlist.named(...)` registers each auto by its name. Every binding's
+ * registry keeps one of two autos under one name that run the same, and
+ * refuses two that differ as robot code starts (autoRegistry.json). The issue
+ * names each auto of the name, by folder where any has one; it stops export
+ * unless every auto of the name runs the same as this one (runsAlike).
+ */
+function sharedName(root: SetlistNode, ctx: ValidateCtx): AutoError[] {
+  const host = ctx.registeredAutos?.find((auto) => auto.id === ctx.hostSetlistId);
+  const same = host ? ctx.registeredAutos!.filter((auto) => auto.name === host.name) : [];
+  if (!host || same.length < 2) return [];
+  const where = same.some((auto) => auto.folder) ? ` (${same.map((auto) => auto.folder ? `${auto.folder}/${auto.name}` : auto.name).join(", ")})` : "";
+  const count = same.length === 2 ? "Two" : String(same.length);
+  if (same.every((auto) => auto.id === host.id || runsAlike(root, auto.root, ctx))) {
+    return [{ nodeId: root.id, code: "duplicate_auto_name", notice: true,
+      message: `${count} autos are named "${host.name}"${where} with the same steps, so the auto chooser on the robot lists the name once.` }];
+  }
+  return [{ nodeId: root.id, code: "duplicate_auto_name",
+    message: `${count} autos are named "${host.name}"${where}, and the auto chooser on the robot takes one auto per name. Rename ${same.length === 2 ? "one of them" : "all but one"}.` }];
+}
+
+/**
+ * whether two autos run the same as the registries compare them: the same
+ * steps, and each command and check one object robot code passes in once. A
+ * registry compares a command or a check by its object. Generated Java and
+ * Python make a new one at each use of a method (`intake()`, `() -> ready()`);
+ * a Java or Python field and a Python check are passed in once. C++ autos with
+ * a command or a sensor check are taken to differ: C++ passes them on by
+ * copy, which this comparison does not follow.
+ */
+function runsAlike(a: SetlistNode, b: SetlistNode, ctx: ValidateCtx): boolean {
+  const steps = (node: SetlistNode) => JSON.stringify(node, (key, value) => key === "id" || key === "estDurationS" ? undefined : value);
+  if (steps(a) !== steps(b)) return false;
+  const lang = ctx.language;
+  const method = (ref: string | undefined) => !ref || ref.endsWith("()");
+  const command = (id: string | undefined) => lang !== "cpp" && !method(id ? ctx.namedCommands.byId[id]?.codeRefs[lang] : undefined);
+  const check = (sensorId: string | undefined, typed?: string) => {
+    const ref = sensorId ? ctx.sensors?.get(sensorId)?.codeRefs[lang] : typed?.trim();
+    return lang === "python" ? !!ref : lang === "java" && !method(ref);
+  };
+  let once = true;
+  forEachNode(a, (node) => {
+    if (node.kind === "command") once &&= !node.code && command(stepCommandId(node, Object.values(ctx.namedCommands.byId)));
+    if (node.kind === "check" && node.condition.kind === "sensor") once &&= check(node.condition.sensorId);
+    if (node.kind === "composer" || node.kind === "to") {
+      for (const entry of node.commands ?? []) {
+        if (entry.commandId) once &&= command(entry.commandId);
+        if (entry.at?.kind === "sensor") once &&= check(entry.at.sensorId);
+        if (entry.phase === "endWhen") once &&= check(entry.untilSensor, entry.until);
+      }
+    }
+  });
+  return once;
+}
+
+/**
+ * a note on each of a drive's own commands whose footprint code can't state
+ * where the preview plans the drive with it (plansWith): code binds each
+ * footprint the drive needs (runFootprintBindings) to one object robot code
+ * holds, and a Java or Python method (`deploy()`) makes a new command at each
+ * use. A path's own Clear that can't be bound is noted on the run's Sets it
+ * would end.
+ */
+function unexportedFootprints(node: Extract<SetlistNode, { kind: "composer" | "to" }>, ctx: ValidateCtx): AutoError[] {
+  const path = node.kind === "to" ? toRunPath(node) : ctx.composerPath?.(node.composerId);
+  const effects = ctx.effects;
+  if (!path || !effects) return [];
+  const methods = runFootprintBindings(node, path, ctx.namedCommands, effects).filter((command) => !bindsFootprint(command, ctx.language));
+  if (methods.length === 0) return [];
+  const unbound = new Set(methods.map((command) => command.id));
+  const clears = pathClears(path, ctx.namedCommands, effects).some((command) => unbound.has(command.id));
+  const effectOf = (entry: RunCommand) => {
+    const command = entry.commandId ? ctx.namedCommands.byId[entry.commandId] : undefined;
+    return command ? effects.get(commandAlias(command)) : undefined;
+  };
+  const names = methods.map((command) => command.label).join(" and ");
+  const candidates = (node.commands ?? []).filter((entry) => {
+    const id = entry.commandId ? ctx.namedCommands.byId[entry.commandId]?.id : undefined;
+    return id != null && (unbound.has(id) || clears && effectOf(entry)?.kind === "set");
+  });
+  // each command whose footprint the preview plans the drive with, or all of them where none does alone.
+  const alone = candidates.filter((entry) => plansWith(node, path, ctx.namedCommands, effects, [entry]));
+  const noted = alone.length > 0 ? alone : plansWith(node, path, ctx.namedCommands, effects, candidates) ? candidates : [];
+  return noted.flatMap((entry) => {
+    const command = ctx.namedCommands.byId[entry.commandId!];
+    return [{ nodeId: node.id, code: "run_footprint_not_exported", notice: true, language: ctx.language, path: runCommandPath(node.id, entry.id), runCommand: entry.id,
+      message: `The robot plans this drive without the footprint ${command.label} gives it, which the preview plans with: ${languageLabel(ctx.language)} code names ${names} by a method, which makes a new command at each use, and a footprint is bound to one command. Name ${methods.length === 1 ? "it" : "them"} by a field in Commands to export the footprint.` }];
+  });
+}
+
+/**
+ * a drive's own command with a footprint that code binds to an object another
+ * Library command with another footprint names too: robot code keeps one
+ * footprint per object, so the preview and the robot plan the drives apart.
+ */
+function sharedFootprintObjects(node: Extract<SetlistNode, { kind: "composer" | "to" }>, ctx: ValidateCtx): AutoError[] {
+  const effects = ctx.effects;
+  if (!effects || ctx.language === "cpp") return [];
+  const library = Object.values(ctx.namedCommands.byId);
+  const effectKey = (command: NamedCommandLookupEntry) => JSON.stringify(effects.get(commandAlias(command)) ?? null);
+  const named = new Set<string>();
+  return (node.commands ?? []).flatMap((entry) => {
+    const command = entry.commandId ? ctx.namedCommands.byId[entry.commandId] : undefined;
+    if (!command || !RUN_EFFECT_PHASES.has(entry.phase) || !effects.has(commandAlias(command)) || !bindsFootprint(command, ctx.language)) return [];
+    const ref = command.codeRefs[ctx.language].trim();
+    const other = library.find((candidate) => candidate.id !== command.id && candidate.codeRefs[ctx.language].trim() === ref && effectKey(candidate) !== effectKey(command));
+    if (!other) return [];
+    // one issue per pair, its names in Library's order, whichever of them the drive runs first.
+    const [first, second] = library.indexOf(command) < library.indexOf(other) ? [command, other] : [other, command];
+    if (named.has(`${first.id}\u0000${second.id}`)) return [];
+    named.add(`${first.id}\u0000${second.id}`);
+    return [{ nodeId: node.id, code: "shared_footprint_object", language: ctx.language, path: runCommandPath(node.id, entry.id), runCommand: entry.id,
+      message: `${first.label} and ${second.label} are both ${ref} in ${languageLabel(ctx.language)} code but have different footprints, and robot code keeps one footprint per command. Give them different commands in Commands, or the same footprint.` }];
+  });
+}
+
+/** a "One after another" group with no steps, in the names Simple names picks. */
+const emptyGroup = (): string => `'${groupLabel("sequence")}' has no steps. Add a step to the group, or remove the group.`;
 
 function emptyAuto(root: SetlistNode): AutoError {
   return { nodeId: root.id, code: "empty_auto", message: "This auto has no steps. Add a step before exporting." };
@@ -310,6 +449,11 @@ function validateNode(
   };
   if (node.kind === "composer") {
     const path = ctx.composerPath?.(node.composerId);
+    // every binding refuses to build a route with no leg, which a lone start waypoint leaves it.
+    if (path?.waypoints.length === 1) {
+      report({ nodeId: node.id, code: "path_without_legs",
+        message: `${path.name} has only a start waypoint. Add a waypoint to drive to, or pick a different path.` });
+    }
     if (path) {
       const calls = buildCommandCallMap(Object.values(ctx.namedCommands.byId), [...(ctx.sensors ?? NO_SENSORS).values()]);
       for (const { waypoint: _waypoint, ...check } of drivenPathChecks(path, ctx.language, ctx.sensors ?? NO_SENSORS, calls)) {
@@ -319,6 +463,7 @@ function validateNode(
     for (const issue of runCommandIssues(node, { namedCommands: ctx.namedCommands, language: ctx.language, sensors: ctx.sensors, path })) {
       report({ nodeId: node.id, ...issue });
     }
+    for (const notice of [...unexportedFootprints(node, ctx), ...sharedFootprintObjects(node, ctx)]) report(notice);
     return;
   }
   if (node.kind === "to") {
@@ -331,11 +476,18 @@ function validateNode(
     for (const issue of runCommandIssues(node, { namedCommands: ctx.namedCommands, language: ctx.language, sensors: ctx.sensors, path: toRunPath(node) })) {
       report({ nodeId: node.id, ...issue });
     }
+    for (const notice of [...unexportedFootprints(node, ctx), ...sharedFootprintObjects(node, ctx)]) report(notice);
     return;
   }
   if (node.kind === "check") {
     for (const issue of checkIssues(node, { namedCommands: ctx.namedCommands, language: ctx.language, sensors: ctx.sensors })) {
       report({ nodeId: node.id, ...issue });
+    }
+    // export writes a side as a Setlist of its own, so a side of empty "One after another" groups has no steps.
+    for (const lane of innerNodes(node)) {
+      if (!runsNothing(lane)) continue;
+      const steps = lane.kind === "group" && lane.children.length > 0 ? lane.children : [lane];
+      for (const step of steps) report({ nodeId: step.id, code: "empty_group", message: emptyGroup() });
     }
     for (const lane of innerNodes(node)) validateNode(lane, ctx, errors, visitedDefinitions, activeDefinitions, holder);
     return;
@@ -400,12 +552,7 @@ function validateNode(
     // own, so an empty "One after another" child becomes a Setlist with no steps.
     // A "One after another" group leaves out a member that runs nothing.
     for (const child of node.children) {
-      if (runsNothing(child)) {
-        report({
-          nodeId: child.id, code: "empty_group",
-          message: `'${groupLabel("sequence")}' has no steps. Add a step to the group, or remove the group.`,
-        });
-      }
+      if (runsNothing(child)) report({ nodeId: child.id, code: "empty_group", message: emptyGroup() });
     }
     validateConcurrent(node, ctx, report);
   }

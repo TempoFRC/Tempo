@@ -1,6 +1,6 @@
 ---
 title: Mecanum drive
-description: Configure a mecanum robot, turn Tempo's chassis speeds into wheel speeds, and drive an auto.
+description: Set wheel offsets and strafe efficiency, then convert chassis speeds to wheel speeds.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -9,9 +9,9 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Tempo plans for a mecanum robot the same way it plans for swerve, except that it accounts for
-roller slip when strafing and for the four wheels sharing their speed between driving and
-turning.
+Set `withMecanum(...)`, `withLimits(...)` and either `withFrame(...)` or
+`withFootprint(...)`. Include both `maxVelocity` and `maxAcceleration` or
+`Tempo.configure(...)` throws.
 
 ## Configure the drivetrain
 
@@ -96,37 +96,26 @@ tempo::wpi::configure(
   </Fragment>
 </CodeTabs>
 
-A mecanum config needs `withMecanum(...)`, `withLimits(...)` with both `maxVelocity` and
-`maxAcceleration`, and `withFrame(...)` or `withFootprint(...)`. `Tempo.configure(...)` throws
-without them, because `MecanumConfigs` has no motor model to work the limits out from and the
-wheel offsets are only used for turning.
+- Set `strafeEfficiency(e)` to the fraction of commanded sideways speed
+  the robot achieves. The default is 0.8. [Measure it on carpet](#measuring-strafe-efficiency).
+- Enter `wheelOffsets(fl, fr, bl, br)` in meters, with +x forward and +y left.
+- Use `margin(m)` to reserve a fraction of wheel speed and acceleration.
+  The default is 0.
 
-`MecanumConfigs` has three settings, and their ranges and error messages are in
-[MecanumConfigs](/reference/api/drivetrain/#mecanumconfigs):
+Use the straight-ahead speed for `maxVelocity`. Each wheel is capped at
+that speed, so a strafe or a turn can be slower.
 
-- `strafeEfficiency(e)` is the fraction of the commanded sideways speed the wheels deliver. The
-  default is 0.8, and you measure it as described [below](#measuring-strafe-efficiency).
-- `wheelOffsets(fl, fr, bl, br)` are the wheel positions in meters, robot frame, +x forward and
-  +y left. <LangOnly langs="python" inline>In Python they can be `Translation2d` values or
-  `(x, y)` tuples.</LangOnly><LangOnly langs="cpp" inline>In C++ they're four `{x, y}` pairs.</LangOnly>
-- `margin(m)` is the fraction of wheel speed and acceleration the plan leaves unused,
-  and the default is 0.
-
-`maxVelocity` is the robot's speed driving straight forward, and Tempo uses it as the speed limit
-for each wheel. A strafe or a leg that turns tops out lower.
-
-If `wheelOffsets` isn't set, Tempo uses the footprint's corners for turning. Those are outside
-the wheels, so turns are planned slower than they need to be.
+Without `wheelOffsets`, Tempo uses the footprint's corners. A wider
+turning radius slows planned turns.
 
 ## Converting the output
 
-The velocity method (`runVelocity` in the example above) gets robot-relative WPILib
-`ChassisSpeeds`. This example converts them to wheel speeds with WPILib's
-`MecanumDriveKinematics`, built from the same four offsets. The four `set...Velocity` methods
-stand for your own closed-loop wheel setters, in m/s.
+Convert the robot-relative `ChassisSpeeds` in `runVelocity` to wheel speeds
+with `MecanumDriveKinematics`. Use the same four offsets as in the config.
+Supply your own four closed-loop wheel setters in m/s.
 
-`getRobotRelativeSpeeds` goes the other way and returns the same kinematics'
-`toChassisSpeeds(...)` of the measured wheel speeds.
+For `getRobotRelativeSpeeds`, pass the measured wheel speeds through the
+same kinematics' `toChassisSpeeds(...)`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -187,9 +176,8 @@ void RunVelocity(const frc::ChassisSpeeds& speeds) {
 <YearTabs>
   <Fragment slot="y2026">
 
-The samples use the 2026 names: `ChassisSpeeds`, `toWheelSpeeds` and
-`MecanumDriveWheelSpeeds`, whose `desaturate` changes the speeds in place. The C++ `_m` and
-`_mps` literals need [no `using` line](/reference/#geometry-and-units).
+In 2026, `toWheelSpeeds` converts `ChassisSpeeds` to `MecanumDriveWheelSpeeds`.
+`desaturate` changes the result in place.
 
   </Fragment>
   <Fragment slot="y2027">
@@ -200,8 +188,7 @@ In Java, `ChassisSpeeds` becomes `org.wpilib.math.kinematics.ChassisVelocities`,
 `toWheelVelocities` returns a `MecanumDriveWheelVelocities` with fields `frontLeft`,
 `frontRight`, `rearLeft` and `rearRight`. Its `desaturate` returns a new value:
 `wheels = wheels.desaturate(MAX_SPEED_MPS)`. `toChassisSpeeds` becomes
-`toChassisVelocities`. See
-[2026 vs 2027](/getting-started/wpilib-years/#java-packages-and-types).
+`toChassisVelocities`.
 
 </LangOnly>
 
@@ -212,8 +199,7 @@ On RobotPy 2027 `run_velocity` gets a `ChassisVelocities`, imported with
 `wheels = wheels.desaturate(MAX_SPEED_MPS)`. On alpha-6, `toWheelSpeeds` and `toChassisSpeeds`
 become `toWheelVelocities` and `toChassisVelocities`. Alpha-7 and beyond spell them
 `to_wheel_velocities` and `to_chassis_velocities`, and the wheel fields `front_left`,
-`front_right`, `rear_left` and `rear_right`. See
-[2026 vs 2027](/getting-started/wpilib-years/#python).
+`front_right`, `rear_left` and `rear_right`.
 
 </LangOnly>
 
@@ -222,8 +208,7 @@ become `toWheelVelocities` and `toChassisVelocities`. Alpha-7 and beyond spell t
 On 2027, `frc::ChassisSpeeds` becomes `wpi::math::ChassisVelocities`, and `ToWheelSpeeds` and
 `ToChassisSpeeds` become `ToWheelVelocities` and `ToChassisVelocities`. `Desaturate` returns a
 new value:
-`wheels = wheels.Desaturate(3.8_mps)`. See
-[2026 vs 2027](/getting-started/wpilib-years/#c-headers-and-namespaces).
+`wheels = wheels.Desaturate(3.8_mps)`.
 
 </LangOnly>
 
@@ -232,10 +217,8 @@ new value:
 
 ## Driving a route
 
-Routes are written the same way as on swerve, and rotation targets,
-[Locks and Keys](/robot-code/headings/#locks-and-keys) and aims all work. This route uses the
-REEFSCAPE 2025 pack and the poses `START_LEFT`, `REEF_IR` and `STATION_LEFT` from
-[Routes & waypoints](/robot-code/writing-routines/).
+Mecanum routes support [rotation targets, Locks and Keys](/robot-code/headings/#locks-and-keys)
+and aims.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -294,26 +277,19 @@ frc2::CommandPtr autoCommand = tempo::wpi::command(route);
 
 ## What differs from swerve
 
-The plan keeps the fastest wheel at or under `maxVelocity` times `1 - margin`. The formula is in
-the [reference](/reference/api/drivetrain/#mecanumconfigs). On the robot that looks like this:
+The fastest wheel is limited to `maxVelocity * (1 - margin)`.
 
-- With no margin, forward runs at `maxVelocity`, a pure strafe at the strafe efficiency times
-  that (2.85 m/s for the example robot), and a diagonal slower than both. A pure strafe also gets the strafe
-  efficiency times the forward acceleration.
-- A leg that turns while it drives is slower than one that holds its heading. To lower the turn
-  rate, set `LimitsConfigs.maxAngularVelocity(...)`.
-- On a waypoint with no heading, `to(x, y)`, the robot turns to face the straight line from the
-  leg's start to its end, front or back first, whichever is the smaller turn. Swerve keeps its
-  heading there, or starts turning toward a heading that a later waypoint asks for
-  ([Waypoint heading](/robot-code/headings/#waypoint-heading)).
-- An aim at a fixed point is planned with the path, and the path slows down where the turn needs
-  wheel speed.
-- A live aim, from a supplier or gated by a `Condition`, isn't planned ahead. When a live turn
-  needs more than the wheels have, Tempo scales translation and rotation down together, and
-  the robot falls behind the plan until feedback brings it back.
-
-`margin(0.1)` plans every leg at 90 percent of the wheel speed and acceleration and leaves the
-other 10 percent for when the battery sags or the rollers slip more than measured.
+- With no margin, a pure strafe reaches the forward speed and acceleration
+  multiplied by `strafeEfficiency`. A diagonal is slower than either axis.
+- Turning takes wheel speed away from translation. To cap turn rate, set
+  `LimitsConfigs.maxAngularVelocity(...)`.
+- With no heading, the robot faces along the start-to-end line, front or
+  back first, whichever takes less turning. [Joined legs](/robot-code/junctions-and-presets/#which-legs-share-a-plan)
+  count as one.
+- A fixed aim slows the plan where the turn needs wheel speed. A live or
+  conditional aim isn't planned ahead. If a wheel would exceed its limit,
+  Tempo scales translation and rotation together. Feedback then corrects
+  the lag.
 
 ## Measuring strafe efficiency
 
@@ -321,37 +297,26 @@ other 10 percent for when the battery sags or the rollers slip more than measure
 2. Command a robot-relative forward speed below top speed, such as `vx = 1.5` m/s, and time
    the drive over the 3 m.
 3. Command the same speed sideways, `vy = 1.5` m/s, and time the strafe over the same 3 m.
-4. Divide the forward time by the strafe time. 3 m forward in 2.1 s and sideways in 2.8 s gives
-   `2.1 / 2.8 = 0.75`.
+4. Divide the forward time by the strafe time.
 
-Use a stopwatch or a camera for the times. Don't take the speed from wheel odometry, because the
-wheel encoders count roller slip as motion and report the commanded strafe speed even when the
-robot is going slower. The same slip makes a mecanum pose estimate drift sideways during a
-strafe, and vision fused into the pose estimate reduces the drift.
+Use a stopwatch or video. Wheel odometry counts roller slip as motion
+and can overstate sideways speed.
 
-Measure again after a carpet or roller change, because strafe efficiency depends on the rollers,
-the carpet and the robot's weight. If the value is too high, strafes are planned faster than the
-wheels can drive them, and if it's too low strafes are slower than they need to be.
-
-## In Tempo's GUI
-
-Choose **Mecanum** as the drivetrain type on the GUI's Robot screen. The
-**Strafe efficiency**, **Planning margin** and **Wheel positions** fields export as the three
-mecanum settings, and the path limits export as the `LimitsConfigs`. The motor, reduction and
-wheel radius on the Drive hardware card aren't exported. Until wheel positions are set, the card
-shows **From bumper footprint**.
+Remeasure after a carpet or roller change. Strafe efficiency also depends
+on robot weight. A high estimate can make a strafe too fast to follow.
+A low estimate slows the plan.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="The robot strafes the wrong way" href="#converting-the-output">
 
-The wheel order given to `MecanumDriveKinematics` doesn't match the order of the motor setters. Both go front left, front right, back left, back right.
+Match the kinematics and motor order: front left, front right, back left, back right.
 
 </Fail>
 <Fail symptom="A mecanum robot drifts when strafing" href="/troubleshooting/#a-mecanum-robot-drifts-when-strafing">
 
-The rollers slip more than the strafe efficiency allows for, so [measure it](#measuring-strafe-efficiency) and set `strafeEfficiency`.
+[Measure strafe efficiency](#measuring-strafe-efficiency) and update `strafeEfficiency`.
 
 </Fail>
 <Fail symptom="Setting the strafe efficiency throws" message="[Tempo] mecanum strafe efficiency must be above 0 and at most 1; got {value}" href="#configure-the-drivetrain">

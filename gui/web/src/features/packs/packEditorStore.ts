@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { usePackStore, type FieldImage, type PackDoc , type PackTags } from "./packStore";
+import { usePackStore, type FieldImage, type GamePack, type PackDoc, type PackTags } from "./packStore";
 import { blockAtLine, locateError, tomlBlocks, type TomlBlock } from "./toml/tomlSyntax";
 import type { PackResult } from "../../planner/types";
 import { quantizeImageEdit, quantizePackEdits } from "./toml/editPrecision";
@@ -303,9 +303,9 @@ export function blockLinesForShape(toml: string, shape: PackShapeRef | string | 
 export const selectDerivedOrigin = (st: Pick<PackEditorState, "derivedToml">): FieldOrigin =>
   (st.derivedToml !== null ? packView(st.derivedToml)?.origin : undefined) ?? "alwaysBlue";
 
-/** the `[meta]` year of the TOML that produced `derived`, once one parses. */
-export const selectDerivedYear = (st: Pick<PackEditorState, "derivedToml">): number | undefined =>
-  st.derivedToml !== null ? packView(st.derivedToml)?.year : undefined;
+/** the shape model of the TOML that produced `derived`, once one parses. */
+export const selectDerivedPack = (st: Pick<PackEditorState, "derivedToml">): GamePack | null =>
+  st.derivedToml !== null ? packView(st.derivedToml) : null;
 
 /** true when the drawn field is behind the text (the current TOML has not parsed). */
 export const selectStale = (st: Pick<PackEditorState, "toml" | "derivedToml">): boolean =>

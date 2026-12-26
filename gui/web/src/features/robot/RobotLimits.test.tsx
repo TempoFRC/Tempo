@@ -8,6 +8,7 @@ import { robotCalculations } from "./robotCalculations";
 import { equationText, type EquationStep } from "../../components/math/expression";
 import { calculatedPathLimits } from "./defaultLimits";
 import { configuredAngularLimits } from "./angularLimits";
+import { plannedAngularLimits } from "./runtimeLimits";
 import { equationInUnits } from "../../units/calculationUnits";
 import { deriveConstraints } from "./deriveConstraints";
 import { useProjectFactsStore, type ProjectFacts } from "../robotCode/projectFacts";
@@ -172,7 +173,7 @@ describe("Robot limits workspace", () => {
 
   it.each([
     ["Angular velocity", "maxAngularVelocityRadS"], ["Angular acceleration", "maxAngularAccelerationRadS2"],
-  ] as const)("converts custom %s both ways and preserves blank Unlimited", (label, key) => {
+  ] as const)("converts custom %s both ways, and a blank one shows the limit the robot calculates", (label, key) => {
     render(<LimitsWorkspace showMetrics={false} />);
     editDefault(label, "180");
     expect(useRobotStore.getState().config[key]).toBe(3.1416);
@@ -186,9 +187,47 @@ describe("Robot limits workspace", () => {
     const unlimited = useRobotStore.getState().config;
     act(() => useSettingsStore.setState({ angularUnit: "rad" }));
     expect(screen.getByLabelText(label)).toHaveValue("");
-    expect(screen.getByLabelText(label)).toHaveAttribute("placeholder", "Unlimited");
+    // robot code takes the drivetrain's own cap where the config states none
+    expect(screen.getByLabelText(label)).toHaveAttribute("placeholder", key === "maxAngularVelocityRadS" ? "12.78" : "30.6");
+    expect(plannedAngularLimits(unlimited, useSettingsStore.getState())[key]).toBe(key === "maxAngularVelocityRadS" ? 12.7776 : 30.6012);
     expect(unlimited[key]).toBe(0);
     expect(useRobotStore.getState().config).toBe(unlimited);
+  });
+
+  it("shows the rotation limits the robot runs where the default path limits lower the calculated ones", () => {
+    // robot code turns at Speed.FULL's velocity over the farthest module and at the angular
+    // acceleration Speed.FULL's acceleration gives: 7.6033 rad/s and 8.6746 rad/s^2 here
+    useSettingsStore.setState({ maxV: 3, maxA: 2.5, maxC: 4, autoPathLimits: { maxV: false, maxA: false, maxC: false }, angularUnit: "rad" });
+    render(<LimitsWorkspace showMetrics={false} />);
+    expect(screen.getByLabelText("Angular velocity")).toHaveValue("12.78");
+    expect(screen.getByTestId("planned-maxAngularVelocityRadS")).toHaveTextContent("Plans at 7.6 rad/s, from the default path limits");
+    expect(screen.getByTestId("planned-maxAngularAccelerationRadS2")).toHaveTextContent("Plans at 8.67 rad/s², from the default path limits");
+    act(() => useSettingsStore.setState({ autoPathLimits: { maxV: true, maxA: true, maxC: true } }));
+    expect(screen.queryByTestId("planned-maxAngularVelocityRadS")).toBeNull();
+    expect(screen.queryByTestId("planned-maxAngularAccelerationRadS2")).toBeNull();
+  });
+
+  it("shows the ceiling the robot holds a custom rotation limit or a set inertia's acceleration to", () => {
+    useSettingsStore.setState({ angularUnit: "rad" });
+    useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), momentOfInertiaKgM2: 3 } });
+    render(<LimitsWorkspace showMetrics={false} />);
+    expect(screen.getByLabelText("Angular acceleration")).toHaveValue("62.64");
+    expect(screen.getByTestId("planned-maxAngularAccelerationRadS2")).toHaveTextContent("Plans at 30.6 rad/s², the hardware ceiling");
+    act(() => useRobotStore.getState().setRobot({ momentOfInertiaKgM2: 0, maxAngularVelocityRadS: 40, autoAngularLimits: { velocity: false, acceleration: true } }));
+    expect(screen.getByLabelText("Angular velocity")).toHaveValue("40");
+    expect(screen.getByTestId("planned-maxAngularVelocityRadS")).toHaveTextContent("Plans at 12.78 rad/s, the hardware ceiling");
+    expect(screen.queryByTestId("planned-maxAngularAccelerationRadS2")).toBeNull();
+  });
+
+  it("shows the measured limits the robot plans with", () => {
+    useSettingsStore.setState({ angularUnit: "rad" });
+    useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), tuning: { measured: { maxVelocity: 1.5, maxAcceleration: 1, maxAngularVelocity: 3 } } } });
+    render(<LimitsWorkspace showMetrics={false} />);
+    expect(screen.getByLabelText("default max velocity")).toHaveValue("5.04");
+    expect(screen.getByTestId("planned-maxV")).toHaveTextContent("Plans at 1.5 m/s, the measured limit");
+    expect(screen.getByTestId("planned-maxA")).toHaveTextContent("Plans at 1 m/s², the measured limit");
+    expect(screen.queryByTestId("planned-maxC")).toBeNull();
+    expect(screen.getByTestId("planned-maxAngularVelocityRadS")).toHaveTextContent("Plans at 3 rad/s, the measured limit");
   });
 
   it("hides independent angular limits for differential drivetrains", () => {
@@ -299,7 +338,9 @@ describe("Robot limits workspace", () => {
     editDefault("default max acceleration", "6");
     expect(sourceControl("Acceleration", "Custom")).toBeChecked();
     expect(sourceControl("Velocity", "Calculated")).toBeChecked();
-    expect(resolvedPathLimits(inheritedPath)).toEqual({ ...initial, maxA: 6 });
+    // robot code takes a stated acceleration as the centripetal limit too where none is stated
+    expect(resolvedPathLimits(inheritedPath)).toEqual({ ...initial, maxA: 6, maxC: 6 });
+    expect(screen.getByTestId("planned-maxC")).toHaveTextContent("Plans at 6 m/s², the acceleration limit");
     expect(resolvedPathLimits(authoredPath)).toMatchObject({ maxV: 1, maxA: 1, maxC: 1 });
     act(() => useRobotStore.getState().setRobot({ driveSpeedAt12V: "4.75" }));
     expect(screen.getByLabelText("default max velocity")).toHaveValue("4.75");
@@ -317,7 +358,10 @@ describe("Robot limits workspace", () => {
     fireEvent.click(sourceControl("Centripetal acceleration", "Custom"));
     expect(useSettingsStore.getState()).toMatchObject({ maxC: before.maxC, autoPathLimits: { maxV: true, maxA: true, maxC: false } });
     act(() => useRobotStore.getState().setRobot({ cof: "0.8" }));
-    expect(resolvedPathLimits(inherited)).toMatchObject({ maxV: before.maxV, maxC: before.maxC });
+    // the custom centripetal limit is now above grip, which the robot holds it to
+    expect(screen.getByLabelText("default max centripetal")).toHaveValue("8.82");
+    expect(screen.getByTestId("planned-maxC")).toHaveTextContent("Plans at 7.85 m/s², the hardware ceiling");
+    expect(resolvedPathLimits(inherited)).toMatchObject({ maxV: before.maxV, maxC: 7.848 });
     expect(resolvedPathLimits(inherited).maxA).toBeCloseTo(7.848);
     fireEvent.click(sourceControl("Centripetal acceleration", "Calculated"));
     expect(screen.getByLabelText("default max centripetal")).toHaveValue("7.85");
@@ -330,7 +374,10 @@ describe("Robot limits workspace", () => {
     editDefault("default max velocity", "7");
     editDefault("default max acceleration", "6");
     act(() => useRobotStore.getState().setRobot({ driveSpeedAt12V: "4.75" }));
-    expect(resolvedPathLimits(inheritedPath).maxV).toBe(7);
+    // a custom velocity above the wheel free speed plans at it
+    expect(screen.getByLabelText("default max velocity")).toHaveValue("7");
+    expect(screen.getByTestId("planned-maxV")).toHaveTextContent("Plans at 5.04 m/s, the hardware ceiling");
+    expect(resolvedPathLimits(inheritedPath).maxV).toBe(5.042);
     expect(resolvedPathLimits(authoredPath).maxV).toBe(9);
     expect(sourceControl("Velocity", "Custom")).toBeChecked();
     fireEvent.click(sourceControl("Velocity", "Calculated"));
@@ -452,7 +499,11 @@ describe("the line under Is red alliance", () => {
     useProjectFactsStore.setState({ facts, reading: false, key: JSON.stringify([settings.codebaseDir, settings.defaultLang, settings.robotCode[settings.defaultLang]]) });
   };
   const field = () => screen.getByLabelText("Is red alliance");
-  beforeEach(() => { useProjectFactsStore.setState({ facts: null, key: "", reading: false }); });
+  // the call is read from another project than the one open, so reading it back does not fill the field.
+  beforeEach(() => {
+    useSettingsStore.setState({ codebaseDir: "/team/Robot/src/main/java" });
+    useProjectFactsStore.setState({ facts: null, key: "", reading: false });
+  });
 
   it("shows when the field and the call differ, and goes when they agree", () => {
     render(<LimitsWorkspace />);

@@ -23,8 +23,10 @@ from tempo._geometry import _Speeds, _Point, _Pose, as_speeds, out_speeds
 
 @requires_native
 @pytest.mark.parametrize("name,filtered", [("hooked", False), ("hooked", True), ("endWhen", False)])
-def test_controller_and_end_when_replay_the_frozen_traces(tempo_pack, name, filtered):
-    from tempo._native import _lib
+def test_controller_and_end_when_replay_the_frozen_traces(tempo_pack, name, filtered,
+                                                          monkeypatch):
+    from tempo import _route_config
+    from tempo._native import _lib, last_error
     from tempo.tempo_auto import TempoAuto
     from tempo.tempo_facade import Tempo
     from tempo.types import TrajectoryConstraints
@@ -35,6 +37,18 @@ def test_controller_and_end_when_replay_the_frozen_traces(tempo_pack, name, filt
     _setup_facade(config, tempo_pack)
     expected = json.loads((Path(__file__).parents[2] / "tests/fixtures/sequencing"
                            / f"{name}.trace.json").read_text())
+
+    def on_stock_curves(pack, config, route, alliance, planning):
+        """the runtime the route's text builds with ``config.fastestCurves``
+        off: the traces were recorded on the stock curves."""
+        document = json.loads(route.text(config, pack))
+        document["config"].update(planningMode="replay", fastestCurves=False)
+        data = json.dumps(document).encode("utf-8")
+        runtime = _lib.tempo_auto_new(pack.handle(), data, len(data), alliance)
+        assert runtime, last_error()
+        return runtime
+
+    monkeypatch.setattr(_route_config, "new_runtime", on_stock_curves)
     route = Composer.start_at(_Pose(1.5, 6.5, 0.0)).origin_alliance(Alliance.BLUE)
     count = 0
     if name == "hooked":

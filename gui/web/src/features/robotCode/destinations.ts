@@ -205,6 +205,9 @@ const NAMING = "Use letters, digits and underscores, starting with a letter.";
  */
 const importedModule = (piece: Piece, home: CodeHome) => piece !== "autos" || home.kind === "file";
 
+/** A whole Java file that declares no package. */
+const unpackaged = (home: CodeHome | undefined) => home?.kind === "file" && !home.scope;
+
 /** Why the homes can't be written as they are, or null when they can. */
 export function destinationIssue(destinations: CodeDestinations, lang: Lang): string | null {
   for (const piece of PIECES) {
@@ -228,6 +231,11 @@ export function destinationIssue(destinations: CodeDestinations, lang: Lang): st
       }
       const shared = PIECES.find((other) => other !== piece && sameFile(destinations.homes[other], home));
       if (shared) return `Tempo writes all of ${name}, so it can hold one piece. Add the ${PIECE_NAME[shared].toLowerCase()} to a file of yours.`;
+    }
+    // Java code in a package can't import a class of the default package. The configure call and the code that creates
+    // the autos are the team's, in the robot's package; the waypoints are named by the autos, unless those are in no package too.
+    if (lang === "java" && unpackaged(home) && (piece !== "poses" || !unpackaged(destinations.homes.autos))) {
+      return `${name} has no package, so robot code in a package can't use it. Create it in a package folder, such as the one Robot.java is in.`;
     }
   }
   return null;

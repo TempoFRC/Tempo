@@ -1474,12 +1474,16 @@ struct FacingSample {
     heading: Option<f64>,
 }
 
-/// A job replays an immutable request and deterministic plan traversal. Facing
-/// calls have stable ordinals: completed calls restore their state, and the one
-/// that exhausted its budget resumes at its next 20 ms tick.
+/// A job replays an immutable request and deterministic plan traversal.
+/// Planning and waypoint heading calls have stable ordinals. Display samples
+/// are emitted in order, so a step can keep the finished rows and resume at
+/// the first unfinished one.
 struct FacingWork {
     completed: Vec<FacingSample>,
     pending: Option<(FacingState, usize)>,
+    samples: Vec<f64>,
+    /// The facing state and next 20 ms tick of each group at a display yield.
+    sample_states: Vec<(FacingState, usize)>,
     reactive: Option<ReactivePreview>,
     /// by group a crossing's alignment can hold, in order, the stops found;
     /// and the sim of the next one, part way
@@ -1496,6 +1500,8 @@ impl Default for FacingWork {
         Self {
             completed: Vec::new(),
             pending: None,
+            samples: Vec::new(),
+            sample_states: Vec::new(),
             reactive: None,
             holds: Vec::new(),
             hold_sim: None,
@@ -1538,16 +1544,7 @@ impl FacingWork {
             facing.state = state;
             facing.next_tick = next_tick;
         }
-        let sampled = facing.sample_until(trajectory, time, &mut || {
-            if self.remaining == 0 {
-                self.stopped = true;
-                return false;
-            }
-            self.remaining -= 1;
-            self.evaluations += 1;
-            true
-        });
-        match sampled {
+        match self.sample_fresh(facing, trajectory, time) {
             Ok(heading) => {
                 self.completed.push(FacingSample {
                     state: facing.state.clone(),
@@ -1562,6 +1559,23 @@ impl FacingWork {
                 Err(())
             }
         }
+    }
+
+    fn sample_fresh(
+        &mut self,
+        facing: &mut PreviewFacing<'_>,
+        trajectory: &Trajectory,
+        time: f64,
+    ) -> Result<Option<f64>, ()> {
+        facing.sample_until(trajectory, time, &mut || {
+            if self.remaining == 0 {
+                self.stopped = true;
+                return false;
+            }
+            self.remaining -= 1;
+            self.evaluations += 1;
+            true
+        })
     }
 }
 
@@ -3594,6 +3608,7 @@ impl PackHandle {
                         }),
                 ],
                 biased_boundaries: [false; 2],
+                curve: Some(Vec::new()),
                 follower_latency_s: 0.0,
             };
             let waypoints = [group_start, group_end + 1];
@@ -3651,6 +3666,9 @@ impl PackHandle {
                             index + 1,
                         ));
                         crossing_warned[index] = true;
+                        // the robot's plan holds the crossing until it is
+                        // made, so it takes no shaped curve
+                        config.curve = None;
                         // as on the robot, a terrain the leg does not cross
                         // stays an obstacle to it
                         config.cross_order.retain(|crossing| {
@@ -4067,6 +4085,7 @@ impl PackHandle {
                         config.leg_curve_modes = vec![leg_modes[group_start]; vias.len() + 1];
                     }
                     config.cross_order.clear();
+                    config.curve = None;
                     if needs_waypoint_times {
                         authored_target_slots = vec![vias.len() + 1];
                     }
@@ -4183,6 +4202,7 @@ impl PackHandle {
                 config.constraints.start_velocity_mps,
                 config.constraints.end_velocity_mps,
                 config.boundary_tangents,
+                config.curve.clone(),
             )
         };
         let headings_match = |a: &HeadingSpec, b: &HeadingSpec| {
@@ -4717,14 +4737,23 @@ impl PackHandle {
                 .bounded_by(&config.constraints)
             })
             .collect();
+        for (group, (state, next_tick)) in
+            facing.iter_mut().zip(facing_work.sample_states.drain(..))
+        {
+            group.state = state;
+            group.next_tick = next_tick;
+        }
         let n = samples.max(2);
-        let mut out = Vec::with_capacity(n * 5);
+        let stride = preview_stride();
+        if facing_work.samples.is_empty() {
+            facing_work.samples.reserve(n * stride);
+        }
         let total = duration
             + holds
                 .iter()
                 .map(|(_, hold, _)| hold.duration_s())
                 .sum::<f64>();
-        for i in 0..n {
+        for i in facing_work.samples.len() / stride..n {
             let shown = total * (i as f64) / ((n - 1) as f64);
             // the plan time the robot stands at, and the heading of the loop
             // it holds at where it holds
@@ -4744,11 +4773,16 @@ impl PackHandle {
             }
             let st = timeline.sample(t);
             let group = timeline.index(t);
-            let Ok(heading) = facing_work.sample(
+            let Ok(heading) = facing_work.sample_fresh(
                 &mut facing[group],
                 &timeline.legs[group],
                 t - timeline.offsets_s[group],
             ) else {
+                facing_work.sample_states.extend(
+                    facing
+                        .into_iter()
+                        .map(|group| (group.state, group.next_tick)),
+                );
                 return Ok(None);
             };
             let heading = heading.unwrap_or(st.target_heading_rad);
@@ -4759,7 +4793,7 @@ impl PackHandle {
                     .find(|(at, _, reach)| *at <= t && t < *reach)
                     .map_or(heading, |(_, hold, _)| hold.heading_rad)
             });
-            out.extend_from_slice(&[
+            facing_work.samples.extend_from_slice(&[
                 shown,
                 st.position.x_m,
                 st.position.y_m,
@@ -4795,6 +4829,7 @@ impl PackHandle {
                 }
             }
         }
+        let out = std::mem::take(&mut facing_work.samples);
         Ok(Some(PreviewPlan {
             exit: exit_at(out[out.len() - 2]),
             departure: Vec::new(),
@@ -5544,6 +5579,7 @@ maxM = [6.0, 4.0]
                 leg_curve_modes: Vec::new(),
                 boundary_tangents: [None; 2],
                 biased_boundaries: [false; 2],
+                curve: None,
                 follower_latency_s: 0.0,
             };
             let driven = Replanner::plan_route(&config, Point2d::new(start[0], start[1])).unwrap();
@@ -5756,6 +5792,7 @@ maxM = [6.0, 6.0]
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         let driven = Replanner::plan_route(&config, Point2d::new(1.0, 5.0)).unwrap();
@@ -6104,6 +6141,61 @@ maxM = [6.0, 6.0]
     }
 
     #[test]
+    fn stepped_aims_keep_finished_rows_and_resume_across_stops() {
+        let handle = PackHandle::build(minimal_pack_toml(), 0.3).unwrap();
+        let request = json!({
+            "alliance": 0, "start": {"x": 2.0, "y": 2.0, "heading": 0.3},
+            "targets": [
+                {"x": 8.0, "y": 3.0, "speed_cap_mps": 0.0},
+                {"x": 12.0, "y": 7.0, "speed_cap_mps": 0.0},
+                {"x": 16.0, "y": 8.0}
+            ],
+            "constraints": {
+                "max_velocity_mps": 3.0, "max_acceleration_mps2": 2.0, "max_centripetal_mps2": 2.0
+            },
+            "keyframes": [
+                {"seg": 1, "at": 0.0, "aim": [8.0, 8.0]},
+                {"seg": 2, "at": 0.2, "until": 0.8, "aim": [6.0, 9.0], "turn_rate": 0.5},
+                {"seg": 3, "at": 0.0, "aim": [14.0, 12.0]}
+            ],
+            "samples": 257
+        })
+        .to_string();
+        let whole = handle.plan_preview_routed_whole(&request, true).unwrap();
+        let bits = |values: &[f64]| values.iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+        let mut job = start_routed_preview(&handle, &request);
+        let mut written = 0;
+        let mut partial = false;
+        let mut steps = 0;
+        while !job.step_checked(17.0) {
+            steps += 1;
+            assert!(steps < 1000);
+            let work = &job.facing_work;
+            assert!(work.evaluations <= 17);
+            let end = work.samples.len();
+            assert!(end >= written && end <= whole.samples.len());
+            assert_eq!(end % preview_stride(), 0);
+            assert_eq!(
+                bits(&work.samples[written..]),
+                bits(&whole.samples[written..end])
+            );
+            written = end;
+            if end > 0 && end < whole.samples.len() {
+                partial = true;
+                assert_eq!(work.sample_states.len(), 3);
+            }
+        }
+        assert!(partial);
+        let stepped = job.take_checked().unwrap();
+        assert_eq!(bits(&stepped.samples), bits(&whole.samples));
+        assert_eq!(bits(&stepped.waypoint_times), bits(&whole.waypoint_times));
+        assert_eq!(
+            bits(&stepped.waypoint_headings),
+            bits(&whole.waypoint_headings)
+        );
+    }
+
+    #[test]
     fn routed_angular_acceleration_bounds_interpolated_rotation() {
         let handle = PackHandle::build(minimal_pack_toml(), 0.2).unwrap();
         let mut request = json!({
@@ -6384,12 +6476,7 @@ maxM = [6.0, 6.0]
         config.heading = HeadingSpec::hold(0.3);
         config.via_points = vec![Point2d::new(4.0, 6.0)];
         config.end_position = Point2d::new(8.0, 4.0);
-        let (first, mut native_times) = Replanner::plan_route_cached_with_waypoints(
-            &config,
-            Point2d::new(1.0, 4.0),
-            Some(&handle.cache),
-        )
-        .unwrap();
+        let (first, mut native_times) = plan_shaped(&config, Point2d::new(1.0, 4.0));
         config.via_points.clear();
         config.end_position = Point2d::new(4.0, 6.0);
         config.heading.keyframes.push(RotationKeyframe {
@@ -6398,11 +6485,11 @@ maxM = [6.0, 6.0]
             max_turn_rate_rad_s: None,
             max_turn_acceleration_rad_s2: None,
         });
-        let turn = Replanner::plan_route(&config, Point2d::new(8.0, 4.0)).unwrap();
+        let turn = plan_shaped(&config, Point2d::new(8.0, 4.0)).0;
         native_times.push(first.duration_s() + turn.duration_s());
         config.heading = HeadingSpec::hold(1.2);
         config.end_position = Point2d::new(10.0, 4.0);
-        let last = Replanner::plan_route(&config, Point2d::new(4.0, 6.0)).unwrap();
+        let last = plan_shaped(&config, Point2d::new(4.0, 6.0)).0;
         native_times.push(first.duration_s() + turn.duration_s() + last.duration_s());
         let timeline = PreviewTimeline::new(vec![first, turn, last]);
         assert!(native_times[3] > native_times[1]);
@@ -6905,6 +6992,19 @@ maxM = [6.0, 6.0]
         }
     }
 
+    /// The plan the runtime makes of a route of one group: its curve shaped
+    /// first, then its route planned through it.
+    fn plan_shaped(
+        config: &ReplannerConfig,
+        from: Point2d,
+    ) -> (tempo_core::trajectory::Trajectory, Vec<f64>) {
+        let mut configs = [config.clone()];
+        configs[0].curve = Some(Vec::new());
+        let _ =
+            tempo_core::auto_runtime::prepare_junction_plans(&mut configs, &[from], &[0.0], None);
+        Replanner::plan_route_cached_with_waypoints(&configs[0], from, None).unwrap()
+    }
+
     fn preview_oracle_config(pack: &Arc<GamePack>, mode: u8) -> ReplannerConfig {
         ReplannerConfig {
             pack: Arc::clone(pack),
@@ -6938,6 +7038,7 @@ maxM = [6.0, 6.0]
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -6987,7 +7088,7 @@ alliance = "neutral"
                         probe_config.end_position = a;
                         probe_config.constraints.end_velocity_mps = 0.0;
                     }
-                    let probe = Replanner::plan_route(&probe_config, start).unwrap();
+                    let probe = plan_shaped(&probe_config, start).0;
                     let position = probe.sample(0.5 * probe.duration_s()).position;
                     config.heading.keyframes.push(RotationKeyframe {
                         at_fraction: 0.5,
@@ -7003,7 +7104,7 @@ alliance = "neutral"
                 if scenario != 0 {
                     config.end_position = a;
                     config.constraints.end_velocity_mps = 0.0;
-                    let first = Replanner::plan_route(&config, start).unwrap();
+                    let first = plan_shaped(&config, start).0;
                     let entry_heading = first.sample(first.duration_s()).target_heading_rad;
                     config.heading = if mode == 3 {
                         HeadingSpec::face_travel(entry_heading)
@@ -7018,9 +7119,9 @@ alliance = "neutral"
                     if scenario == 2 {
                         config.leg_curve_modes = vec![SegmentMode::Smooth, SegmentMode::Straight];
                     }
-                    legs.push(Replanner::plan_route(&config, a).unwrap());
+                    legs.push(plan_shaped(&config, a).0);
                 } else {
-                    legs.push(Replanner::plan_route(&config, start).unwrap());
+                    legs.push(plan_shaped(&config, start).0);
                 }
                 let timeline = PreviewTimeline::new(legs);
                 let intent = if scenario == 0 {
@@ -8241,7 +8342,10 @@ maxM = [10.0, 5.0]
                 if region["kind"] == "circle" {
                     dx.hypot(dy) >= 1.19
                 } else {
-                    dx.abs() >= 1.19 || dy.abs() >= 1.19
+                    // the curve rounds a corner of the box as close as its
+                    // sides
+                    let (dx, dy) = ((dx.abs() - 1.0).max(0.0), (dy.abs() - 1.0).max(0.0));
+                    dx.hypot(dy) >= 0.19
                 }
             }));
             assert_eq!(&plan[1..3], &[2.0, 5.0]);
@@ -9725,8 +9829,10 @@ alliance = "blue"
                 worst_m = worst_m.max(((x - ex).powi(2) + (y - ey).powi(2)).sqrt());
                 worst_rad = worst_rad.max((heading - eh).sin().abs());
             }
+            // the plans are read between samples up to 0.2 ms apart, which cuts
+            // the corner at a point the plan bends at by some micrometers
             assert!(
-                worst_m < 1e-6,
+                worst_m < 1e-5,
                 "drivetrain {drivetrain}: the combined preview deviates {worst_m} m from the two \
                  plans the robot drives"
             );

@@ -8,16 +8,11 @@ import { useAutoEditorStore } from "./autoEditorStore";
 import { useRobotStore, DEFAULT_ROBOT } from "../robot/robotStore";
 import { useBindingsStore } from "../bindings/bindingsStore";
 import { useSettingsStore } from "../settings/settingsStore";
-import { saveTextFile } from "../../platform/saveFile";
 import type { AutoError } from "./validate";
 import { EditorShell } from "../../app/EditorShell";
 import { insertedDestinations } from "../../test/destinations";
 import { defaultDestinations } from "../robotCode/destinations";
 import * as router from "../../app/router";
-
-vi.mock("../../platform/saveFile", async (original) => ({
-  ...await original<typeof import("../../platform/saveFile")>(), saveTextFile: vi.fn(),
-}));
 
 const preview = () => screen.getByTestId("code-view");
 /** the editable code's label: the auto's name. */
@@ -44,7 +39,6 @@ describe("the auto's Code mode", () => {
     vi.useFakeTimers();
     localStorage.clear();
     useSettingsStore.setState({ ...useSettingsStore.getInitialState(), robotCode: insertedDestinations(), defaultLang: "java", codebaseDir: "", codebaseFile: "" }, true);
-    vi.mocked(saveTextFile).mockClear();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } });
     const p1 = path("depot-run", "Depot Run"), p2 = path("collect", "Collect Balls");
     useProjectStore.setState({ paths: { [p1.id]: p1, [p2.id]: p2 }, autos: {}, hydrated: true });
@@ -301,6 +295,23 @@ describe("the auto's Code mode", () => {
     expect(vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)?.[0]).toContain("My_Auto =");
   });
 
+  it.each(["java", "python", "cpp"])("renames the auto when its %s Setlist's name is edited, and keeps the code as typed", (lang) => {
+    render(<AutoCodeMode issues={[]} active />);
+    setLanguage(lang);
+    const editor = screen.getByLabelText(EDITOR) as HTMLElement;
+    const typed = codeValue(editor).replace('"Depot Sweep"', '"Two Piece"');
+    changeCode(editor, typed);
+    act(() => vi.advanceTimersByTime(200));
+    expect(useAutoEditorStore.getState().auto?.name).toBe("Two Piece");
+    expect(codeValue(screen.getByLabelText("Two Piece code, editable") as HTMLElement)).toBe(typed);
+    act(() => useAutoEditorStore.getState().save());
+    const id = useAutoEditorStore.getState().auto!.id;
+    expect(useProjectStore.getState().autos[id]).toMatchObject({ name: "Two Piece", codeName: S(lang, "depotSweep") });
+    act(() => useAutoEditorStore.getState().undo());
+    expect(useAutoEditorStore.getState().auto?.name).toBe("Depot Sweep");
+    expect(codeValue(screen.getByLabelText(EDITOR) as HTMLElement)).toContain('"Depot Sweep"');
+  });
+
   it.each(["pending", "invalid"])("keeps a %s code draft when the auto's code name is saved", (phase) => {
     render(<AutoCodeMode issues={[]} active />);
     const editor = screen.getByLabelText(EDITOR) as HTMLElement;
@@ -441,51 +452,72 @@ describe("the auto's Code mode", () => {
     expect(codeValue((screen.getByLabelText(EDITOR) as HTMLElement))).toContain(".wait(Seconds.of(2))");
   });
 
-  it("refreshes path helpers when only one default source changes", () => {
-    const referenced = { ...useProjectStore.getState().paths["depot-run"], robotLimits: true };
+  // A path on the robot's defaults runs the robot's Speed.FULL and writes no limits of its
+  // own. A leg at Half is written as half of each limit the robot runs, which is where a
+  // default shows in the text.
+  const onRobotDefaults = () => {
+    const depot = useProjectStore.getState().paths["depot-run"];
+    const referenced = { ...depot, robotLimits: true, waypoints: depot.waypoints.map((w, index) => index === 1 ? { ...w, preset: "HALF" as const } : w) };
     useProjectStore.setState((state) => ({ paths: { ...state.paths, [referenced.id]: referenced } }));
-    useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: false }, maxV: 4, maxA: 3, maxC: 20 });
+    return referenced;
+  };
+
+  it("refreshes path helpers when only one default source changes", () => {
+    const referenced = onRobotDefaults();
+    useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: false }, maxV: 4, maxA: 3, maxC: 5 });
     render(<AutoCodeMode issues={[]} active />);
     const code = copied;
-    expect(code()).toContain(".limits(4, 3, 20)");
+    expect(code()).toContain(".limits(2, 1.5, 2.5,");
 
     act(() => useSettingsStore.setState({ autoPathLimits: { maxV: false, maxA: false, maxC: true } }));
 
-    expect(useSettingsStore.getState()).toMatchObject({ maxV: 4, maxA: 3, maxC: 20 });
-    expect(code()).not.toContain(".limits(");
+    expect(useSettingsStore.getState()).toMatchObject({ maxV: 4, maxA: 3, maxC: 5 });
+    // with a custom acceleration, the calculated centripetal limit is that acceleration
+    expect(code()).toContain(".limits(2, 1.5, 1.5,");
     expect(useProjectStore.getState().paths[referenced.id]).toBe(referenced);
   });
 
   it("refreshes inherited path limits when default settings change without editing the path", () => {
+    const referenced = onRobotDefaults();
+    // a 20 m/s^2 centripetal default is above the 8.819 m/s^2 of grip, which the robot holds it to
+    useSettingsStore.setState({ autoPathLimits: false, maxV: 4, maxA: 3, maxC: 20 });
+    render(<AutoCodeMode issues={[]} active />);
+    const code = copied;
+    expect(code()).toContain(".limits(2, 1.5, 4.41,");
+
+    act(() => useSettingsStore.setState({ maxV: 2.5 }));
+    expect(code()).toContain(".limits(1.25, 1.5, 4.41,");
+    act(() => useSettingsStore.setState({ maxA: 2 }));
+    expect(code()).toContain(".limits(1.25, 1, 4.41,");
+    act(() => useSettingsStore.setState({ maxC: 6 }));
+    expect(code()).toContain(".limits(1.25, 1, 3,");
+    act(() => useSettingsStore.setState({ autoPathLimits: true }));
+    expect(code()).toContain(".limits(2.521, 4.41, 4.41,");
+    expect(useProjectStore.getState().paths[referenced.id]).toBe(referenced);
+  });
+
+  it("writes no limits for a path on the robot's defaults, whatever the defaults are", () => {
     const referenced = { ...useProjectStore.getState().paths["depot-run"], robotLimits: true };
     useProjectStore.setState((state) => ({ paths: { ...state.paths, [referenced.id]: referenced } }));
     useSettingsStore.setState({ autoPathLimits: false, maxV: 4, maxA: 3, maxC: 20 });
     render(<AutoCodeMode issues={[]} active />);
-    const code = copied;
-    expect(code()).toContain(".limits(4, 3, 20)");
-
+    expect(copied()).not.toContain(".limits(");
     act(() => useSettingsStore.setState({ maxV: 2.5 }));
-    expect(code()).toContain(".limits(2.5, 3, 20)");
-    act(() => useSettingsStore.setState({ maxA: 2 }));
-    expect(code()).toContain(".limits(2.5, 2, 20)");
-    act(() => useSettingsStore.setState({ maxC: 21 }));
-    expect(code()).toContain(".limits(2.5, 2, 21)");
-    act(() => useSettingsStore.setState({ autoPathLimits: true }));
-    expect(code()).not.toContain(".limits(");
+    expect(copied()).not.toContain(".limits(");
     expect(useProjectStore.getState().paths[referenced.id]).toBe(referenced);
   });
 
   it("refreshes inherited path helpers when robot grip changes without editing the path", () => {
-    const referenced = { ...useProjectStore.getState().paths["depot-run"], robotLimits: true };
-    useProjectStore.setState((state) => ({ paths: { ...state.paths, [referenced.id]: referenced } }));
+    const referenced = onRobotDefaults();
     useSettingsStore.setState({ autoPathLimits: false, maxV: 4, maxA: 3, maxC: 8 });
     render(<AutoCodeMode issues={[]} active />);
     const code = copied;
-    expect(code()).not.toContain(".limits(");
+    expect(code()).toContain(".limits(2, 1.5, 4,");
 
+    // 0.5 x 9.81 m/s^2 of grip is under the 8 m/s^2 default
     act(() => useRobotStore.setState((state) => ({ config: { ...state.config, cof: "0.5" } })));
 
-    expect(code()).toContain(".limits(4, 3, 8)");
+    expect(code()).toContain(".limits(2, 1.5, 2.45");
     expect(useProjectStore.getState().paths[referenced.id]).toBe(referenced);
   });
 
@@ -567,7 +599,6 @@ describe("the auto's Code mode", () => {
       fireEvent.click(button);
     }
     expect(writeText).not.toHaveBeenCalled();
-    expect(saveTextFile).not.toHaveBeenCalled();
     if (phase === "invalid") changeCode(editor, valid);
     act(() => vi.advanceTimersByTime(200));
     expect(screen.getByTestId("code-file")).toHaveTextContent("Java");
@@ -603,6 +634,35 @@ describe("the auto's Code mode", () => {
     expect(full).toContain("Composer depotRun = Composer");
     expect(full.indexOf("Composer depotRun")).toBeLessThan(full.indexOf('Setlist.named("Depot Sweep")'));
     expect(full.endsWith(codeValue(screen.getByLabelText(EDITOR) as HTMLElement))).toBe(true);
+  });
+
+  it("copies a path whose own command extends the robot with the extension its leg plans with, as the autos file writes it", async () => {
+    const depot = useProjectStore.getState().paths["depot-run"];
+    useProjectStore.getState().updatePath(depot.id, { waypoints: [depot.waypoints[0],
+      { ...depot.waypoints[1], events: [{ id: "e", name: "Intake", phase: "before" }] }] });
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [{ id: "intake", label: "Intake",
+      effect: { kind: "set", target: { inline: { frontM: 0.5, backM: 0, leftM: 0, rightM: 0 } } },
+      codeRefs: { java: "intake", python: "intake", cpp: "MakeIntake" }, driveOwnership: "none" }] } });
+    render(<AutoCodeMode issues={[]} active />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy" })));
+    const full = vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)![0] as string;
+    expect(full).toContain(".runBefore(intake)");
+    expect(full).toContain(".extension(RobotExtension.rect(0.5, 0, 0, 0))");
+  });
+
+  it("copies the footprint a command the auto runs on a drive is bound to, before the auto", async () => {
+    useAutoEditorStore.getState().putRunCommand("s1", { id: "c", phase: "before", commandId: "intake" });
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [{ id: "intake", label: "Intake",
+      effect: { kind: "set", target: { inline: { frontM: 0.5, backM: 0, leftM: 0, rightM: 0 } } },
+      codeRefs: { java: "intake", python: "intake", cpp: "MakeIntake" }, driveOwnership: "none" }] } });
+    render(<AutoCodeMode issues={[]} active />);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy" })));
+    const full = vi.mocked(navigator.clipboard.writeText).mock.calls.at(-1)![0] as string;
+    const bind = 'Tempo.commands().bind("Intake", intake, CommandEffect.set(RobotExtension.rect(0.5, 0, 0, 0)));';
+    expect(full).toContain(bind);
+    expect(full.indexOf("Composer depotRun")).toBeLessThan(full.indexOf(bind));
+    expect(full.indexOf(bind)).toBeLessThan(full.indexOf('Setlist.named("Depot Sweep")'));
+    expect(full).not.toContain("// Footprints");
   });
 
   it("copies every referenced definition on the web despite a saved exclusion preference", async () => {

@@ -95,6 +95,8 @@ PLACEHOLDERS = {
     ("robot-code/swerve-drive.mdx", "from generated.tuner_constants import TunerConstants"):
         "reads a team's Tuner X `generated/tuner_constants.py` and Phoenix 6's"
         " `module_locations`; examples/python/2026/ctre_swerve builds the same config",
+    ("gui/export.mdx", "from autos.tempo_paths import TempoPaths"):
+        "reads `autos/tempo_paths.py`, the autos file Tempo's GUI writes into a team's project",
 }
 
 #: blocks that do not run as written, keyed as above, with what goes wrong.

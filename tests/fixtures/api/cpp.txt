@@ -1121,6 +1121,7 @@ TempoAuto.h :: static std::optional<std::string> route_json(const TempoAuto& aut
 TempoAuto.h :: static std::vector<CommandHandle> resolve_fired(TempoAuto& auto_ref, const std::vector<uint32_t>& triples)
 TempoAuto.h :: static uint64_t plan_key(const TempoAuto& auto_ref)
 TempoAuto.h :: static void fault_next_tick(TempoAuto& auto_ref)
+TempoAuto.h :: static void* exchange_native(TempoAuto& auto_ref, void* runtime)
 TempoAuto.h :: static void* native_handle(const TempoAuto& auto_ref)
 TempoAuto.h :: std::optional<Alliance> runtime_alliance() const
 TempoAuto.h :: std::optional<double> current_target_heading_rad() const

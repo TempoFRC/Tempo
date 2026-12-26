@@ -7,7 +7,8 @@ const { PRESET_DOCS } = await import("./presets");
 const { missingDefaultPacks, restoreDefaultPacks } = await import("./defaultPacks");
 
 const OFFERED = "tempo.packs.defaults.v1";
-const ALL = ["preset-rebuilt-2026", "preset-reefscape-2025", "preset-crescendo-2024"];
+const ALL = ["preset-rebuilt-2026", "preset-reefscape-2025", "preset-crescendo-2024",
+  "preset-rebuilt-2026-center", "preset-reefscape-2025-center", "preset-crescendo-2024-center"];
 const reload = async () => {
   usePackStore.setState(usePackStore.getInitialState(), true);
   await usePackStore.getState().hydrate();
@@ -21,7 +22,8 @@ beforeEach(() => {
 
 test("every registered pack is a default", () => {
   expect(PRESET_DOCS.map((doc) => doc.id)).toEqual(ALL);
-  expect(PRESET_DOCS.map(packDocName)).toEqual(["REBUILT 2026", "REEFSCAPE 2025", "CRESCENDO 2024"]);
+  expect(PRESET_DOCS.map(packDocName)).toEqual(["REBUILT 2026", "REEFSCAPE 2025", "CRESCENDO 2024",
+    "REBUILT 2026 (field center)", "REEFSCAPE 2025 (field center)", "CRESCENDO 2024 (field center)"]);
 });
 
 test("a fresh install seeds every default", async () => {

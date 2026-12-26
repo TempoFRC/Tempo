@@ -9,18 +9,17 @@ import os
 
 import pytest
 
-from _year import (Pose2d, Rotation2d, call, cmd, current_command, name_of, rotation_deg,
-                   scheduler)
+from _year import Pose2d, call, cmd, current_command, name_of, scheduler
+from field import on, point, pose, red
 from harness import distance, heading_error
 from swerve import SwerveRobot, select
-from test_alliance import red
 
 from tempo import Alliance, Arrival, Composer, Setlist, TempoAutos
 
-LEFT_START = Pose2d(2.0, 6.0, Rotation2d(0.0))
-LEFT_END = Pose2d(3.4, 7.3, rotation_deg(45.0))
-RIGHT_START = Pose2d(2.0, 2.0, Rotation2d(0.0))
-RIGHT_END = Pose2d(6.8, 2.3, rotation_deg(-90.0))
+LEFT_START = pose(2.0, 6.0)
+LEFT_END = pose(3.4, 7.3, 45.0)
+RIGHT_START = pose(2.0, 2.0)
+RIGHT_END = pose(6.8, 2.3, -90.0)
 
 
 class LedgerRobot(SwerveRobot):
@@ -47,7 +46,7 @@ class LedgerRobot(SwerveRobot):
                 .reset_odometry(True).arrival(Arrival.STOP).to(LEFT_END))
         right = (Composer.start_at(RIGHT_START).origin_alliance(Alliance.BLUE)
                  .reset_odometry(True).arrival(Arrival.STOP)
-                 .to(4.0, 2.4).to(RIGHT_END))
+                 .to(point(4.0, 2.4)).to(RIGHT_END))
         self.left = Setlist.named("Left").drive(left)
         self.right = Setlist.named("Right").drive(right)
         Setlist.named("Do Nothing").then(cmd("none")())
@@ -57,10 +56,10 @@ class LedgerRobot(SwerveRobot):
 
 
 def ends_at(sim, end: Pose2d, station: str) -> None:
-    pose = sim.robot.drive.get_pose()
-    target = red(end) if station.startswith("Red") else end
-    assert distance(pose, target) < 0.06, f"ended at {pose}, expected {target}"
-    assert heading_error(pose, target) < math.radians(4.0)
+    ended = sim.robot.drive.get_pose()
+    target = on(station, end)
+    assert distance(ended, target) < 0.06, f"ended at {ended}, expected {target}"
+    assert heading_error(ended, target) < math.radians(4.0)
 
 
 def run_selected(sim, timeout_s: float = 15.0) -> float:
@@ -197,7 +196,7 @@ class ManualRobot(SwerveRobot):
         self.recorder = Recorder()
         self.recorder.apply()
         route = (Composer.start_at(RIGHT_START).origin_alliance(Alliance.BLUE)
-                 .reset_odometry(True).arrival(Arrival.STOP).to(4.0, 2.4).to(RIGHT_END))
+                 .reset_odometry(True).arrival(Arrival.STOP).to(point(4.0, 2.4)).to(RIGHT_END))
         self.auto = Setlist.named("Right").drive(route)
         self.teleop_loops = 0
 

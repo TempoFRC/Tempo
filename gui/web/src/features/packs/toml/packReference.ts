@@ -131,6 +131,7 @@ fieldCenterM = [8.2705, 4.03465]
 `,
     notes: [
       "alwaysBlue puts the origin at the blue driver station corner, so every coordinate is positive. fieldCenter puts it in the middle, so x runs from -L/2 to +L/2.",
+      "WPILib 2026 and the 2027 alphas use alwaysBlue. WPILib 2027 beta 1 and later use fieldCenter, with +X toward the blue wall.",
       "With `origin = \"fieldCenter\"` the center is (0, 0) and `fieldCenterM` is not read.",
       "Shape dimensions also accept In alternatives: for example, `centerIn` instead of `centerM`. Give one unit per measurement, never both. The editor converts inches to meters before core validation.",
     ],

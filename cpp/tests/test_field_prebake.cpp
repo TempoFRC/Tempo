@@ -94,9 +94,10 @@ protected:
     }
 
     /// the commands of a route's first `loops` ticks from its start, on the active pack.
+    /// The route is over open floor whichever origin the bundled pack measures from.
     static std::vector<tempo::detail::RobotSpeeds> drive_plain_route(int loops) {
-        auto route = tempo::Composer::start_at(3.0, 2.0, 0.0);
-        route.to(Translation2d{6.5, 2.4});
+        auto route = tempo::Composer::start_at(6.0, 2.0, 0.0);
+        route.to(Translation2d{7.4, 2.2});
         auto runtime = tempo::detail::ComposerAccess::new_runtime(route);
         const auto start = GA::runtime_start_pose(*runtime);
         std::vector<tempo::detail::RobotSpeeds> speeds;

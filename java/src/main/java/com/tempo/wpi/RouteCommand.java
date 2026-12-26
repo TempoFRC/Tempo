@@ -10,6 +10,8 @@ import edu.wpi.first.math.geometry.Pose2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.Timer;
 import com.tempo.internal.Background;
+import com.tempo.internal.ConsoleSettings;
+import com.tempo.logging.TempoWarning;
 import com.tempo.internal.SchedulerPort;
 import com.tempo.internal.TempoConsole;
 import com.tempo.internal.commands.Lifecycle;
@@ -2258,16 +2260,14 @@ public class RouteCommand extends Lifecycle implements Warmable {
             int plannedPoseCount = auto.coordination().planKey() != 0L ? 2 : 0;
             int firstPlan = auto.coordination().firstPlanSource();
             planSourceLabel = planSource(firstPlan, plannedPoseCount, phase);
-            // made and printed on the console thread, from the numbers captured here. A
-            // warm-up's throwaway route makes the line too, so its call site is linked before
-            // the first auto, and prints none.
-            double init = initUs;
-            double reset = poseResetUs;
-            double first = firstTickUs;
-            Supplier<String> line = () -> firstTickLine(init, reset, first, firstPlan,
-                plannedPoseCount, phase);
-            if (!quiet) {
-                TempoConsole.out(line);
+            if (!ConsoleSettings.silenced(TempoWarning.Code.PLAN_WAIT)) {
+                // Link the timing formatter during warm-up without printing from the throwaway route.
+                double init = initUs;
+                double reset = poseResetUs;
+                double first = firstTickUs;
+                Supplier<String> line = () -> firstTickLine(init, reset, first, firstPlan,
+                    plannedPoseCount, phase);
+                if (!quiet) TempoConsole.out(line);
             }
         }
     }

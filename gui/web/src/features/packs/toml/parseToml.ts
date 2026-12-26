@@ -2,7 +2,6 @@ import { IN_KEYS, metersFromInches } from "./units";
 import { normalizePack, type Alliance, type Bucket, type GamePack, type Geom, type PackLinks, type PackShape } from "../packStore";
 import { uid } from "../../paths/pathEditorStore";
 import { parseDocument, type TomlTable } from "./tomlDocument";
-export { bracketDebt } from "./tomlDocument";
 
 /**
  * parse a Tempo game-pack v2 TOML document into an editable GamePack.
@@ -86,7 +85,7 @@ function tableToShape(raw: TomlTable, bucket: Bucket, index: number): PackShape 
   if (typeof t.id !== "string" || !t.id.trim()) {
     throw new Error(`${label} needs an id (a short name like "hub").`);
   }
-  rejectUnknownKeys(t, label);
+  rejectUnknown(t, bucket === "terrain" ? TERRAIN_KEYS : SHAPE_KEYS, label);
   const geom = tableToGeom(t, label);
   const alliance = (t.alliance ?? "blue") as Alliance;
   if (alliance !== "blue" && alliance !== "red" && alliance !== "neutral") {
@@ -117,7 +116,9 @@ function tableToShape(raw: TomlTable, bucket: Bucket, index: number): PackShape 
 }
 
 function tableToGeom(t: TomlTable, label: string): Geom {
-  const kind = t.shape;
+  // the core reads `type` as another spelling of `shape`.
+  if (t.shape !== undefined && t.type !== undefined) throw new Error(`${label} gives both shape and type, which are the same key. Keep shape.`);
+  const kind = t.shape ?? t.type;
   if (kind === "rectangle" || kind === "cRectangle") {
     // two names for the same box, so the file says which pair of numbers it is
     // written in. Mixing them would mean guessing which the author meant.
@@ -293,6 +294,9 @@ const SHAPE_KEYS = [
   "sides", "diameterM", "rotationDeg", "lengthM", "widthM", "alliance", "mirror", "mirrorH", "note", "effect", "enabled",
   ...IN_KEYS,
 ];
+/** `[[terrain]]` keys the core loads and ignores (IGNORED_TERRAIN_KEYS in rust/core/src/field.rs). */
+const IGNORED_TERRAIN_KEYS = ["crossHeadingRad", "crossToleranceRad", "rampUpM", "flatM", "rampDownM", "heightM", "maxCrossSpeedMps", "crossable"];
+const TERRAIN_KEYS = [...SHAPE_KEYS, ...IGNORED_TERRAIN_KEYS];
 
 /**
  * refuse a key the core would refuse. `rotateDeg` for `rotationDeg`, ignored
@@ -310,7 +314,6 @@ function rejectUnknown(t: TomlTable, allowed: string[], label: string): void {
   }
 }
 
-const rejectUnknownKeys = (t: TomlTable, label: string) => rejectUnknown(t, SHAPE_KEYS, label);
 
 /** the valid key sharing the longest opening with a mistyped one, so a near
  *  miss is named instead of leaving the author to diff two lists. */

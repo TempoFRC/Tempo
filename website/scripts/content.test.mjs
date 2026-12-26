@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
-import { sections, linkFor, normalizePath, sectionForPath, pageLinks, contributingPages, contributingHref, contributingSections, contributingBookPages, isGroup } from '../src/nav.ts';
+import { sections, frontPages, linkFor, normalizePath, sectionForPath, pageLinks, contributingPages, contributingHref, contributingSections, contributingBookPages, isGroup } from '../src/nav.ts';
 import { vendordep } from '../src/installLinks.ts';
 
 const docs = new URL('../src/content/docs/', import.meta.url);
@@ -76,6 +76,7 @@ const docSections = sections;
 
 test('every public page has exactly one navigation entry', async () => {
   const entries = [
+    ...frontPages.map(linkFor),
     ...docSections.flatMap((section) => section.items.flatMap(pageLinks).map(linkFor)),
   ].map(normalizePath);
   assert.equal(new Set(entries).size, entries.length, 'no duplicated sidebar entries');
@@ -138,7 +139,7 @@ test('the ordered first-auto steps chain through prev and next links', async () 
   for (const [index, step] of steps.entries()) {
     const next = steps[index + 1] ? linkFor(pageLinks(steps[index + 1])[0]) : after;
     const previous = steps[index - 1];
-    const prev = previous && !previous.items ? linkFor(previous) : 'false';
+    const prev = index === 0 ? linkFor(frontPages.at(-1)) : previous.items ? 'false' : linkFor(previous);
     for (const page of pageLinks(step)) {
       const href = linkFor(page);
       const source = await readFile(new URL(href.slice(1).replace(/\/$/, '') + '.mdx', docs), 'utf8');
@@ -170,7 +171,7 @@ test('Java and C++ install year tabs match each vendor URL to its WPILib version
   const page = await readFile(new URL('getting-started/installation.mdx', docs), 'utf8');
   const [install, offline] = page.split('## 2. Install Tempo')[1].split('## 3. Verify')[0].split('## 2b. Offline install');
   assert.doesNotMatch(install.split('<CodeTabs prose>')[1], /offline|maven folder/, 'the online steps install from the URL only');
-  for (const key of ['y2026', 'alpha6', 'alpha7', 'alpha8']) {
+  for (const key of ['y2026', 'alpha6', 'alpha7', 'alpha8', 'beta1']) {
     assert.ok(offline.includes(`{offlineBundle.${key}}`), `the offline install links the ${key} bundle`);
   }
   const panes = {
@@ -182,7 +183,7 @@ test('Java and C++ install year tabs match each vendor URL to its WPILib version
     const y2026 = years.split('<Fragment slot="y2026">')[1].split('<Fragment slot="y2027">')[0];
     const y2027 = years.split('<Fragment slot="y2027">')[1];
     assert.ok(y2026.includes('`Tempo.json`') && y2026.includes('{vendordep.y2026}'), `${language}: 2026 URL`);
-    for (const [version, key] of [['2027.0.0-alpha-6', 'alpha6'], ['2027.0.0-alpha-7', 'alpha7'], ['2027.0.0-alpha-8', 'alpha8']]) {
+    for (const [version, key] of [['2027.0.0-alpha-6', 'alpha6'], ['2027.0.0-alpha-7', 'alpha7'], ['2027.0.0-alpha-8', 'alpha8'], ['2027.1-1.0-beta', 'beta1']]) {
       const row = y2027.split('\n').find((line) => line.startsWith('| `' + version + '`')) ?? '';
       assert.ok(row.includes('`' + vendordep[key].label + '`') && row.includes(`{vendordep.${key}}`), `${language}: ${version} URL`);
     }
@@ -192,8 +193,8 @@ test('Java and C++ install year tabs match each vendor URL to its WPILib version
   const processor = panes.java.split('java-annotation-processor')[1];
   const processorYears = processor.split('<YearTabs>')[1].split('</YearTabs>')[0];
   assert.ok(processorYears.split('<Fragment slot="y2027">')[0].includes('file("vendordeps/Tempo.json")'), 'processor reads Tempo.json on 2026');
-  assert.ok(processorYears.split('<Fragment slot="y2027">')[1].includes(`file("vendordeps/${vendordep.alpha8.label}")`), 'processor reads the alpha-8 file on 2027');
-  for (const [key, file] of [['y2026', 'Tempo.json'], ['alpha6', 'Tempo-wpilib2027-alpha6.json'], ['alpha7', 'Tempo-wpilib2027-alpha7.json'], ['alpha8', 'Tempo-wpilib2027-alpha8.json']]) {
+  assert.ok(processorYears.split('<Fragment slot="y2027">')[1].includes(`file("vendordeps/${vendordep.beta1.label}")`), 'processor reads the beta 1 file on 2027');
+  for (const [key, file] of [['y2026', 'Tempo.json'], ['alpha6', 'Tempo-wpilib2027-alpha6.json'], ['alpha7', 'Tempo-wpilib2027-alpha7.json'], ['alpha8', 'Tempo-wpilib2027-alpha8.json'], ['beta1', 'Tempo-wpilib2027-beta1.json']]) {
     assert.equal(vendordep[key].label, file);
     assert.ok(vendordep[key].url === '' || vendordep[key].url.endsWith('/' + file), `${file} is served under its own name`);
   }

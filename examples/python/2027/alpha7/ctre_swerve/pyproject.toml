@@ -29,5 +29,5 @@ requires = [
     # "robotpy-playingwithfusion",
     # "robotpy-rev",
     # "sleipnirgroup-choreolib",
-    "robotpy-tempo==0.9.0",
+    "robotpy-tempo==0.10.0",
 ]

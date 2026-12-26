@@ -1,7 +1,7 @@
 {
     "fileName": "Tempo.json",
     "name": "Tempo",
-    "version": "0.9.0",
+    "version": "0.10.0",
     "uuid": "4f4207fb-0f71-4b90-a5e6-03e0fe2782f3",
     "frcYear": "2026",
     "mavenUrls": [
@@ -12,7 +12,7 @@
         {
             "groupId": "com.tempo",
             "artifactId": "tempo-java",
-            "version": "0.9.0"
+            "version": "0.10.0"
         }
     ],
     "jniDependencies": [],
@@ -20,7 +20,7 @@
         {
             "groupId": "com.tempo",
             "artifactId": "tempo-cpp",
-            "version": "0.9.0",
+            "version": "0.10.0",
             "libName": "tempo",
             "headerClassifier": "headers",
             "sourcesClassifier": "sources",
@@ -36,7 +36,7 @@
         {
             "groupId": "com.tempo",
             "artifactId": "tempo-core",
-            "version": "0.9.0",
+            "version": "0.10.0",
             "libName": "tempo_core",
             "sharedLibrary": true,
             "skipInvalidPlatforms": true,

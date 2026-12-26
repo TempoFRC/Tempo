@@ -132,10 +132,10 @@ export function robotCalculations(cfg: RobotConfig): RobotCalculations | null {
         call("min", ...rotatingModules.map((module) => fraction(quantity(module.speedMps, "m/s"), quantity(module.radiusM, "m")))),
         quantity(d.maxAngularVelocityRadS, "rad/s"),
       ], description: cfg.drivetrainType === "mecanum" && !mecanumWheelOffsetsSet(cfg)
-        ? "R is the largest |x| + |y| over the bumper outline's corners, the lever arm the robot code derives without wheel offsets. Wheel speed is capped by the smaller calibrated 12 V speed or wheel free speed."
+        ? "R is the largest |x| + |y| over the bumper outline's corners, the lever arm the robot code derives without wheel offsets. Wheel speed is the 12 V speed, measured or estimated."
         : cfg.drivetrainType === "mecanum"
-        ? "R is each wheel's |x| + |y| from the robot origin, the lever arm of a 45° roller. Wheel speed is capped by the smaller calibrated 12 V speed or wheel free speed."
-        : "R is each module's distance from the robot origin. Wheel speed is capped by the smaller calibrated 12 V speed or module free speed." }],
+        ? "R is each wheel's |x| + |y| from the robot origin, the lever arm of a 45° roller. Wheel speed is the 12 V speed, measured or estimated."
+        : "R is each module's distance from the robot origin. Wheel speed is the 12 V speed, measured or estimated." }],
       lines: [quantityText`Pure-rotation angular velocity = min(module wheel speed / module radius) = ${q(d.maxAngularVelocityRadS, "rad/s")}.`],
       note: "This scalar cap describes pure rotation. Simultaneous translation and rotation share the available wheel speed.",
     },
@@ -285,16 +285,12 @@ export function robotCalculations(cfg: RobotConfig): RobotCalculations | null {
       steps: [{
         label: "Calculated velocity",
         left: symbol("v", "limit"),
-        right: [
-          call("min", symbol("v", "12 V"), symbol("v", "free")),
-          call("min", quantity(d.driveSpeedAt12VMps, "m/s"), quantity(d.maxVelocityMps, "m/s")),
-          quantity(d.velocityLimitMps, "m/s"),
-        ],
-        description: "Calculated velocity is the smaller speed at 12 V or theoretical robot free speed.",
+        right: [symbol("v", "12 V"), quantity(d.velocityLimitMps, "m/s")],
+        description: "Calculated velocity is the drive speed at 12 V, which robot code plans to with no velocity limit stated.",
       }],
       lines: [
-        "Calculated velocity = min(drive speed at 12 V, motor free speed).",
-        quantityText`min(${q(d.driveSpeedAt12VMps, "m/s")}, ${q(d.maxVelocityMps, "m/s")}) = ${q(d.velocityLimitMps, "m/s")}.`,
+        "Calculated velocity = drive speed at 12 V.",
+        quantityText`Drive speed at 12 V = ${q(d.velocityLimitMps, "m/s")}.`,
       ],
       note: "A custom default velocity replaces this result without changing drivetrain loss or calculated acceleration.",
     },

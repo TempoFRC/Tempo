@@ -59,6 +59,7 @@ fn config(end: Point2d, angle: f64, enabled: bool) -> ReplannerConfig {
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None, None],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     }
 }

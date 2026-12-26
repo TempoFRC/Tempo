@@ -440,7 +440,7 @@ std::mutex& console_mutex() {
 }
 
 std::vector<TempoWarning::Code>& silenced_codes() {
-    static std::vector<TempoWarning::Code> codes;
+    static std::vector<TempoWarning::Code> codes{TempoWarning::Code::PlanWait};
     return codes;
 }
 

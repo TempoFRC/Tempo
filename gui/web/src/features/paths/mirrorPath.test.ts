@@ -328,6 +328,42 @@ describe("mirrorPath", () => {
     });
   });
 
+  it.each(["alwaysBlue", "fieldCenter"] as const)("points a command's region and element conditions at their left/right copies with %s coordinates", (origin) => {
+    const y = origin === "alwaysBlue" ? 6 : 2;
+    const gamePack = pack([
+      terrain({ id: "upper", bucket: "region", mirrorH: "lower", geom: { kind: "rect", minM: [2, y - 1], maxM: [4, y + 1] } }),
+      terrain({ id: "hub", bucket: "obstacle", mirrorH: undefined, geom: { kind: "circle", centerM: [8, origin === "alwaysBlue" ? 4 : 0], radiusM: 0.5 } }),
+    ], { origin });
+    const events: NonNullable<PathProject["waypoints"][number]["events"]> = [
+      { id: "in", name: "Intake", phase: "at", condition: { kind: "entered", name: "upper" } },
+      { id: "out", name: "Stow", phase: "at", condition: { kind: "exited", name: "upper" } },
+      { id: "hold", name: "Hold", phase: "during", condition: { kind: "inside", name: "upper" } },
+      { id: "pass", name: "Shoot", phase: "at", condition: { kind: "passed", name: "hub" } },
+      { id: "late", name: "Score", phase: "at", condition: { kind: "remaining", value: 0.4 } },
+    ];
+    const mirrored = mirrorPath(path({ waypoints: [{ x: 1, y, heading: { fixedRad: 0 } }, { x: 6, y, heading: "any", events }] }), gamePack);
+    expect(mirrored.waypoints[1].events!.map((event) => event.condition)).toEqual([
+      { kind: "entered", name: "lower" }, { kind: "exited", name: "lower" }, { kind: "inside", name: "lower" },
+      { kind: "passed", name: "hub" }, { kind: "remaining", value: 0.4 },
+    ]);
+  });
+
+  it("rejects a command condition on a region with no left/right copy", () => {
+    const original = path({ waypoints: [{ x: 1, y: 6, heading: "any", events: [
+      { id: "in", name: "Intake", phase: "at", condition: { kind: "entered", name: "left" } }] }] });
+    expect(() => mirrorPath(original)).toThrow(/Load the game pack/);
+    expect(() => mirrorPath(original, pack([terrain({ bucket: "region", mirrorH: undefined })]))).toThrow(/condition on 'left' has no matching left\/right copy/);
+  });
+
+  it.each(["before", "during", "after"] as const)("mirrors a %s command that keeps a condition it does not run on, with or without its copy", (phase) => {
+    const original = path({ waypoints: [{ x: 1, y: 6, heading: "any", events: [
+      { id: "in", name: "Intake", phase, condition: { kind: "entered", name: "left" } }] }] });
+    expect(mirrorPath(original).waypoints[0].events![0].condition).toEqual({ kind: "entered", name: "left" });
+    expect(mirrorPath(original, pack([terrain({ bucket: "region", mirrorH: undefined })])).waypoints[0].events![0].condition)
+      .toEqual({ kind: "entered", name: "left" });
+    expect(mirrorPath(original, pack([terrain({ bucket: "region" })])).waypoints[0].events![0].condition).toEqual({ kind: "entered", name: "right" });
+  });
+
   it("restores all unlinked geometry after mirroring twice", () => {
     const original = path({ avoidZones: [{ kind: "circle", cx: 3, cy: 2, r: 0.5 }], rotTargets: [
       { id: "aim", segment: 1, at: 0.2, kind: "aim", until: 1, aimX: 6, aimY: 1 },

@@ -338,6 +338,7 @@ fn a_chosen_turn_that_fits_no_corridor_holds_instead() {
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None, None],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     };
     let start = Point2d::new(2.0, 2.0);
@@ -476,6 +477,7 @@ maxM = [5.3, 6]
 /// leg would take a third of the turn, more than it can turn in its own
 /// time; capped at what 1 rad/s turns over 1 m at 5 m/s, it never slows,
 /// and the free route is no slower than the held one.
+/// The shape search is off, so the two routes differ only in the turn.
 #[test]
 fn a_free_leg_takes_no_more_of_the_turn_than_it_can_make_at_speed() {
     let route = |free: bool| {
@@ -495,6 +497,7 @@ fn a_free_leg_takes_no_more_of_the_turn_than_it_can_make_at_speed() {
         route["segments"] = json!([first, second]);
         let (mut config, start, segments) = route_from_json(&route.to_string()).expect("parses");
         config.planning_mode = tempo_core::auto_runtime::PlanningMode::Replay;
+        config.fastest_curves = false;
         AutoRuntime::new(wall_pack(), config, start, segments, Alliance::Blue)
     };
     let held = drive(&mut route(false));

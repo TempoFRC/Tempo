@@ -2,7 +2,8 @@ import { quantizeDocument } from "../units/documentPrecision";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { useProjectStore, type PathProject, type AutoProject } from "./projectStore";
 import { DEFAULT_ROBOT, useRobotStore } from "../features/robot/robotStore";
-import { usePackStore, packDocFromGamePack } from "../features/packs/packStore";
+import { DEFAULT_ACTIVE_PACK_ID, usePackStore, packDocFromGamePack } from "../features/packs/packStore";
+import { PRESET_DOCS } from "../features/packs/presets";
 import { serializeWorkspace, parseWorkspace, applyWorkspace, buildWorkspace, recoverWorkspaceImport, WORKSPACE_JOURNAL_KEY } from "./workspace";
 import { footprintConfigCode, robotConfigCode } from "../features/robot/code/robotCodegen";
 import { useBindingsStore } from "../features/bindings/bindingsStore";
@@ -109,6 +110,60 @@ beforeEach(() => {
 });
 
 afterEach(() => { delete (window as unknown as { __TAURI__?: unknown }).__TAURI__; });
+
+describe("workspace game pack selection", () => {
+  const packs = Object.fromEntries(PRESET_DOCS.map(doc => [doc.id, doc]));
+
+  it.each([...PRESET_DOCS.map(doc => doc.id), null])("restores %s across import and startup", async activePackId => {
+    usePackStore.setState({ packs, activePackId });
+    const parsed = parseWorkspace(serializeWorkspace(12));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.bundle.activePackId).toBe(activePackId);
+    usePackStore.setState({ activePackId: PRESET_DOCS.find(doc => doc.id !== activePackId)!.id });
+    await applyWorkspace(parsed.bundle);
+    expect(usePackStore.getState().activePackId).toBe(activePackId);
+    usePackStore.setState(usePackStore.getInitialState(), true);
+    await usePackStore.getState().hydrate();
+    // startup always makes a pack active, so no selection becomes the default.
+    expect(usePackStore.getState().activePackId).toBe(activePackId ?? DEFAULT_ACTIVE_PACK_ID);
+  });
+
+  it.each([1, 2])("keeps the current choice only when present in an older version %i file", async version => {
+    const activePackId = PRESET_DOCS[0].id;
+    usePackStore.setState({ packs, activePackId });
+    const older = buildWorkspace(12);
+    delete older.activePackId;
+    const parsed = parseWorkspace(JSON.stringify({ ...older, version }));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    await applyWorkspace(parsed.bundle);
+    expect(usePackStore.getState().activePackId).toBe(activePackId);
+    await applyWorkspace({ ...parsed.bundle, packs: {} });
+    expect(usePackStore.getState().activePackId).toBeNull();
+  });
+
+  it("rejects a missing or malformed selection before replacing any data", async () => {
+    const old = useProjectStore.getState();
+    const registry = usePackStore.getState();
+    for (const activePackId of ["missing", "constructor", " ", "x".repeat(4097), 10, {}]) {
+      const candidate = { ...buildWorkspace(1), packs, activePackId };
+      expect(parseWorkspace(JSON.stringify(candidate))).toMatchObject({ ok: false, error: expect.stringMatching(/active game pack/i) });
+      await expect(applyWorkspace(candidate as ReturnType<typeof buildWorkspace>)).rejects.toThrow(/active game pack/i);
+      expect(useProjectStore.getState()).toBe(old);
+      expect(usePackStore.getState()).toBe(registry);
+      expect(localStorage.length).toBe(0);
+    }
+  });
+
+  it("does not replay a journal under a different field", async () => {
+    const bundle = { ...buildWorkspace(12), packs, activePackId: PRESET_DOCS[0].id };
+    localStorage.setItem(WORKSPACE_JOURNAL_KEY, JSON.stringify({ version: 1, bundle, activePackId: null }));
+    await expect(recoverWorkspaceImport()).rejects.toThrow();
+    expect(localStorage.getItem(WORKSPACE_JOURNAL_KEY)).not.toBeNull();
+    expect(localStorage.length).toBe(1);
+  });
+});
 
 describe("default path limits in workspace files", () => {
   it("preserves path, leg and zone angular limits including explicit zero resets", () => {
@@ -252,6 +307,29 @@ describe("code names in workspace files", () => {
     expect(useProjectStore.getState().paths.route).toMatchObject({ name: "Route", codeName: "My_Path" });
     expect(useProjectStore.getState().autos.routine).toMatchObject({ name: "Routine", codeName: "My_Auto" });
     expect(parseWorkspace(serializeWorkspace(123))).toEqual(parsed);
+  });
+
+  it("imports path commands that name a Commands entry whose name holds spaces, as the command picker stores them", async () => {
+    useBindingsStore.getState().replaceAll({ version: 1, sensors: [], commands: [{
+      id: "intake", label: "Intake Piece", effect: { kind: "none" }, driveOwnership: "none",
+      codeRefs: { java: "intakePiece()", python: "intake_piece", cpp: "IntakePiece" },
+    }] });
+    const route = path("route", "Route");
+    route.waypoints[1] = { ...route.waypoints[1], events: [{ id: "grab", name: "Intake Piece", phase: "at", fraction: 0.5 }],
+      failCase: { timeoutSec: 2, command: "Intake Piece" }, arriveWith: { command: "Intake Piece" } };
+    useProjectStore.setState({ paths: { route } });
+    const parsed = parseWorkspace(serializeWorkspace(0));
+    if (!parsed.ok) throw new Error(parsed.error);
+    useProjectStore.setState({ paths: {} });
+    await applyWorkspace(parsed.bundle);
+    expect(useProjectStore.getState().paths.route.waypoints[1]).toEqual(route.waypoints[1]);
+  });
+
+  it.each(["isReady(); System.exit(0)", "a b", ""])("refuses a command condition whose code is %j, which is not a condition name", (name) => {
+    const route = path("route", "Route");
+    route.waypoints[1] = { ...route.waypoints[1], events: [{ id: "go", name: "shoot", phase: "at", condition: { kind: "when", name } }] };
+    const file = JSON.stringify({ ...buildWorkspace(0), paths: { route } });
+    expect(parseWorkspace(file).ok).toBe(name === "");
   });
 
   it.each((["paths", "autos"] as const).flatMap(section =>
@@ -476,7 +554,7 @@ describe("workspace bundle", () => {
     expect(buildWorkspace(0)).toEqual(before);
     expect(localStorage.length).toBe(0);
     const infinite = { ...before, poses: { p: { id: "p", name: "P", x: Infinity, y: 2, headingRad: 0, createdAt: 0, updatedAt: 0 } } };
-    expect(parseWorkspace(JSON.stringify(infinite).replace("null", "1e999")).ok).toBe(false);
+    expect(parseWorkspace(JSON.stringify(infinite).replace('"x":null', '"x":1e999')).ok).toBe(false);
   });
 
   it("loads poses saved before landmarks existed as waypoints that keep their heading", () => {
@@ -581,6 +659,7 @@ describe("workspace bundle", () => {
     usePackStore.setState({ packs: {}, activePackId: null });
     await applyWorkspace(parsed.bundle);
 
+    expect(usePackStore.getState().activePackId).toBe("field");
     expect(usePackStore.getState().packs.field.fieldImage).toEqual({
       dataUrl, align: { p0: [0, 0], p1: [16.541, 8.069] }, opacity: 0.55, locked: true,
     });

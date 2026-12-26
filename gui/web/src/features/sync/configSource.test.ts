@@ -11,6 +11,7 @@ import { drivetrainPlanInputs } from "../robot/mecanum";
 import { parseLen } from "../../units/measurements";
 import type { Placement } from "../robotCode/where";
 import { setupFileSource } from "../robotCode/projectFiles";
+import { catalogConstantsFile, mergeCatalogs, sourceConstantScope } from "../robot/constantStore";
 
 const cfg = (): RobotConfig => structuredClone(DEFAULT_ROBOT);
 const defaults = { maxV: 3, maxA: 4, maxC: 5 };
@@ -590,6 +591,7 @@ describe("safe configuration numeric evaluation", () => {
   it.each([
     ["2 + 3 * 4", 14], ["(2 + 3) * 4", 20], ["12 / 2 / 3", 2], ["3 - 2 - 1", 0],
     ["-2 * -(3 + 4)", 14], ["1e-3 + .002", 0.003], ["Units.inchesToMeters(26)", 0.6604],
+    ["UnitConversions.inchesToMeters(26)", 0.6604], ["org.wpilib.math.util.UnitConversions.inchesToMeters(26)", 0.6604],
     ["5 / 2", 2], ["5 / 2.0", 2.5], ["-5 / 2", -2],
     ["Pounds.of(120)", 54.4310844], ["Math.sqrt(3 * 3 + 4 * 4)", 5], ["Math.abs(-1)", 1],
   ])("evaluates %s", (expression, expected) => expect(evaluateConfigNumber(expression as string)).toBeCloseTo(expected as number, 10));
@@ -627,5 +629,93 @@ describe("the config and the alliance check", () => {
   it("generates a ready config whatever the check holds", () => {
     expect(robotSetupCode({ ...cfg(), isRedAlliance: "isRed(" }, "java", "2026", defaults).ready).toBe(true);
     expect(robotSetupCode({ ...cfg(), isRedAllianceWithheld: true }, "java", "2026", defaults).ready).toBe(true);
+  });
+});
+
+describe("a Python or C++ setting written as a constant of a connected constants file", () => {
+  /** the setup file read in the scope of real constants files, as read-back reads it. */
+  const read = (text: string, language: "python" | "cpp", current: RobotConfig, files: Record<string, string>) => {
+    const scope = sourceConstantScope(text, mergeCatalogs(Object.entries(files).map(([path, contents]) => catalogConstantsFile(path, contents))), language);
+    return discoverRobotConfig(text, language, current, scope.values, text, text, scope)!;
+  };
+  const PYTHON = { "constants.py": "import wpimath.units as units\n\nROBOT_MASS = 45\nMASS_LBS = 100\nFRAME: units.inches = 27.5\n\n\nclass Drive:\n    WIDTH = 0.7\n" };
+  const CPP = { "include/Constants.h": "#pragma once\n#include <units/length.h>\n#include <units/mass.h>\n\nnamespace constants {\nstatic const double kRobotMass = 45;\n"
+    + "inline constexpr units::pound_t kMassPounds = 100_lb;\nstruct Drive {\n  static constexpr double kWidth = 0.7;\n  static constexpr units::inch_t kFrame = 27.5_in;\n};\n}\n" };
+  /** the setup file in `language` with `mass` and the frame `width` and `length` written as given. */
+  function setup(language: "python" | "cpp", lines: string, mass: string, width: string, length: string) {
+    const text = dialectSource(cfg(), language).replace(/\.with_mass\([^)]*\)/, `.with_mass(${mass})`)
+      .replace(/\.with_frame\([^)]*\)/, `.with_frame(${width}, ${length})`);
+    return language === "python" ? text.replace("from tempo import", `${lines}\nfrom tempo import`) : text.replace("#include <tempo/TempoConfig.h>", `${lines}\n#include <tempo/TempoConfig.h>`);
+  }
+
+  it.each([
+    ["a module imported whole", "import constants\nfrom wpimath import units", "constants.ROBOT_MASS", "constants.Drive.WIDTH", "units.inchesToMeters(constants.FRAME)"],
+    ["a module under an alias", "import constants as C\nfrom wpimath import units", "C.ROBOT_MASS", "C.Drive.WIDTH", "units.inchesToMeters(C.FRAME)"],
+    ["names imported from the module", "from constants import ROBOT_MASS, Drive, FRAME as FRAME_IN\nfrom wpimath import units", "ROBOT_MASS", "Drive.WIDTH", "units.inchesToMeters(FRAME_IN)"],
+  ])("reads and binds Python constants through %s", (_name, lines, mass, width, length) => {
+    const text = setup("python", lines, mass, width, length);
+    const found = read(text, "python", cfg(), PYTHON);
+    expect(keptLines(found, "python")).toEqual([]);
+    expect(found.config.mass).toBe("45 kg");
+    // FRAME is 27.5 in code, which its inches hint only annotates; the setup converts it once.
+    expect(found.config.drivetrain).toEqual({ width: "0.7 m", length: "0.699 m" });
+    expect(found.config.constantBindings).toMatchObject({ mass: { expression: "constants.ROBOT_MASS" }, frameWidth: { expression: "constants.Drive.WIDTH" },
+      frameLength: { expression: "((constants.FRAME / 0.0254) * 0.0254)" } });
+  });
+
+  it("reads a Python constant a unit hint annotates as the number the module holds", () => {
+    const text = setup("python", "import constants", "constants.ROBOT_MASS", "constants.FRAME / 40", "constants.Drive.WIDTH");
+    const found = read(text, "python", cfg(), PYTHON);
+    expect(found.config.drivetrain.width).toBe("0.688 m");
+    expect(found.config.constantBindings?.frameWidth?.expression).toBe("((constants.FRAME / 0.0254) / 40.0)");
+  });
+
+  it("binds a Python constant in a source unit and an expression of one", () => {
+    const text = setup("python", "import constants\nfrom wpimath import units", "units.lbsToKilograms(constants.MASS_LBS)", "constants.Drive.WIDTH * 2", "0.66");
+    const found = read(text, "python", cfg(), PYTHON);
+    expect(found.config.mass).toBe("45.359 kg");
+    expect(found.config.constantBindings?.mass?.expression).toBe("(constants.MASS_LBS * 0.45359237)");
+    expect(found.config.drivetrain.width).toBe("1.4 m");
+    expect(found.config.constantBindings?.frameWidth?.expression).toBe("(constants.Drive.WIDTH * 2)");
+  });
+
+  it.each([
+    ["their namespace", "", "constants::kRobotMass", "constants::Drive::kWidth", "constants::Drive::kFrame"],
+    ["a namespace the file uses", "using namespace constants;", "kRobotMass", "Drive::kWidth", "Drive::kFrame"],
+  ])("reads and binds C++ constexpr and static const constants through %s", (_name, using, mass, width, length) => {
+    const text = setup("cpp", `#include "Constants.h"\n${using}`, mass, width, length);
+    const found = read(text, "cpp", cfg(), CPP);
+    expect(keptLines(found, "cpp")).toEqual([]);
+    expect(found.config.mass).toBe("45 kg");
+    expect(found.config.drivetrain).toEqual({ width: "0.7 m", length: "0.699 m" });
+    expect(found.config.constantBindings).toMatchObject({ mass: { expression: "constants.kRobotMass" }, frameWidth: { expression: "constants.Drive.kWidth" },
+      frameLength: { expression: "constants.Drive.kFrame" } });
+  });
+
+  it("reads a C++ constant declared in a unit as its SI value", () => {
+    const text = setup("cpp", "#include \"Constants.h\"", "constants::kMassPounds", "0.66", "0.66");
+    const found = read(text, "cpp", cfg(), CPP);
+    expect(found.config.mass).toBe("45.359 kg");
+    expect(found.config.constantBindings?.mass?.expression).toBe("constants.kMassPounds");
+  });
+
+  it.each(["python", "cpp"] as const)("keeps a %s name the connected files don't declare as written, as Java does", (language) => {
+    const text = setup(language, "", language === "python" ? "other.ROBOT_MASS" : "other::kRobotMass", "0.66", "0.66");
+    const found = read(text, language, { ...cfg(), mass: "61 kg" }, language === "python" ? PYTHON : CPP);
+    expect(found.config.mass).toBe("61 kg");
+    expect(keptLines(found, language)).toEqual([language === "python" ? ".with_mass(other.ROBOT_MASS)" : ".with_mass(other::kRobotMass)"]);
+    expect(found.config.constantBindings).toBeUndefined();
+  });
+
+  it.each(["python", "cpp"] as const)("writes a %s constant's name back while the setting stays bound to it, whatever its value", (language) => {
+    const text = setup(language, language === "python" ? "import constants" : "#include \"Constants.h\"",
+      language === "python" ? "constants.ROBOT_MASS" : "constants::kRobotMass", "0.66", "0.66");
+    const found = read(text, language, cfg(), language === "python" ? PYTHON : CPP);
+    const name = language === "python" ? ".with_mass(constants.ROBOT_MASS)" : ".with_mass(constants::kRobotMass)";
+    const followed = bindRobotConstant(found.config, "mass", { ...found.config.constantBindings!.mass, value: 50 });
+    expect(generatedConfig(followed, language, readLimits(found))).toContain(name);
+    // a mass entered on the Robot screen ends the binding, and the number is written.
+    const entered = { ...found.config, mass: "52 kg", constantBindings: undefined };
+    expect(generatedConfig(entered, language, readLimits(found))).toContain(".with_mass(52)");
   });
 });

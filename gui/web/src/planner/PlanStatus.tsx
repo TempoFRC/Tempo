@@ -2,7 +2,7 @@ import { quantityText, type QuantityText } from "../units/measurements";
 import { Button } from "../components/Button";
 import { InfoHint } from "../components/InfoHint";
 import { useMeasurements } from "../units/useMeasurements";
-import { waypointWarningText } from "../features/paths/planWarnings";
+import { waypointWarningText, withoutNoRouteLabel } from "../features/paths/planWarnings";
 import { isBiasWarning } from "../features/paths/bias";
 import "./planStatus.css";
 
@@ -12,8 +12,9 @@ const ACTION = { minHeight: 22, height: 22, padding: "0 8px" } as const;
 /**
  * the preview's status as a pill: a dot (the danger color when no route could
  * be planned, the accent otherwise), what is going on, its detail behind the
- * "?", and the one action that helps, if any. Nothing shows while the
- * preview is current and clean.
+ * "?", and the one action that helps, if any. A plan that failed prints its
+ * reason under the label instead, since the reason is what to fix. Nothing
+ * shows while the preview is current and clean.
  */
 export function PlanStatus({
   stale, planning = false, unrouted, hasPack, unroutedReason, blockedReason, warnings, onReplan, onChoosePack,
@@ -35,7 +36,8 @@ export function PlanStatus({
   warnings = warnings?.filter((warning) => typeof warning !== "string" || !isBiasWarning(warning));
   let state: string;
   let label: string;
-  let detail: QuantityText;
+  let detail: QuantityText | undefined;
+  let reason: QuantityText | undefined;
   let action: string | undefined;
   let onAction = onReplan;
   if (planning) {
@@ -45,7 +47,8 @@ export function PlanStatus({
   } else if (blockedReason) {
     state = "blocked";
     label = "Unable to plan route";
-    detail = waypointWarningText(blockedReason);
+    // the label says no route was planned, so the reason drops the core's own "no route:".
+    reason = withoutNoRouteLabel(waypointWarningText(blockedReason));
     action = hasPack ? "Try again" : "Choose game pack";
     if (!hasPack) onAction = onChoosePack;
   } else if (stale) {
@@ -69,10 +72,12 @@ export function PlanStatus({
     return null;
   }
   return (
-    <div role="status" data-testid="plan-status" data-state={state} aria-busy={planning} className="plan-status">
+    <div role="status" data-testid="plan-status" data-state={state} aria-busy={planning}
+      className={reason !== undefined ? "plan-status plan-status--reason" : "plan-status"}>
       <span className="plan-status__dot" aria-hidden="true" />
       <span className="plan-status__label">{label}</span>
-      <InfoHint text={detail} />
+      {reason !== undefined && <span className="plan-status__reason">{measure.text(reason)}</span>}
+      {detail !== undefined && <InfoHint text={detail} />}
       {action && <Button size="sm" style={ACTION} onClick={onAction}>{action}</Button>}
     </div>
   );

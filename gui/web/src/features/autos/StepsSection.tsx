@@ -5,7 +5,7 @@
 // section's top edge sets a height for the open auto; another auto, or the
 // same one opened again, sizes to its steps. A collapsed section leaves the
 // field, the playback row and the bar.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useAutoEditorStore } from "./autoEditorStore";
 import { fmtSeconds } from "./labels";
 import { useNames } from "../../vocabulary/names";
@@ -20,16 +20,27 @@ import { useAutoPlayback } from "./useAutoPlayback";
 import { ariaShortcuts, useChords } from "../keybinds/keybindStore";
 import { formatNumber } from "../../units/measurements";
 import { Icon } from "../../components/Icon";
+import { Select } from "../../components/form/Select";
 import type { LaneSchedule } from "./timelineLanes";
 import { PlaybackClock, PlaybackOptions, PlaybackPoseStats, PlaybackRemaining, PlaybackTransport } from "../../components/playback/PlaybackControls";
+import { useTimelineScrub } from "../../components/playback/useTimelineScrub";
 import { autoWaypointTimes } from "./playbackTimeline";
 import "../paths/timeline.css";
 import "./stepsSection.css";
 
-/** a drag shorter than this along the bar is a click on its segment, CSS px. */
-const DRAG_PX = 3;
-/** a Check's segment in the step bar, CSS px. */
-const CHECK_SEGMENT_PX = 150;
+/** the most of a step's name its segment asks room for before the bar shares out time, CSS px. */
+const LABEL_CAP_PX = 120;
+
+/**
+ * the width a step's segment asks for before the bar shares the rest out by
+ * time: its name, up to LABEL_CAP_PX, its time, the drive swatch and the
+ * padding and gaps of `.auto-bar__seg`. Text is counted in `ch` of the bar's
+ * font, which a proportional name runs a little under.
+ */
+export function segmentBasis(name: string, time: string, swatch: boolean): string {
+  const chrome = 16 + (time ? 6 : 0) + (swatch ? 14 : 0);
+  return `calc(min(${name.length}ch, ${LABEL_CAP_PX}px) + ${time.length}ch + ${chrome}px)`;
+}
 
 const OPEN_KEY = "tempo-auto-steps:open";
 /**
@@ -195,14 +206,32 @@ function StepTimeline({ blocked }: { blocked: boolean }) {
   const total = length?.totalS ?? 0;
   const toggle = useAutoPlayback(total, blocked);
   const playbackKeys = ariaShortcuts(useChords("autos.playback"));
-  const [scrubbing, setScrubbing] = useState(false);
   const row = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ pointer: number; x: number; scrubbing: boolean } | null>(null);
-  const suppressClick = useRef(false);
+  const seek = (s: number) => {
+    if (playing) store.setPlaying(false);
+    store.setCursorS(Math.min(total, Math.max(0, s)));
+  };
+  const { scrubbing, start, track } = useTimelineScrub(total > 0, (x) => {
+    const cells = row.current?.querySelectorAll<HTMLElement>("[data-column]");
+    if (!cells?.length) return;
+    // The first column whose right edge reaches x owns the gap before it at its start time.
+    let lo = 0, hi = cells.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (cells[mid].getBoundingClientRect().right < x) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo === cells.length) { seek(total); return; }
+    const cell = cells[lo], rect = cell.getBoundingClientRect();
+    const from = Number(cell.dataset.start), to = Number(cell.dataset.end);
+    const share = rect.width > 0 ? Math.max(0, (x - rect.left) / rect.width) : 0;
+    seek(from + share * (to - from));
+  });
   // where the playhead stood when the selection last changed; once it moves, the Step readout follows the playhead.
   const anchor = useRef({ id: selectedId, cursorS });
   if (anchor.current.id !== selectedId) anchor.current = { id: selectedId, cursorS };
   const columns = useMemo(() => root && length ? barColumns(root, length.schedule, branch) : [], [root, length, branch]);
+  const marks = useMemo(() => autoWaypointTimes(timeline), [timeline]);
   const playhead = useRef<HTMLDivElement>(null);
   // the playhead stands over the column that runs at the cursor, at the cursor's share of its time.
   const activeId = useRef<string | null>(null);
@@ -227,10 +256,7 @@ function StepTimeline({ blocked }: { blocked: boolean }) {
   if (!root) return null;
   const has = total > 0 || timeline.commands.length > 0;
   const t = has ? Math.min(Math.max(cursorS, 0), total) : 0;
-  // before the first drive the robot stands where that drive starts.
-  const firstMove = [...timeline.drives, ...timeline.connectors.filter((c) => c.plan != null)].sort((a, b) => a.startS - b.startS)[0];
-  const waiting = firstMove ? timeline.poseAt(firstMove.startS) : null;
-  const pose = has ? timeline.poseAt(t) ?? (waiting && { ...waiting, speed: 0 }) : null;
+  const pose = has ? timeline.poseAt(t) : null;
   const active = columns.find((column) => column.kind === "step" && t >= column.startS && t < column.endS)
     ?? [...columns].reverse().find((column) => column.kind === "step" && column.startS <= t);
   activeId.current = active?.id ?? null;
@@ -240,42 +266,14 @@ function StepTimeline({ blocked }: { blocked: boolean }) {
   const number = shown ? styles?.byId.get(shown.id)?.number : undefined;
   const readout = shown ? `${number != null ? `${number} · ` : ""}${stepName(shown)}` : null;
 
-  const seek = (s: number) => { store.setPlaying(false); store.setCursorS(Math.min(total, Math.max(0, s))); };
-  const marks = autoWaypointTimes(timeline);
-  // a point along the bar as a time, inside the step column under it; a Check's column takes no time.
-  const timeAt = (clientX: number): number => {
-    const cells = [...row.current?.querySelectorAll<HTMLElement>("[data-column]") ?? []];
-    for (const cell of cells) {
-      const r = cell.getBoundingClientRect();
-      if (clientX < r.left || clientX > r.right) continue;
-      const start = Number(cell.dataset.start), end = Number(cell.dataset.end);
-      return start + (r.width > 0 ? (clientX - r.left) / r.width : 0) * (end - start);
-    }
-    const first = cells[0]?.getBoundingClientRect();
-    return first && clientX < first.left ? 0 : total;
+  // a segment first takes the room its name needs, then a share of what is left by its time.
+  const grow = (column: Column): CSSProperties => {
+    if (column.kind === "check") return { flex: "0 1 auto" };
+    const basis = segmentBasis(stepName(column.node), column.seconds != null ? fmtSeconds(column.seconds) : "",
+      column.node.kind === "composer" || column.node.kind === "to");
+    return { flex: `${Math.max(0, column.endS - column.startS)} 1 ${basis}` };
   };
-  const startScrub = (e: PointerEvent<HTMLElement>) => {
-    if (!has || total <= 0 || e.button !== 0) return;
-    drag.current = { pointer: e.pointerId, x: e.clientX, scrubbing: false };
-  };
-  const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current;
-    if (!d || d.pointer !== e.pointerId) return;
-    if (!d.scrubbing && Math.abs(e.clientX - d.x) < DRAG_PX) return;
-    if (!d.scrubbing) { d.scrubbing = true; setScrubbing(true); row.current?.setPointerCapture?.(e.pointerId); }
-    seek(timeAt(e.clientX));
-  };
-  const onUp = () => {
-    if (drag.current?.scrubbing) suppressClick.current = true;
-    drag.current = null;
-    setScrubbing(false);
-  };
-  const pick = (id: string) => {
-    if (suppressClick.current) { suppressClick.current = false; return; }
-    store.selectNode(id);
-  };
-  const grow = (column: Column): CSSProperties => column.kind === "check" ? { flex: `0 0 ${CHECK_SEGMENT_PX}px` }
-    : column.endS > column.startS ? { flex: `${column.endS - column.startS} 1 0` } : { flex: "0 0 72px" };
+  const hasLane = columns.some((column) => column.kind === "step" && column.lane.length > 0);
   const color = (id: string) => styles?.byId.get(id)?.color;
 
   return (
@@ -295,33 +293,31 @@ function StepTimeline({ blocked }: { blocked: boolean }) {
         <PlaybackOptions kind="auto" disabled={!has || blocked} />
       </div>
       <div ref={row} className="auto-bar" data-testid="playback-track" data-scrubbing={scrubbing || undefined}
-        onPointerDown={startScrub} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onLostPointerCapture={onUp}>
+        {...track} onPointerDown={(event) => start(event, event.target === playhead.current ? "playhead" : "segment")}>
         {columns.length === 0 && <div className="auto-bar__empty">No steps</div>}
-        {columns.map((column) => <div key={column.id} className="auto-bar__column" style={grow(column)} data-column={column.id}
+        {columns.map((column) => <div key={column.id} className={column.kind === "check" ? "auto-bar__column auto-bar__column--check" : "auto-bar__column"} style={grow(column)} data-column={column.id}
           data-start={column.startS} data-end={column.endS}>
           {column.kind === "check"
-            ? <label className="auto-bar__seg auto-bar__seg--check" data-testid={`bar-${column.id}`}>
+            ? <div className="auto-bar__seg auto-bar__seg--check" data-testid={`bar-${column.id}`}>
               <Icon name="check-step" size={12} />
               <span className="auto-bar__label">{stepName(column.node)}</span>
-              <select className="auto-bar__branch" aria-label="Branch to preview" value={branch(column.id)}
+              <Select className="auto-bar__branch" aria-label="Branch to preview" value={branch(column.id)} menuMinWidth={120}
+                options={[{ value: "yes", label: vocab("check.yes") }, { value: "no", label: vocab("check.no") }]}
                 onPointerDown={(event) => event.stopPropagation()}
-                onChange={(event) => store.setBranchPreview(column.id, event.target.value as CheckLane)}>
-                <option value="yes">{vocab("check.yes")}</option>
-                <option value="no">{vocab("check.no")}</option>
-              </select>
-            </label>
+                onChange={(value) => store.setBranchPreview(column.id, value as CheckLane)} />
+            </div>
             : <button type="button" className="auto-bar__seg" data-testid={`bar-${column.id}`} aria-pressed={selectedId === column.id}
               data-hot={hoverId === column.id || undefined} title={`${stepName(column.node)}${column.seconds != null ? ` · ${fmtSeconds(column.seconds)}` : ""}`}
-              onClick={() => pick(column.id)} onMouseEnter={() => store.setHover(column.id)} onMouseLeave={() => store.setHover(null)}>
+              onClick={() => store.selectNode(column.id)} onMouseEnter={() => store.setHover(column.id)} onMouseLeave={() => store.setHover(null)}>
               {(column.node.kind === "composer" || column.node.kind === "to") && <span className="auto-graph__swatch" style={{ background: color(column.id) }} />}
               <span className="auto-bar__label">{stepName(column.node)}</span>
               <span className="auto-bar__time">{column.seconds != null ? fmtSeconds(column.seconds) : ""}</span>
             </button>}
-          {columns.some((other) => other.kind === "step" && other.lane.length > 0) && <div className="auto-bar__lane" aria-label={column.kind === "step" && column.lane.length > 0 ? "Parallel lane" : undefined}>
+          {hasLane && <div className="auto-bar__lane" aria-label={column.kind === "step" && column.lane.length > 0 ? "Parallel lane" : undefined}>
             {column.kind === "step" && column.lane.map((member) => <button key={member.id} type="button" className="auto-bar__seg auto-bar__seg--lane"
               data-testid={`bar-${member.id}`} aria-pressed={selectedId === member.id} data-hot={hoverId === member.id || undefined}
               title={member.untilStopped ? `Runs alongside ${stepName(column.node)}; stopped when the leader finishes` : `Runs alongside ${stepName(column.node)}`}
-              onClick={() => pick(member.id)} onMouseEnter={() => store.setHover(member.id)} onMouseLeave={() => store.setHover(null)}>
+              onClick={() => store.selectNode(member.id)} onMouseEnter={() => store.setHover(member.id)} onMouseLeave={() => store.setHover(null)}>
               <span className="auto-bar__label">{stepName(member.node)}</span>
               <span className="auto-bar__time">{member.untilStopped ? "until stopped" : member.seconds != null ? fmtSeconds(member.seconds) : ""}</span>
             </button>)}
@@ -331,7 +327,6 @@ function StepTimeline({ blocked }: { blocked: boolean }) {
         {has && total > 0 && active && <div ref={playhead} className="auto-bar__playhead" role="slider" tabIndex={0} aria-label="playback position"
           aria-valuemin={0} aria-valuemax={Number(formatNumber(total, 1))} aria-valuenow={Number(formatNumber(t, 1))}
           aria-valuetext={`${formatNumber(t, 1)} s`}
-          onPointerDown={(e) => { e.stopPropagation(); drag.current = { pointer: e.pointerId, x: e.clientX, scrubbing: true }; setScrubbing(true); row.current?.setPointerCapture?.(e.pointerId); }}
           onKeyDown={(e) => {
             const stepS = e.shiftKey ? 1 : 0.1;
             const to = e.key === "ArrowLeft" || e.key === "ArrowDown" ? t - stepS : e.key === "ArrowRight" || e.key === "ArrowUp" ? t + stepS

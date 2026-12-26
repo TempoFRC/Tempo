@@ -7,7 +7,7 @@ import { DEFAULT_ROBOT, useRobotStore, type RobotConfig } from "../features/robo
 import { MOTORS, deriveConstraints } from "../features/robot/deriveConstraints";
 import { presetPatch, SWERVE_PRESETS } from "../features/robot/swervePresets";
 import { useSettingsStore } from "../features/settings/settingsStore";
-import { defaultPathLimits } from "../features/robot/defaultLimits";
+import { defaultPathLimits, pathLimitsForCode } from "../features/robot/defaultLimits";
 import { configuredRobotLimits, presetLimits, type MotionLimits } from "../features/paths/pathLimits";
 import { robotConfigCode, robotConfigurationIssue } from "../features/robot/code/robotCodegen";
 import { quantizeDocument } from "../units/documentPrecision";
@@ -88,7 +88,9 @@ test("every preset and robot in the corpus agrees with compiled runtime limits o
     useRobotStore.setState({ config });
     const defaults = defaultPathLimits(useSettingsStore.getState(), config);
     expect(robotConfigurationIssue(config, defaults), `robot ${index}`).toBeNull();
-    const body = robotConfigCode(config, "cpp", defaults).replace(/^inline const tempo::TempoConfig kConfig = /, "").replace(/;$/, "");
+    // the config as the editor writes it, which leaves a calculated default limit out
+    const body = robotConfigCode(config, "cpp", pathLimitsForCode(useSettingsStore.getState(), config))
+      .replace(/^inline const tempo::TempoConfig kConfig = /, "").replace(/;$/, "");
     // the mode each language's source asks of the runtime; all three must agree.
     const mode = (preset: (typeof presets)[number] | undefined, editor: MotionLimits) => {
       const modes = (["java", "python", "cpp"] as const).map((language) => {

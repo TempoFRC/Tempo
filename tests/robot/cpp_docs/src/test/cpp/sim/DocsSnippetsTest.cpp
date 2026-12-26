@@ -177,6 +177,10 @@ const std::vector<Excused> kExcused = {
     {"robot-code/swerve-drive.mdx", "auto const config = tempo::TempoConfig{}",
      "reads a team's Tuner X TunerConstants and Phoenix 6's GetModuleLocations(), and this suite "
      "has no Phoenix 6; examples/cpp/2026/ctre_swerve builds the same config"},
+    {"gui/export.mdx",
+     "decltype(TempoPaths::create(MakeIntake, MakeSpinUp)) m_autos = TempoPaths::create(MakeIntake, MakeSpinUp);",
+     "names TempoPaths.h, the autos file Tempo's GUI writes into a team's project, and this suite "
+     "has no generated project"},
 };
 
 std::vector<std::string> split_lines(const std::string& text) {
@@ -2779,10 +2783,12 @@ TEST_F(DocsSnippets, ComposerCrossAppliesToItsLeg) { expect_runs<ComposerBumpCro
 // and the route itself unchanged.
 TEST_F(DocsSnippets, SilencedConsoleStillRuns) {
   // docs-snippet: robot-code/logging-sink.mdx silence
+  tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::PlanWait, false);
   tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::CrossingFailed, true);
-  tempo::wpi::TempoLogging::silence_console(true);
   // docs-snippet-end
+  tempo::wpi::TempoLogging::silence_console(true);
   expect_runs<TerrainCross>();
+  tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::PlanWait, true);
   tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::CrossingFailed, false);
   tempo::wpi::TempoLogging::silence_console(false);
 }

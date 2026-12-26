@@ -673,17 +673,21 @@ public final class Tempo extends com.tempo.wpi.CommandResults.Warmup {
             // or field size, until the planner returns a route between them.
             double lengthM = pack().fieldLengthM();
             double widthM = pack().fieldWidthM();
+            // a field center origin puts the blue corner's fractions half the field lower.
+            boolean center = pack().isRotationallySymmetric();
+            double originX = center ? lengthM / 2.0 : 0.0;
+            double originY = center ? widthM / 2.0 : 0.0;
             double[][] candidates = {
                 {0.20, 0.20}, {0.50, 0.50}, {0.20, 0.80}, {0.80, 0.20},
                 {0.80, 0.80}, {0.50, 0.15}, {0.15, 0.50}, {0.50, 0.85},
             };
             for (double[] c : candidates) {
-                double x = c[0] * lengthM;
-                double y = c[1] * widthM;
+                double x = c[0] * lengthM - originX;
+                double y = c[1] * widthM - originY;
                 // a short two-leg hop toward the field center keeps every
                 // candidate inside the walls regardless of field size.
-                double dx = x < lengthM / 2.0 ? 1.0 : -1.0;
-                double dy = y < widthM / 2.0 ? 0.6 : -0.6;
+                double dx = c[0] < 0.5 ? 1.0 : -1.0;
+                double dy = c[1] < 0.5 ? 0.6 : -0.6;
                 if (com.tempo.internal.WarmupAccess.stopping()) {
                     return;
                 }

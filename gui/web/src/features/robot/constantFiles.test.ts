@@ -6,7 +6,7 @@ import { DEFAULT_ROBOT, useRobotStore } from "./robotStore";
 import { bindRobotConstant } from "./constantBindings";
 import {
   autoConnectConstants, catalogConstantsFile, connectRobotConstants, constantsBase, constantsBlocker, disconnectRobotConstants,
-  findConstantsFiles, loadConnection, mergeCatalogs, readConnectedConstants, refreshRobotConstants, sourceConstantValues, useConstantStore,
+  findConstantsFiles, loadConnection, mergeCatalogs, readConnectedConstants, refreshRobotConstants, sourceConstantScope, sourceConstantValues, useConstantStore,
 } from "./constantStore";
 
 vi.mock("../sync/sourceFiles", () => ({ readCodeFile: vi.fn(), writeCodeFile: vi.fn() }));
@@ -112,11 +112,12 @@ describe("several constants files", () => {
     expect(sourceConstantValues("# from subsystems.drive.tuner_constants import TunerConstants as Tuner\n", catalog)["Tuner.speed_at_12_volts"]).toBeUndefined();
   });
 
-  it("names C++ constants qualified, or without a namespace the source uses", () => {
+  it("names C++ constants of an included header qualified, or without a namespace the source uses", () => {
     const catalog = mergeCatalogs([catalogConstantsFile("include/Constants.h", "namespace constants {\nconstexpr double kRobotMassKg = 54;\n}\n")]);
     expect(catalog.constants[0].name).toBe("constants::kRobotMassKg");
-    expect(sourceConstantValues("", catalog)["constants::kRobotMassKg"]).toBe(54);
-    expect(sourceConstantValues("using namespace constants;", catalog).kRobotMassKg).toBe(54);
+    expect(sourceConstantValues("#include \"Constants.h\"\nauto config = tempo::TempoConfig{}.with_mass(constants::kRobotMassKg);", catalog)["constants::kRobotMassKg"]).toBe(54);
+    expect(sourceConstantValues("#include \"Constants.h\"\nusing namespace constants;\nauto config = tempo::TempoConfig{}.with_mass(kRobotMassKg);", catalog).kRobotMassKg).toBe(54);
+    expect(sourceConstantValues("using namespace constants;\nauto config = tempo::TempoConfig{}.with_mass(kRobotMassKg);", catalog).kRobotMassKg).toBeUndefined();
   });
 
   it("reads a C++ project's headers from src/main", async () => {
@@ -171,4 +172,51 @@ it("matches an absolute Python import to the module of that exact name first", (
   const catalog = mergeCatalogs([catalogConstantsFile("constants.py", "MASS = 50\n"), catalogConstantsFile("subsystems/constants.py", "MASS = 60\n")]);
   expect(sourceConstantValues("import constants\n", catalog)["constants.MASS"]).toBe(50);
   expect(sourceConstantValues("from subsystems import constants\nimport subsystems.constants as sub\n", catalog)["sub.MASS"]).toBe(60);
+});
+
+describe("the one declaration a name means", () => {
+  const cpp = (header: string) => mergeCatalogs([catalogConstantsFile("include/Constants.h", header)]);
+  const TWO = "namespace a {\nconstexpr double kMass = 45;\n}\nnamespace b {\nconstexpr double kMass = 60;\n}\n";
+
+  it("finds a C++ name in the config's own namespace before one a using-directive brings in", () => {
+    const source = "#include \"Constants.h\"\nusing namespace b;\nnamespace a {\ninline const tempo::TempoConfig kConfig = tempo::TempoConfig{}.with_mass(kMass);\n}\n";
+    expect(sourceConstantScope(source, cpp(TWO), "cpp")).toMatchObject({ values: { kMass: 45 }, references: { kMass: "a.kMass" } });
+    const outside = "#include \"Constants.h\"\nusing namespace b;\nnamespace setup {\ninline const tempo::TempoConfig kConfig = tempo::TempoConfig{}.with_mass(kMass);\n}\n";
+    expect(sourceConstantScope(outside, cpp(TWO), "cpp").references.kMass).toBe("b.kMass");
+  });
+
+  it("leaves a C++ name two using-directives could mean, or one the source declares itself, unresolved", () => {
+    const both = "#include \"Constants.h\"\nusing namespace a;\nusing namespace b;\nauto config = tempo::TempoConfig{}.with_mass(kMass);\n";
+    expect(sourceConstantScope(both, cpp(TWO), "cpp").values.kMass).toBeUndefined();
+    const own = "#include \"Constants.h\"\nusing namespace a;\nconstexpr double kMass = 50;\nauto config = tempo::TempoConfig{}.with_mass(kMass);\n";
+    expect(sourceConstantScope(own, cpp(TWO), "cpp").values.kMass).toBeUndefined();
+    const alias = "#include \"Constants.h\"\nnamespace c = b;\nauto config = tempo::TempoConfig{}.with_mass(c::kMass);\n";
+    expect(sourceConstantScope(alias, cpp(TWO), "cpp").references["c::kMass"]).toBe("b.kMass");
+  });
+
+  it("follows a Python module's imports, never an equal value in another module", () => {
+    const catalog = mergeCatalogs([catalogConstantsFile("constants.py", "MASS = 45\n"), catalogConstantsFile("subsystems/constants.py", "MASS = 45\n")]);
+    expect(sourceConstantScope("import constants\n", catalog, "python").references["constants.MASS"]).toBe("constants.MASS");
+    expect(sourceConstantScope("import constants as C\n", catalog, "python").references["C.MASS"]).toBe("constants.MASS");
+    expect(sourceConstantScope("from subsystems.constants import MASS as M\n", catalog, "python").references.M).toBe("subsystems.constants.MASS");
+    // a relative import names whichever module sits beside the file, which the file alone does not say.
+    expect(sourceConstantScope("from .constants import MASS\n", catalog, "python").values.MASS).toBeUndefined();
+    // a name the module binds again means neither.
+    expect(sourceConstantScope("from constants import MASS\nMASS = 50\n", catalog, "python").values.MASS).toBeUndefined();
+  });
+
+  it("reads a Python constant a unit hint annotates as the number the module holds", () => {
+    const catalog = mergeCatalogs([catalogConstantsFile("constants.py", "from wpimath import units\nFRAME: units.inches = 27.5\n")]);
+    expect(catalog.constants[0].value).toBeCloseTo(0.6985);
+    expect(sourceConstantScope("import constants\n", catalog, "python")).toMatchObject({ values: { "constants.FRAME": 27.5 },
+      references: { "constants.FRAME": "(constants.FRAME / 0.0254)" } });
+  });
+
+  it("follows Java's imports, and leaves a class name two wildcards could mean unresolved", () => {
+    const catalog = mergeCatalogs([catalogConstantsFile("frc/robot/Constants.java", "package frc.robot;\npublic class Constants {\n  public static final double MASS = 45;\n}\n"),
+      catalogConstantsFile("frc/robot/drive/Constants.java", "package frc.robot.drive;\npublic class Constants {\n  public static final double MASS = 45;\n}\n")]);
+    expect(sourceConstantScope("package frc.robot;\n", catalog, "java").references["Constants.MASS"]).toBe("frc.robot.Constants.MASS");
+    expect(sourceConstantScope("package frc.robot;\nimport frc.robot.drive.Constants;\n", catalog, "java").references["Constants.MASS"]).toBe("frc.robot.drive.Constants.MASS");
+    expect(sourceConstantScope("package frc.setup;\nimport frc.robot.*;\nimport frc.robot.drive.*;\n", catalog, "java").values["Constants.MASS"]).toBeUndefined();
+  });
 });

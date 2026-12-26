@@ -1,225 +1,183 @@
 ---
 title: Export robot code
-description: Connect the GUI to the robot project and write the robot config, the autos and the waypoints into files you choose on the Code screen, or copy the code from the browser.
+description: Copy code in the browser or write it to your robot project from the desktop app.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
+import YearTabs from '../../../components/YearTabs.astro';
 import GuideFigure from '../../../components/GuideFigure.astro';
 import codeScreen from '../../../assets/guides/gui-code.png';
 import LangOnly from '../../../components/LangOnly.astro';
 
-The **Code** screen, the last tab in the bottom bar, has everything the
-GUI generates for your robot project.
+In Tempo's GUI, open **Code** in the bottom bar. Use **Copy** in the browser or
+[connect your robot project](#1-connect-the-robot-project) in the desktop app.
 
 <GuideFigure image={codeScreen} alt="The Code screen in the desktop app: RobotContainer.java with Tempo's imports and Tempo's autos block highlighted, and a list on the right with RobotContainer.java and Spots.java up to date, Robot config with no file and game.toml not live" />
 
-The GUI generates three pieces of code:
+- **Autos and paths**: a `Composer` for each path (route) and a
+  `Setlist` for each auto.
+- **Robot config**: `CONFIG` (`kConfig` in C++) from the **Robot** screen.
+- **Waypoints**: constants for your saved poses.
 
-- **Autos and paths**: a `Composer` for each path and a `Setlist` for each
-  auto. A path in the GUI is what these docs call a route.
-- **Robot config**: the config from the **Robot** screen, as a `CONFIG`
-  constant (`kConfig` in C++).
-- **Waypoints**: the saved poses from **Waypoints**, as constants.
+Paste the **Configure call** where your drivetrain initializes. It must run
+once at startup. The [game pack](/gui/game-packs/#sending-a-pack-to-the-robot) is a separate file.
 
-The Code screen also has the **Configure call**, which is the
-`Tempo.configure(...)` call you paste into your robot code once, and the
-[game pack](/gui/game-packs/#sending-a-pack-to-the-robot).
-
-A piece has no file until you give it one, and until then the Code screen
-shows its code with a **Copy** button. In the desktop app you can
-[give a piece a file](#giving-a-piece-a-file) in the robot project, and the
-GUI writes the piece there. Apart from the imports it adds, the GUI doesn't
-change code outside its own files and blocks.
+For [Leave](/gui/build-an-auto/), keep the field you used in the GUI.
+In the [chooser example](/getting-started/first-auto/#2-put-it-in-a-chooser),
+replace the `Center approach` route with your exported autos. If you already
+call `TempoAutos.populate(...)`, keep your existing chooser.
 
 ## Browser and desktop
 
-Only the desktop app writes into the robot project. In the browser, pick a
-piece on the Code screen, click **Copy** and paste the code into your robot
-project. The game pack has **Export TOML**, which saves the pack as a file
-for the deploy folder.
+For each item without a file, click **Copy** and paste it into your project.
+In the configure call, qualify `CONFIG` with the class or module you put it
+in (`kConfig` in C++). Replace the four example methods with your
+[drivetrain methods](/getting-started/wpilib-wiring/).
 
-The configure call passes the config as `CONFIG`, so add the name of the
-class you pasted the config into in front of it.
+To edit one path or auto, open **Paths** or **Autos** and select **Code**
+next to **Properties**. A valid edit updates the path or auto.
 
-On the Paths and Autos screens, the open path or auto also has its code on
-the panel's **Code** tab, next to **Properties**. You can edit the code in
-that tab, and a valid edit updates the path or auto.
-
-The browser keeps the workspace for one browser profile at one web address,
-so a different profile, port or host starts empty. Clearing the site's data
-deletes the workspace. The desktop app saves to files on the computer.
-To move a workspace, open settings with the gear at the right of the bottom
-bar and go to **Workspace**. **Export** downloads the whole workspace as one
-file, and **Import** replaces the workspace with that file.
+To move the whole workspace, click the gear in the bottom bar and open
+**Workspace**. Click **Export** to download a copy. **Import** replaces
+the current workspace.
 
 ## 1. Connect the robot project
 
-In the desktop app, click **Setup guide** on the Code screen.
+In the desktop app, open **Code** and click **Setup guide**.
 
-1. On **Project**, pick the folder you deploy from. The GUI reads the
-   language and WPILib year from it and checks that the Tempo library is
-   installed. If the step offers **Add it**, clicking it installs the
-   library.
-2. On **Files**, give each piece its file with **Create a file...** or
-   **Add to a file...**, or leave it without one and copy its code.
-   [Giving a piece a file](#giving-a-piece-a-file) describes both buttons.
-   The **Add autos to the chooser** option makes each auto register itself
-   under its name.
-3. On **Drivetrain**, click **Copy** and paste the `Tempo.configure(...)`
-   call into your robot code where it runs once at startup. The first four
-   arguments are example names, so change them to your own methods for the
-   pose, the pose reset, the measured robot-relative speeds and the
-   robot-relative drive
-   ([Connect the drivetrain](/getting-started/wpilib-wiring/)). The fifth
-   argument is the config the GUI generates. While the robot config has no
-   file it's `CONFIG` alone, and you add the class name in front. You can go
-   on to the next step and paste the call later.
-4. On **Field & sensors**, turn on the field copy and, in Java, add Tempo's
-   annotation processor to `build.gradle` (see
-   [below](#the-java-annotation-processor)).
-5. On **Review**, check the list of every file and block the GUI will touch.
-   Finishing the guide writes them.
+1. On **Project**, pick the folder you deploy from. Check the detected language,
+   WPILib year and, for Java in 2027, Commands v2 or v3. If Tempo is missing,
+   click **Add it** if offered or [install Tempo manually](/getting-started/installation/).
+2. On **Files**, [choose where to write each item](#giving-a-piece-a-file)
+   or leave it unassigned to copy it by hand. Select **Add autos to the chooser**
+   to [register each auto by name](/robot-code/auto-chooser/).
+3. On **Drivetrain**, copy the configure call into your startup code. Replace
+   the first four arguments with your methods for reading and resetting pose,
+   reading measured robot-relative speeds and driving robot-relative. The fifth
+   argument is the generated config. If the autos have their own file, also
+   copy the line that [creates the autos class](#creating-the-autos-class).
+4. On **Field & sensors**, enable the field copy. For Java command and sensor
+   discovery, add the optional [annotation processor](#commands-and-sensors-from-your-code)
+   to `build.gradle`.
+5. On **Review**, check the files and blocks before finishing. Finishing
+   writes them to your project.
 
-The project folder, the language and the WPILib year can be changed later in
-Settings, under **Robot code**.
+To change the project, language, year or **Commands** version later, open
+**Robot code** in Settings.
 
-The **Checks** tab on the right of the Code screen lists the project's
-checks. Click **Run checks again** after you change something outside the
-GUI.
-The **Drivetrain connected** check shows where the call is in the project.
+After editing the project outside the GUI, open **Checks** and click
+**Run checks again**. Look under **Drivetrain connected** for the call's location.
 
 ### Giving a piece a file
 
-With a robot project open in the desktop app, a piece that has no file shows
-a card on the Code screen with two buttons.
+For each item without a file, choose how much of the file Tempo should write:
 
-Click **Create a file...** to make a new file for the piece. You choose the
-file's name and folder, and the GUI writes the whole file from then on. A
-C++ file has to be a header. An existing file is replaced only if you confirm
-it in the save dialog, and the GUI keeps a backup of it.
+- Click **Create a file...** to have Tempo write the whole file. Choose its
+  name and folder. In C++, choose a header.
+- Click **Add to a file...** to write a block in an existing file. Pick the
+  file and a spot in its outline, then click **Add it here**. Apart from imports,
+  Tempo leaves the rest of the file alone.
 
-Click **Add to a file...** to keep the piece in one of your own files. Pick
-the file, and a dialog shows the file's outline with the spots the block can
-take. Click a spot, then **Add it here**. The GUI backs the file up, writes
-one block at that spot, and from then on rewrites only that block.
+One file can hold several blocks. Tempo updates each separately, between
+`tempo:begin config` and `tempo:end config` for the robot config and
+`tempo:begin poses` and `tempo:end poses` for waypoints.
 
-The robot config is kept between `tempo:begin config` and `tempo:end config`
-comments, and the waypoints between `tempo:begin poses` and `tempo:end poses`.
-In C++ both have to go in a header. The autos go in a constructor. In Java they can also go in the class as
-fields or in a new method that the constructor calls.
+### Use robot constants
 
-If the file already has the block or the same code, the dialog offers **Use
-that block**, **Use that code** or **Use those autos**, and the code isn't
-written twice. If the file's code is different from what the GUI would
-write, the dialog lists the differences. **Keep the file's version** imports
-the file's code into the GUI, and **Write Tempo's version** replaces it and
-keeps a backup of the file.
+In the desktop app, open **Robot** and find **Robot constants**. Click
+**Choose files...** (or **Change files...**) and select your constants files.
 
-One file can hold more than one piece, and the GUI rewrites each block
-separately. To move a block, click another spot in the file's **Place** view
-and click **Done**.
+Click **Add binding**, choose the **Robot property** and **Source constant**,
+then select the **Source unit** if prompted. Click **Use constant**.
+Editing the property directly removes the binding.
 
-To take a file away from a piece, select the piece on the Code screen and
-click **Stop** next to **Stop writing this file** in its settings on the
-right. The file keeps its code and the piece has no file again.
-
-### Projects with an old setup block
-
-Earlier versions of the GUI wrote the config and the `Tempo.configure(...)`
-call as one block. A project that still has one gets an **Old setup block**
-check, and the robot config's card names the file the block is in. Click
-**Split the block...** on either one and confirm with **Split it**. That
-replaces the old block with the call alone and keeps the config in the same
-file as a block of its own (in C++, in the header of that name). Each file
-it replaces keeps a backup.
-
-If the block was edited by hand, the GUI can't replace it and changes
-nothing. Click **Copy the call**, paste the call over the old block, and
-click **I pasted the call**.
+For a new binding, Java writes a reference to the constant. Python and C++
+write its value.
 
 ## 2. Write the files
 
-The **Write N changes** button in the header writes every file with waiting
-changes. A file marked **Needs you** has a card that says what's wrong, and
-writes skip it until you deal with the card. The field copy is written from
-its own card with **Copy field**.
+Select a file on the **Code** tab. Open **Changes** to review the diff or
+**Whole file** to see the result. For an autos block, **Place** shows where
+it goes.
 
-Pick a file in the list on the **Code** tab to look at it. The **Changes**
-view shows what the next write adds and removes, **Whole file** shows the
-file as it will be, and **Place** shows where an autos block sits in a file
-of yours.
+Click **Write N changes** in the header. Files marked **Needs you** are
+skipped until you resolve the issue on the card. To write the field, click
+**Copy field** on its card.
 
-Before each write the GUI backs up the file, and it keeps the last three
-backups of each file. Click **Restore...** in the file's settings to list
-them, each with a diff against the file now.
+Tempo keeps the last three backups of each file. Click **Restore...** in
+the file's settings to compare a backup with the current file before restoring it.
 
-With **Add autos to the chooser** on, each auto is registered under its
-name. [Auto chooser](/robot-code/auto-chooser/) shows how to pick one and run
-it.
+### Creating the autos class
 
-## Live update
-
-With **Live update** on, the GUI writes a file one second after the last
-change to the paths, autos or settings it comes from. Each file has its own switch in its settings. The **Live update** switch in
-Settings, under **Robot code**, turns it on and off for all of them and keeps each file's choice. If no file
-is switched on, turning it on turns on every piece that has a file. The field copy's switch
-is separate and starts off.
-
-Changing the robot project, the language or a piece's file pauses Live
-update. The file's card then asks you to check where the code goes now and
-turn it on again.
-
-## Edits in the robot code
-
-The GUI reads its files back before it writes them. If you change a path or
-an auto inside Tempo's block, or a value in the robot config, the change is
-imported into the workspace. The file's card says what was imported, with
-**Undo import**. The GUI doesn't read your `Tempo.configure(...)` call or a
-piece that has no file.
-
-When the same path or auto changed in the file and in the GUI, that file
-stops and its card shows both changes. Pick **Use the file's version** or
-**Use Tempo's version**, which backs up the file first. **Always use my
-code** sets **When both change** in Settings, under **Robot code**, to **My
-code wins**.
-
-### Editing the robot config by hand
-
-Values the **Robot** screen has a field for are imported, and the next write
-keeps them. A line the GUI doesn't know stays as you wrote it and is listed
-on the **Robot** screen under **From your code**. A tunable value, like
-`.maxVelocity(kMaxV)`, shows as **Set in code**.
-
-A save changes only the values you edited. Comments, order, imports and your
-own code stay as written.
-
-A config that isn't one `TempoConfig` chain, or that has a value the GUI
-can't use, is marked **Needs you**. The card says what couldn't be read, and
-the GUI doesn't write the file until you pick one of these:
-
-- Click **Keep my code** and the GUI stops writing the file and leaves it as
-  it is. The robot config then has no file.
-- Click **Use Tempo's version** and the GUI replaces your edit, backing the
-  file up first.
-
-If the Robot screen and the file both changed since the last write, the
-card lists each setting that differs with the GUI's value and the file's.
-
-With **Read edits back** turned off in the file's settings, the next write
-replaces your edits with the GUI's version and keeps a backup.
-
-You can also pass your own config in the call and leave the GUI's unused.
-
-## Commands and sensors from your code
-
-Mark commands and sensors in the robot code and the desktop app lists them
-in **Library** under **Found in robot code**, with **Add** and **Add all**.
-Java uses annotations, Python decorators and C++ macros. In Python the
-decorators go on module-level functions that take no arguments, and they
-don't work on methods.
+If the autos have their own file, create the class once after the configure
+call. The autos won't appear in the chooser until you do. Copy the line
+from **Create the autos**. Its arguments depend on the Library commands
+and sensors your autos use.
 
 <CodeTabs>
   <Fragment slot="java">
+```java
+import frc.robot.autos.TempoPaths;
+
+TempoPaths paths = new TempoPaths(intake, this::spinUp);
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+from autos.tempo_paths import TempoPaths
+
+self.paths = TempoPaths(intake, spin_up)
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include "TempoPaths.h"
+
+decltype(TempoPaths::create(MakeIntake, MakeSpinUp)) m_autos = TempoPaths::create(MakeIntake, MakeSpinUp);
+```
+  </Fragment>
+</CodeTabs>
+
+In C++, keep the result in a member declared after the drivetrain. Destroying
+an auto removes it from the chooser.
+
+If **Create the autos** shows **Needs you**, check the arguments again.
+Open **Checks** and look under **Autos created** for the call's location.
+
+## Live update
+
+Turn on **Live update** in a file's settings to write it one second after
+the last change to its paths, autos or settings. The switch under **Robot code**
+in Settings pauses or resumes all files without changing their individual
+settings. The field copy has its own switch, off by default.
+
+## Edits in the robot code
+
+Tempo imports changes to paths and autos inside its blocks and values in
+the robot config. Check the file's card to see what changed or click **Undo import**.
+
+If you edited the same path or auto in both places, writes pause for that
+file. Compare the two versions on the card and pick **Use the file's version**
+or **Use Tempo's version**. Tempo backs up the file before replacing it.
+
+If you turn off **Read edits back**, the next write backs up the file and
+overwrites your changes in Tempo's blocks.
+
+On the **Robot** screen, **From your code** lists unrecognized lines that
+Tempo preserves. A tunable value like `.maxVelocity(kMaxV)` shows as **Set in code**.
+A config outside a single `TempoConfig` chain or with an unusable value
+shows **Needs you**.
+
+## Commands and sensors from your code
+
+Mark the commands and sensors you want in **Library**. Python decorators
+work only on module-level functions with no arguments, not methods.
+
+<CodeTabs prose>
+  <Fragment slot="java">
+<YearTabs>
+  <Fragment slot="y2026">
+
 ```java
 import com.tempo.TempoCommand;
 import com.tempo.TempoSensor;
@@ -235,6 +193,30 @@ private boolean hasPiece() {
     return intakeSubsystem.hasPiece();
 }
 ```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+For [Commands v3](/getting-started/commands-v3/), import `org.wpilib.command3.Command`.
+
+```java
+import com.tempo.TempoCommand;
+import com.tempo.TempoSensor;
+import org.wpilib.command2.Command;
+
+@TempoCommand
+private Command score() {
+    return superstructure.scoreL4();
+}
+
+@TempoSensor
+private boolean hasPiece() {
+    return intakeSubsystem.hasPiece();
+}
+```
+
+  </Fragment>
+</YearTabs>
   </Fragment>
   <Fragment slot="python">
 ```python
@@ -264,19 +246,24 @@ TEMPO_SENSOR hasPiece = [this] { return intakeSubsystem.HasPiece(); };
 
 <LangOnly langs="java">
 
-The annotation is `com.tempo.TempoCommand`. `com.tempo.wpi` has a class
-with the same name, so check that the import is the one from `com.tempo`.
+Import the annotation from `com.tempo.TempoCommand`. The class
+`com.tempo.wpi.TempoCommand` has the same name.
+
+Add Tempo's annotation processor to `build.gradle` from the setup guide or
+**Checks**, then build the project. The processor writes the list the app
+reads. For manual setup, see [Installation](/getting-started/installation/#java-annotation-processor).
 
 </LangOnly>
 
-The GUI reads the project again when the window gets focus and when you click
-**Rescan code** in Library.
+The desktop app scans when its window regains focus or you click **Rescan code**.
+In **Library**, find **Found in robot code** and click **Add** or **Add all**.
 
-### The Java annotation processor
+Adding a footprint under **Waypoint commands** can generate a
+`Tempo.commands().bind(...)` line under `Footprints` in the autos file.
+Check for that binding before relying on the preview.
 
-Python and C++ files are scanned directly. In Java, the GUI reads a list
-that Tempo's annotation processor writes when the project compiles. The
-`build.gradle` file needs the processor, and the project has to be built
-once before anything shows up. The setup guide and the **Checks** tab offer to
-add the processor lines to `build.gradle`. To add them by hand, see
-[Installation](/getting-started/installation/#java-annotation-processor).
+- A Java or Python method like `deploy()` that returns a new command each
+  time can't be bound. The auto shows a note and the robot plans that drive
+  without the command's footprint.
+- If two Library entries refer to the same command object with different
+  footprints, Tempo stops writing the file. Each object can have one footprint.

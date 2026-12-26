@@ -117,13 +117,12 @@ class Tempo:
 
     @staticmethod
     def _bundled_pack_toml() -> str:
-        from importlib.resources import files
         from ._pack_defaults import DEFAULTS
-        from ._wpilib_version import running_year
+        from ._wpilib_version import bundled_pack_toml, running_year
         # the installed RobotPy's year; without RobotPy, or on a year with no
         # default, the newest year's pack.
         pack = DEFAULTS.get(running_year(), DEFAULTS[max(DEFAULTS)])
-        return (files("tempo") / "packs" / f"{pack}.toml").read_text(encoding="utf-8")
+        return bundled_pack_toml(pack).decode("utf-8")
 
     @overload
     @classmethod

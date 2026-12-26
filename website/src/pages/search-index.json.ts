@@ -70,7 +70,10 @@ export const GET: APIRoute = async () => {
       const head = rows[0].map(plain);
       const message = head.indexOf('Message');
       for (const row of rows.slice(1)) {
-        if (message >= 0) for (const m of (row[message] ?? '').matchAll(/`([^`]+)`/g)) add(['error', m[1], crumb(), where(), plain(row[0] ?? ''), '']);
+        if (message >= 0) {
+          const detail = plain(row[message === 0 ? 1 : 0] ?? '');
+          for (const m of (row[message] ?? '').matchAll(/`([^`]+)`/g)) add(['error', m[1], crumb(), where(), detail, '']);
+        }
         if (doc.id.startsWith('reference/') && API_HEADS.has(head[0])) {
           for (const m of (row[0] ?? '').matchAll(/`([^`]+)`/g)) {
             const name = m[1].replace(/\(.*$/, '').replace(/^.*[.:]/, '');

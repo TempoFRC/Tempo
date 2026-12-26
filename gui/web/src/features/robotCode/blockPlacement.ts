@@ -8,6 +8,8 @@ import { definitionSources } from "../../code";
 import { sourceMask } from "../../code/existing";
 import { useSettingsStore } from "../settings/settingsStore";
 import { autosRegister } from "./destinations";
+import { connection } from "./configureScan";
+import { useProjectFactsStore } from "./projectFacts";
 import { javaAutoMembers } from "../sync/javaAutoMembers";
 import type { ManagedSection } from "../sync/managedSource";
 import {
@@ -39,12 +41,47 @@ export function usedNames(text: string, lang: Lang, className?: string): string[
   return [...referencedNames(code, className)].filter((name) => !own.has(name));
 }
 
+const escapedName = (name: string) => name.replace(/[$]/g, "\\$&");
+
+/** The configure call as each language writes it. */
+const CONFIGURE_CALL: Record<Lang, string> = {
+  java: String.raw`\bTempo\s*\.\s*configure\s*\(`,
+  python: String.raw`\bTempo\s*\.\s*configure\s*\(`,
+  cpp: String.raw`\btempo\s*::\s*wpi\s*::\s*configure\s*\(`,
+};
+
+/**
+ * Code that configures Tempo when a constructor runs it, from the project's
+ * last read: the configure call, or creating the class whose constructor
+ * holds it. The autos build their paths when they are created, and a path
+ * needs the config the call installs: Java and Python throw without it.
+ * Undefined while no call is known.
+ */
+function configuredBy(lang: Lang): SlotOptions["configured"] {
+  const facts = useProjectFactsStore.getState().facts;
+  const configure = facts?.lang === lang ? facts.configure : null;
+  const found = configure ? connection(configure) : null;
+  if (!configure || !found || found.state === "missing") return undefined;
+  const name = found.call.holder && escapedName(found.call.holder);
+  const creates = !name ? null : {
+    java: String.raw`\bnew\s+${name}\s*[(<]|\b${name}(?:\s*<[^;=()]*>)?\s+[A-Za-z_$][\w$]*\s*=(?!=)`,
+    python: String.raw`\b${name}\s*\(|:\s*${name}\s*=(?!=)`,
+    cpp: String.raw`\b${name}\s*[({]|\bmake_(?:unique|shared)\s*<\s*${name}\b|\bnew\s+${name}\b`,
+  }[lang];
+  // a function of the project that returns a new instance creates it too.
+  const factories = [...new Set((configure.factories ?? []).filter((entry) => entry.creates === found.call.holder).map((entry) => escapedName(entry.name)))];
+  const made = factories.length ? String.raw`(?:\.|::)\s*(?:${factories.join("|")})\s*\(` : null;
+  return { creates: new RegExp([CONFIGURE_CALL[lang], creates, made].filter(Boolean).join("|")), reason: `Can't go here: Tempo is configured later, in ${found.call.file}` };
+}
+
 /** What Place offers for an autos block whose text is `text`. */
 export function slotOptions(lang: Lang, className: string | undefined, text: string): SlotOptions {
   // Java autos as locals outlive the constructor only by registering in the auto chooser.
   const membersOnly = lang === "java" && !autosRegister(useSettingsStore.getState().robotCode.java, "java")
     ? "Can't go here: autos in a constructor or method last only through the auto chooser, which is off" : undefined;
-  return { className, uses: usedNames(text, lang, className), calls: calledNames(sourceMask(text, lang).code), ...(membersOnly ? { membersOnly } : {}), ...(lang === "java" ? { members: true, method: AUTOS_METHOD } : {}) };
+  const configured = configuredBy(lang);
+  return { className, uses: usedNames(text, lang, className), calls: calledNames(sourceMask(text, lang).code), ...(membersOnly ? { membersOnly } : {}),
+    ...(lang === "java" ? { members: true, method: AUTOS_METHOD } : {}), ...(configured ? { configured } : {}) };
 }
 
 const blank = (source: string, start: number, end: number) => source.slice(0, start) + source.slice(start, end).replace(/[^\r\n]/g, " ") + source.slice(end);

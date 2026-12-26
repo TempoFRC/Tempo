@@ -62,14 +62,8 @@ def run() -> None:
     try:
         from .tempo_facade import Tempo
         pack = Tempo.pack()
-        length_m = pack.field_length_m()
-        width_m = pack.field_width_m()
-        for fx, fy in _PROBES:
-            x, y = fx * length_m, fy * width_m
-            # a short two-leg hop toward the field center stays inside the
-            # walls on a field of any size
-            dx = 1.0 if x < length_m / 2.0 else -1.0
-            dy = 0.6 if y < width_m / 2.0 else -0.6
+        for probe in _PROBES:
+            x, y, dx, dy = _probe_hop(pack, probe)
             if _round(x, y, dx, dy):
                 for _ in range(_MORE_ROUNDS):
                     _round(x, y, dx, dy)
@@ -77,6 +71,18 @@ def run() -> None:
         _console.say_here("[Tempo] warmup skipped: no plannable probe spot on this pack")
     except Exception as error:  # an optimization never fails its caller
         _console.say_here(f"[Tempo] warmup skipped: {error}")
+
+
+def _probe_hop(pack, probe) -> tuple[float, float, float, float]:
+    """where a probe, given in fractions of the field from its low corner,
+    starts in the pack's own coordinates, and a short two-leg hop toward the
+    field center, which stays inside the walls on a field of any size."""
+    fx, fy = probe
+    length_m, width_m = pack.field_length_m(), pack.field_width_m()
+    x, y = fx * length_m, fy * width_m
+    if pack.is_rotationally_symmetric():
+        x, y = x - length_m / 2.0, y - width_m / 2.0
+    return x, y, 1.0 if fx < 0.5 else -1.0, 0.6 if fy < 0.5 else -0.6
 
 
 def _round(x: float, y: float, dx: float, dy: float) -> bool:

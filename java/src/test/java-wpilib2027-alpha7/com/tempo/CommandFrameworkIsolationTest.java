@@ -228,11 +228,15 @@ class CommandFrameworkIsolationTest {
         for (int i = 0; i < artifacts.getLength(); i++) {
             assertFalse(artifacts.item(i).getTextContent().matches("commands(v?[23])-java"));
         }
+        String bundle = System.getProperty("tempo.test.wpilib2027Bundle");
         var vendor = JsonParser.parseString(Files.readString(
-            Path.of("build/vendordep-stage/Tempo-wpilib2027-"
-                + System.getProperty("tempo.test.wpilib2027Bundle") + ".json"))).getAsJsonObject();
+            Path.of("build/vendordep-stage/Tempo-wpilib2027-" + bundle + ".json"))).getAsJsonObject();
         assertFalse(vendor.has("conflictsWith"));
-        assertEquals("2027_alpha7", vendor.get("wpilibYear").getAsString());
+        // GradleRIO reads wpilibYear up to alpha 8, and from beta 1 refuses it for wpilibVersion.
+        boolean alpha = bundle.startsWith("alpha");
+        assertEquals(alpha ? "2027_alpha7" : "2027.1-1",
+            vendor.get(alpha ? "wpilibYear" : "wpilibVersion").getAsString());
+        assertFalse(vendor.has(alpha ? "wpilibVersion" : "wpilibYear"));
         for (var element : vendor.getAsJsonArray("javaDependencies")) {
             assertFalse(element.getAsJsonObject().get("artifactId").getAsString().startsWith("commands"));
         }

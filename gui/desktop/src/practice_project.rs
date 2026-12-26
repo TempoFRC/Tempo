@@ -25,8 +25,10 @@ const PRACTICE_PARENT: &str = "practice-projects";
 /// Each practice folder holds the id of the editor process that made it; a
 /// folder whose process is gone is left over and removed.
 const OWNER_FILE: &str = ".tempo-lesson-owner";
-/// A folder without an owner file is removed once it is this old, so one being
-/// created by another editor is left alone.
+/// A folder without an owner file is removed once it is this old and empty, so
+/// one being created by another editor is left alone. The owner file is the
+/// first thing written into a practice folder, so an unowned folder that holds
+/// anything is not one an editor left half made.
 const UNOWNED_GRACE: Duration = Duration::from_secs(60);
 const MAX_FILES: usize = 64;
 const MAX_FILE_BYTES: usize = 256 * 1024;
@@ -91,8 +93,15 @@ impl PracticeProject {
     }
 }
 
+/// Whether `folder` is still the practice folder this editor made: its owner
+/// file names this process. A folder moved into its place has none.
+fn owned(folder: &Path) -> bool {
+    fs::read_to_string(folder.join(OWNER_FILE))
+        .is_ok_and(|owner| owner.trim().parse() == Ok(std::process::id()))
+}
+
 fn remove_folder(folder: Option<PathBuf>) {
-    if let Some(folder) = folder {
+    if let Some(folder) = folder.filter(|folder| owned(folder)) {
         let _ = fs::remove_dir_all(folder);
     }
 }
@@ -279,7 +288,7 @@ fn process_alive(pid: u32) -> bool {
 }
 
 /// Removes the practice folders under `parent` whose editor process is gone,
-/// and unowned ones older than [`UNOWNED_GRACE`].
+/// and empty unowned ones older than [`UNOWNED_GRACE`].
 fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
     let Ok(entries) = fs::read_dir(parent) else {
         return;
@@ -294,17 +303,23 @@ fn sweep_stale(parent: &Path, alive: impl Fn(u32) -> bool) {
         let owner = fs::read_to_string(entry.path().join(OWNER_FILE))
             .ok()
             .and_then(|text| text.trim().parse::<u32>().ok());
-        let stale = match owner {
-            Some(pid) => !alive(pid),
-            None => entry
-                .metadata()
-                .and_then(|metadata| metadata.modified())
-                .ok()
-                .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-                .is_some_and(|age| age > UNOWNED_GRACE),
-        };
-        if stale {
-            let _ = fs::remove_dir_all(entry.path());
+        match owner {
+            Some(pid) if !alive(pid) => {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+            Some(_) => {}
+            None => {
+                let old = entry
+                    .metadata()
+                    .and_then(|metadata| metadata.modified())
+                    .ok()
+                    .and_then(|modified| SystemTime::now().duration_since(modified).ok())
+                    .is_some_and(|age| age > UNOWNED_GRACE);
+                if old {
+                    // remove_dir refuses a folder that holds anything.
+                    let _ = fs::remove_dir(entry.path());
+                }
+            }
         }
     }
 }
@@ -426,10 +441,15 @@ pub async fn remove_practice_project<R: tauri::Runtime>(
     let Some(folder) = app.state::<PracticeProject>().take() else {
         return Ok(());
     };
-    tauri::async_runtime::spawn_blocking(move || match fs::remove_dir_all(&folder) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(format!("Cannot remove the practice project: {error}")),
+    tauri::async_runtime::spawn_blocking(move || {
+        if !owned(&folder) {
+            return Ok(());
+        }
+        match fs::remove_dir_all(&folder) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("Cannot remove the practice project: {error}")),
+        }
     })
     .await
     .map_err(|e| format!("Cannot remove the practice project: {e}"))?
@@ -721,6 +741,47 @@ mod tests {
         sweep_stale(parent.path(), |_| false);
         assert!(!practice.exists());
         assert!(other.exists() && unowned.exists());
+    }
+
+    #[test]
+    fn ending_a_lesson_removes_only_the_folder_this_editor_made() {
+        let parent = tempfile::tempdir().unwrap();
+        let practice = create_in(parent.path(), &template()).unwrap();
+        // the practice folder is moved away and a folder of the team's put in its place.
+        let moved = parent.path().join("moved-away");
+        fs::rename(&practice, &moved).unwrap();
+        fs::create_dir(&practice).unwrap();
+        let team_code = practice.join("Robot.java");
+        fs::write(&team_code, "class Robot {}").unwrap();
+        remove_folder(Some(practice.clone()));
+        assert!(team_code.exists());
+        assert!(moved.join(OWNER_FILE).exists());
+        // a folder another editor owns is not this one's to remove either.
+        fs::write(practice.join(OWNER_FILE), (u32::MAX - 1).to_string()).unwrap();
+        remove_folder(Some(practice.clone()));
+        assert!(team_code.exists());
+        let practice = create_in(parent.path(), &template()).unwrap();
+        remove_folder(Some(practice.clone()));
+        assert!(!practice.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_old_folder_without_an_owner_is_swept_only_when_empty() {
+        let parent = tempfile::tempdir().unwrap();
+        let old = SystemTime::now() - 2 * UNOWNED_GRACE;
+        let empty = parent.path().join("lesson-empty");
+        let filled = parent.path().join("lesson-filled");
+        for folder in [&empty, &filled] {
+            fs::create_dir(folder).unwrap();
+        }
+        fs::write(filled.join("Robot.java"), "class Robot {}").unwrap();
+        for folder in [&empty, &filled] {
+            fs::File::open(folder).unwrap().set_modified(old).unwrap();
+        }
+        sweep_stale(parent.path(), |_| true);
+        assert!(!empty.exists());
+        assert!(filled.join("Robot.java").exists());
     }
 
     #[test]

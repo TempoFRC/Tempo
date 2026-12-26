@@ -18,30 +18,21 @@ import LangOnly from '../../components/LangOnly.astro';
 
 ## Example
 
-This REEFSCAPE route drives from the starting line to reef branch G and
-scores on L4. The poses need the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack), which
-isn't Tempo's default pack.
+This route drives from the blue starting line to branch G and runs the
+robot's L4 scoring command. The coordinates are for
+[REEFSCAPE 2025](/robot-code/game-pack/#the-reefscape-2025-pack), not the
+default field.
 
-1. A [`Composer`](/reference/api/composer/) is one route the robot drives.
-2. `startAt` sets the pose the route starts from, here the middle of the
-   blue starting line.
-3. `resetOdometry(true)` sets the robot's pose to the start pose when the
-   route begins.
-4. `originAlliance` sets the alliance the route was written for. On the
-   other alliance, Tempo mirrors the route
-   ([alliance flipping](/concepts/alliance-flip/)).
-5. `speed` sets how fast the robot drives. `FULL`, the default, uses every
-   configured limit, and the slower [speeds](/reference/api/segment/) scale
-   them down.
-6. `to` adds a pose to drive to, here the reef in front of branch G.
-7. `runAfter` adds a [command](/robot-code/hooks-and-triggers/) that runs
-   after the drive, here scoring on L4.
+The route resets odometry to the start pose. On red, Tempo
+[mirrors both poses](/concepts/alliance-flip/).
+
+[Write the first auto](/getting-started/first-auto/) shows how to run a route
+from a dashboard chooser.
 
 <LangOnly langs="cpp">
 
-In C++ the route keeps the pointer from `score.get()`, so `score` has to
-outlive the route. Keep it as a member next to the route.
+Keep `score` as a member alongside the route. The route keeps the pointer
+from `score.get()`.
 
 </LangOnly>
 

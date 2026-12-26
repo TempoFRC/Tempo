@@ -87,13 +87,42 @@ fn read_source(path: &Path) -> Result<(String, Permissions), String> {
     Ok((contents, metadata.permissions()))
 }
 
+/// A temporary file in `directory` holding `contents`, flushed to disk. It
+/// takes `permissions` when given, and is its owner's alone otherwise.
 fn prepare_file(
     directory: &Path,
     contents: &str,
     permissions: Option<Permissions>,
 ) -> Result<NamedTempFile, String> {
-    let mut pending = tempfile::Builder::new()
-        .prefix(".tempo-sync-")
+    let mut builder = tempfile::Builder::new();
+    prepare(
+        builder.prefix(".tempo-sync-"),
+        directory,
+        contents,
+        permissions,
+    )
+}
+
+/// `prepare_file` for a file new to a robot project, which gets the
+/// permissions any new file gets there: the process umask applies.
+fn prepare_new_file(directory: &Path, contents: &str) -> Result<NamedTempFile, String> {
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".tempo-sync-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        builder.permissions(Permissions::from_mode(0o666));
+    }
+    prepare(&mut builder, directory, contents, None)
+}
+
+fn prepare(
+    builder: &mut tempfile::Builder<'_, '_>,
+    directory: &Path,
+    contents: &str,
+    permissions: Option<Permissions>,
+) -> Result<NamedTempFile, String> {
+    let mut pending = builder
         .tempfile_in(directory)
         .map_err(|e| format!("Cannot create temporary source file: {e}"))?;
     pending
@@ -319,8 +348,8 @@ fn read_backup(
     }))
 }
 
-/// Saves `contents` as a new backup of `source` and drops all but the newest
-/// [`KEPT_BACKUPS`]. Returns the backup's path and id.
+/// Saves `contents` as a new backup of `source`, newer than every kept one.
+/// Returns the backup's path and id.
 fn save_backup(
     app_data: &Path,
     source: &Path,
@@ -329,7 +358,7 @@ fn save_backup(
     let (directory, _) =
         backup_folder(app_data, source, true)?.ok_or("Cannot open backup directory.")?;
     // the new backup orders after every kept one, even when the clock went back
-    // or several writes fall in one millisecond, so pruning never drops it.
+    // or several writes fall in one millisecond, so a later pruning never drops it.
     let newest = list_backups(app_data, source)?
         .iter()
         .filter_map(|entry| backup_order(&entry.id))
@@ -354,7 +383,6 @@ fn save_backup(
             Err(error) => return Err(format!("Cannot save source backup: {}", error.error)),
         }
     };
-    prune_backups(app_data, source)?;
     Ok(saved)
 }
 
@@ -396,6 +424,26 @@ fn replace_source(
         .persist(&source.file)
         .map_err(|e| format!("Cannot replace source file: {}", e.error))?;
     Ok(())
+}
+
+/// Keeps `current` as a backup of `source` around `replace`, which writes the
+/// file. Older backups are dropped only once the file was replaced, and a
+/// failed replace takes its backup back, so tries that change nothing leave
+/// the kept backups as they were. Returns the backup's path and id.
+fn replace_with_backup(
+    app_data: &Path,
+    source: &Path,
+    current: &str,
+    replace: impl FnOnce() -> Result<(), String>,
+) -> Result<(PathBuf, String), String> {
+    let saved = save_backup(app_data, source, current)?;
+    if let Err(error) = replace() {
+        let _ = fs::remove_file(&saved.0);
+        return Err(error);
+    }
+    // the file is written: a backup that cannot be removed is no failure of the write.
+    let _ = prune_backups(app_data, source);
+    Ok(saved)
 }
 
 fn write_source(
@@ -444,13 +492,13 @@ fn write_source_locked(
         .parent()
         .ok_or("Invalid source file directory.")?;
     let pending = prepare_file(parent, contents, Some(permissions.clone()))?;
-    let (backup, backup_id) = save_backup(app_data, &source.file, &current)?;
+    let (backup, backup_id) = replace_with_backup(app_data, &source.file, &current, || {
+        replace_source(root, relative, &source, expected, permissions, pending)
+    })?;
     let backup_text = backup
         .to_str()
         .ok_or("The backup path must contain valid Unicode.")?
         .to_owned();
-
-    replace_source(root, relative, &source, expected, permissions, pending)?;
     Ok(CodeWriteResult {
         changed: true,
         backup_path: Some(backup_text),
@@ -458,25 +506,24 @@ fn write_source_locked(
     })
 }
 
-/// Folders a source listing never enters: build output, dependency caches and
-/// virtual environments hold no robot source and can hold a great many files. A
-/// folder holding `pyvenv.cfg` is a virtual environment whatever its name.
-const SKIPPED_DIRECTORIES: &[&str] = &[
-    "build",
-    "bin",
-    "node_modules",
-    "__pycache__",
-    "target",
-    "venv",
-];
+/// Folders a listing never enters: dependency and bytecode caches hold no
+/// robot source and can hold a great many files. A folder holding
+/// `pyvenv.cfg` is a virtual environment whatever its name.
+const SKIPPED_DIRECTORIES: &[&str] = &["node_modules", "__pycache__"];
+/// The usual names of build output and of a virtual environment. A source
+/// listing passes over them at the top of the project only: deeper down the
+/// same names are packages of the team's code, such as `frc/robot/target`.
+const OUTPUT_DIRECTORIES: &[&str] = &["build", "bin", "target", "venv"];
 const MAX_LISTED_FILES: usize = 5_000;
 const MAX_LISTING_DEPTH: usize = 16;
 
 /// Whether a listing passes over the folder `name` at `path`: hidden folders,
-/// virtual environments and [`SKIPPED_DIRECTORIES`].
-fn skipped_directory(path: &Path, name: &str) -> bool {
+/// virtual environments, [`SKIPPED_DIRECTORIES`] and, where `output` says a
+/// folder of that name is build output, [`OUTPUT_DIRECTORIES`].
+fn skipped_directory(path: &Path, name: &str, output: bool) -> bool {
     name.starts_with('.')
         || SKIPPED_DIRECTORIES.contains(&name)
+        || output && OUTPUT_DIRECTORIES.contains(&name)
         || path.join("pyvenv.cfg").is_file()
 }
 
@@ -486,8 +533,9 @@ const MAX_LISTED_ENTRIES: usize = 20_000;
 /// Relative paths, with `/` separators and sorted, of the files and folders at
 /// most `depth` levels under `root` (1 lists its direct contents, at most
 /// [`MAX_ENTRY_DEPTH`]); folders end in `/`. The robot folder search reads
-/// project markers from it. Folders are skipped as in [`list_sources`], and
-/// more than [`MAX_LISTED_ENTRIES`] entries is an error.
+/// project markers from it. Its root can sit above the project, so
+/// [`OUTPUT_DIRECTORIES`] are passed over at every level. More than
+/// [`MAX_LISTED_ENTRIES`] entries is an error.
 fn list_entries(root: &Path, depth: usize) -> Result<Vec<String>, String> {
     if !root.is_absolute() {
         return Err("Select an absolute folder first.".into());
@@ -515,7 +563,8 @@ fn list_entries(root: &Path, depth: usize) -> Result<Vec<String>, String> {
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
             let folder = kind.is_dir();
-            if folder && skipped_directory(&entry.path(), name) || !folder && !kind.is_file() {
+            if folder && skipped_directory(&entry.path(), name, true) || !folder && !kind.is_file()
+            {
                 continue;
             }
             if found.len() == MAX_LISTED_ENTRIES {
@@ -547,8 +596,9 @@ fn list_entries(root: &Path, depth: usize) -> Result<Vec<String>, String> {
 
 /// Relative paths, with `/` separators and sorted, of the regular files under
 /// `root` whose extension is one of `extensions`. Symbolic links are not
-/// followed, hidden folders, virtual environments and [`SKIPPED_DIRECTORIES`] are
-/// not entered, and a subfolder that cannot be read is passed over. A tree deeper
+/// followed, hidden folders, virtual environments, [`SKIPPED_DIRECTORIES`] and
+/// the [`OUTPUT_DIRECTORIES`] directly under `root` are not entered, and a
+/// subfolder that cannot be read is passed over. A tree deeper
 /// than [`MAX_LISTING_DEPTH`] or holding more than [`MAX_LISTED_FILES`] matches is
 /// an error, so the caller never works from a partial list.
 fn list_sources(root: &Path, extensions: &[String]) -> Result<Vec<String>, String> {
@@ -577,7 +627,7 @@ fn list_sources(root: &Path, extensions: &[String]) -> Result<Vec<String>, Strin
             let name = entry.file_name();
             let Some(name) = name.to_str() else { continue };
             if kind.is_dir() {
-                if skipped_directory(&entry.path(), name) {
+                if skipped_directory(&entry.path(), name, depth == 0) {
                     continue;
                 }
                 if depth + 1 > MAX_LISTING_DEPTH {
@@ -843,11 +893,7 @@ fn create_source(root: &Path, relative: &Path, contents: &str) -> Result<CodeWri
     let mut created = Vec::new();
     let result = (|| {
         let path = new_source_path(root, relative, Some(&mut created))?;
-        let pending = prepare_file(
-            path.parent().ok_or("Invalid source directory")?,
-            contents,
-            None,
-        )?;
+        let pending = prepare_new_file(path.parent().ok_or("Invalid source directory")?, contents)?;
         if new_source_path(root, relative, None)? != path {
             return Err("The source directory changed before writing.".to_string());
         }
@@ -1002,11 +1048,7 @@ fn write_deploy(
         return write_source_locked(app_data, root, Path::new(layout.pack()), expected, contents);
     }
     let path = deploy_pack_path(root, layout, true)?;
-    let pending = prepare_file(
-        path.parent().ok_or("Invalid deploy directory")?,
-        contents,
-        None,
-    )?;
+    let pending = prepare_new_file(path.parent().ok_or("Invalid deploy directory")?, contents)?;
     if deploy_pack_path(root, layout, false)? != path {
         return Err("The deploy directory moved. Preview the pack again.".into());
     }
@@ -1090,6 +1132,43 @@ mod tests {
         )
         .is_err());
         assert!(!project.path().join("large.java").exists());
+    }
+
+    /// A file new to a robot project has the mode any other new file gets
+    /// there, so a teammate's account and a container build can read it.
+    #[cfg(unix)]
+    #[test]
+    fn created_files_get_the_mode_of_any_new_file_in_the_project() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let mode = |path: PathBuf| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        let project = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let root = project.path();
+        fs::write(root.join("Reference.java"), "").unwrap();
+        let usual = mode(root.join("Reference.java"));
+        create_source(root, Path::new("frc/robot/Autos.java"), "class Autos {}").unwrap();
+        create_source(root, Path::new("vendordeps/Tempo.json"), "{}").unwrap();
+        write_deploy(data.path(), root, DeployLayout::Gradle, None, "pack").unwrap();
+        assert_eq!(
+            [
+                mode(root.join("frc/robot/Autos.java")),
+                mode(root.join("vendordeps/Tempo.json")),
+                mode(root.join("src/main/deploy/tempo/game.toml")),
+            ],
+            [usual; 3]
+        );
+        // a replaced file keeps the mode it had.
+        let file = root.join("frc/robot/Autos.java");
+        fs::set_permissions(&file, Permissions::from_mode(0o640)).unwrap();
+        write_source(
+            data.path(),
+            root,
+            Path::new("frc/robot/Autos.java"),
+            "class Autos {}",
+            "class Autos { }",
+        )
+        .unwrap();
+        assert_eq!(mode(file), 0o640);
     }
 
     #[test]
@@ -1361,6 +1440,42 @@ mod tests {
         assert_eq!(found, ["robot/autos.py", "robot/sub/intake.py"]);
     }
 
+    /// The editor takes a destination file for missing when the listing
+    /// leaves it out, and `frc/robot/target` is a package like any other.
+    #[test]
+    fn listing_finds_sources_in_packages_named_like_build_output() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for file in [
+            "src/main/java/frc/robot/bin/Autos.java",
+            "src/main/java/frc/robot/build/Autos.java",
+            "src/main/java/frc/robot/target/Autos.java",
+            "src/main/java/frc/robot/venv/Autos.java",
+            "build/generated/Autos.java",
+            "bin/main/Autos.java",
+            "target/Autos.java",
+            "venv/Autos.java",
+            "src/node_modules/addon/Autos.java",
+            "src/__pycache__/Autos.java",
+            "src/tools/env/pyvenv.cfg",
+            "src/tools/env/Autos.java",
+        ] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "").unwrap();
+        }
+        let found = list_sources(root, &["java".to_string()]).unwrap();
+        assert_eq!(
+            found,
+            [
+                "src/main/java/frc/robot/bin/Autos.java",
+                "src/main/java/frc/robot/build/Autos.java",
+                "src/main/java/frc/robot/target/Autos.java",
+                "src/main/java/frc/robot/venv/Autos.java",
+            ]
+        );
+    }
+
     #[test]
     fn entry_listing_stops_at_its_depth_and_marks_folders() {
         let temp = tempfile::tempdir().unwrap();
@@ -1538,6 +1653,43 @@ mod tests {
         assert!(!directory
             .join(format!("{}.bak", ids[KEPT_BACKUPS]))
             .exists());
+        project.assert_no_temporary_files();
+    }
+
+    /// Live update retries a write after every edit. While the file cannot
+    /// be replaced, each try would otherwise push one more copy of the
+    /// unchanged file into the three kept backups.
+    #[test]
+    fn a_write_that_cannot_replace_the_file_leaves_the_kept_backups_alone() {
+        let project = Project::new();
+        let mut previous = "original".to_string();
+        for next in ["first", "second", "third"] {
+            project.write(&previous, next).unwrap();
+            previous = next.into();
+        }
+        let path = project.root.join(&project.relative).canonicalize().unwrap();
+        let kept = || -> Vec<String> {
+            list_backups(&project.data, &path)
+                .unwrap()
+                .iter()
+                .map(|entry| {
+                    read_backup(&project.data, &path, Some(&entry.id))
+                        .unwrap()
+                        .unwrap()
+                        .contents
+                })
+                .collect()
+        };
+        assert_eq!(kept(), ["second", "first", "original"]);
+        for _ in 0..KEPT_BACKUPS {
+            let error = replace_with_backup(&project.data, &path, "third", || {
+                Err("Cannot replace source file: Device or resource busy (os error 16)".into())
+            })
+            .unwrap_err();
+            assert!(error.contains("os error 16"), "{error}");
+        }
+        assert_eq!(kept(), ["second", "first", "original"]);
+        assert_eq!(project.contents(), "third");
         project.assert_no_temporary_files();
     }
 

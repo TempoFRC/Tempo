@@ -38,6 +38,9 @@ export function allianceOptions(theme: Theme = DEFAULT_THEME) {
 
 export const ALLIANCE_OPTIONS = allianceOptions();
 
+/** the row a command picker shows while Library has no commands. */
+export const NO_COMMANDS_OPTION = { value: "__no-commands", label: "No commands yet", disabled: true };
+
 export const fmtSeconds = (s: number): string => `${formatNumber(s, s < 10 ? 1 : 0)} s`;
 
 /** "13.1 s": one decimal at any length, as the timeline and the auto's length read. */

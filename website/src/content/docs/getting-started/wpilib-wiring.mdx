@@ -1,6 +1,6 @@
 ---
 title: Connect the drivetrain
-description: Give Tempo the drivetrain's pose, pose reset, measured speeds and velocity output in one setup call.
+description: Connect odometry and robot-relative velocity control, then check the direction of each axis.
 pageLayout: guide
 tableOfContents: false
 prev:
@@ -19,18 +19,9 @@ import LangOnly from '../../../components/LangOnly.astro';
 
 ## 1. Give Tempo the drivetrain
 
-Tempo drives the robot through four methods of your drivetrain:
-
-1. One that returns the robot's pose on the field.
-2. One that resets the pose to a given pose.
-3. One that returns the measured robot-relative chassis speeds.
-4. One that drives at robot-relative chassis speeds.
-
-Pass them to `Tempo.configure(...)` (`tempo::wpi::configure(...)` in C++) in
-that order, then the config and the subsystem. The call can go anywhere in
-your robot code that runs once at startup, before any routes are built. This example is in your drivetrain subsystem, below
-the `CONFIG` (`kConfig` in C++) from
-[Configure the robot](/getting-started/robot-setup/).
+Call `Tempo.configure(...)` (`tempo::wpi::configure` in C++) once at startup,
+before building any routes. This example goes in the drivetrain constructor
+and uses the [config from the previous step](/getting-started/robot-setup/).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -78,95 +69,68 @@ tempo::wpi::configure(
   </Fragment>
 </CodeTabs>
 
-From another class, write the four methods through your drivetrain object and
-pass that object last:
+Use your drivetrain's methods for the first four arguments:
 
-<CodeTabs>
-  <Fragment slot="java">
-```java
-Tempo.configure(
-    drive::getPose,
-    drive::resetPose,
-    drive::getRobotRelativeSpeeds,
-    drive::runVelocity,
-    CONFIG,
-    drive);
-```
-  </Fragment>
-  <Fragment slot="python">
-```python
-Tempo.configure(
-    drive.get_pose,
-    drive.reset_pose,
-    drive.get_robot_relative_speeds,
-    drive.run_velocity,
-    CONFIG,
-    drive)
-```
-  </Fragment>
-</CodeTabs>
+1. Read the robot's field pose.
+2. Reset the pose estimator to the given pose.
+3. Return the measured robot-relative chassis speeds, not the last setpoint.
+4. Drive at the requested robot-relative speeds.
 
-<LangOnly langs="cpp">
+On WPILib 2027 the speeds type is
+[`ChassisVelocities`](/getting-started/wpilib-years/).
+The output takes speeds only. The [controller gains](/reference/api/gains/)
+go in the config.
 
-In C++ the lambdas call the drivetrain object, as in
-`[this] { return m_drive.GetPose(); }`, and the last argument is `{&m_drive}`.
+<LangOnly langs="java">
 
-`<tempo/wpi/Setlist.h>` is the header that declares `tempo::wpi::configure`
-([the WPILib-side `Setlist`](/reference/api/setlist/#cpp-setlist-classes)).
+From another class, pass `drive::getPose` and the other methods on `drive`,
+then the config and `drive` itself.
 
 </LangOnly>
 
-The arguments are in the same order as PathPlanner's
-`AutoBuilder.configure(...)`: the pose supplier, the pose reset, the
-robot-relative speeds supplier and the robot-relative output, the config, and the drive subsystem
-last. The output takes only the speeds, with no feedforwards argument.
-There's no path-following controller argument, because the gains are
-[part of the config](/reference/api/gains/). The alliance check is optional
-and goes between the config and the subsystem, like `AllianceFlipUtil::shouldFlip`.
-Without it, Tempo reads the alliance from the Driver Station.
+<LangOnly langs="python">
 
-If Tempo's GUI generates your config, the fifth argument is its `CONFIG`
-(`kConfig` in C++), named through the file you gave the robot config, like
-`Constants.CONFIG`. The GUI's setup guide has the call to copy. See
-[Export robot code](/gui/export/#1-connect-the-robot-project).
+From another class, pass `drive.get_pose` and the other methods on `drive`,
+then the config and `drive` itself.
 
-If your robot doesn't use the command scheduler, leave out the subsystem.
-See [Without the command scheduler](/robot-code/scheduling/#without-the-command-scheduler).
+</LangOnly>
 
-<Callout type="info">
+<LangOnly langs="cpp">
 
-On WPILib 2027 the speeds type is `ChassisVelocities`. See
-[2026 vs 2027](/getting-started/wpilib-years/).
+From another class, use lambdas such as `[this] { return m_drive.GetPose(); }`
+and pass `{&m_drive}` last. The configure call is declared in
+`<tempo/wpi/Setlist.h>`.
 
-</Callout>
+</LangOnly>
+
+[Tempo's GUI](/gui/export/#1-connect-the-robot-project) generates the config
+and shows a call to copy. Replace its example method names with yours.
+
+Tempo reads the alliance from the Driver Station. To supply your own check,
+pass it between the config and the subsystem. Without a
+[command scheduler](/robot-code/scheduling/#without-the-command-scheduler),
+omit the subsystem.
 
 <span id="check-the-connection"></span>
 
 ## 2. Check the connection
 
-- Drive forward while facing 0 degrees and the pose's x should go up.
-- Turn counterclockwise and the heading should go up.
-- Calling your velocity method with a positive x speed should drive the
-  robot forward, whichever way it's facing. A positive y speed (`vy`) should
-  move it to its left.
+- Drive forward at a heading of 0 degrees. The pose's x coordinate should
+  increase. Turn counterclockwise and the heading should increase.
+- Command a positive x speed. The robot should drive forward at any heading.
+- On swerve or mecanum, a positive `vy` should move the robot left.
+  On differential drive, Tempo sends `vy = 0`.
 
 <Callout type="warn" title="Keep the output robot-relative">
-Pass the speeds straight to swerve kinematics or the differential-drive
-wheel-speed conversion. If you treat them as field-relative and convert
-them, they get rotated by the robot's heading and the robot drives off in
-the wrong direction.
+Pass the speeds straight to kinematics. A field-relative conversion rotates
+them a second time and sends the robot in the wrong direction.
 </Callout>
-
-The [Tempo reference](/reference/api/tempo/#drivetrain) has every form of
-`Tempo.configure(...)` and the rules for each method.
 
 ## 3. Raise the loop priority
 
-If you're on a roboRIO, raise the robot thread's priority as the last line
-of robot init. If you don't, Tempo prints a warning on the first loop it
-runs in. These are the WPILib 2026 calls.
-[Run the robot loop at real-time priority](/robot-code/scheduling/#run-the-robot-loop-at-real-time-priority)
-has the call for WPILib 2027 and SystemCore.
+On a roboRIO running WPILib 2026, you can raise the robot thread's priority
+at the end of initialization, after configuring Tempo. On SystemCore,
+use the [WPILib 2027 call](/robot-code/scheduling/#run-the-robot-loop-at-real-time-priority).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -195,19 +159,19 @@ frc::SetCurrentThreadPriority(true, 99);
   </Fragment>
 </CodeTabs>
 
-This isn't absolutely required... but it helps keep your robot loop on time.
+Keep blocking calls and busy waits out of a real-time loop.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="The robot drives off in the wrong direction" href="#2-check-the-connection">
 
-The velocity method treats the speeds as field-relative and converts them. Pass them straight to kinematics.
+Check whether the output method converts robot-relative speeds a second time.
 
 </Fail>
 <Fail symptom="A route starts from the wrong pose after a reset" href="/reference/api/tempo/#pose-reset">
 
-The pose getter didn't show the reset within 0.5 s, so the route drove from the pose it returned and Tempo printed `[Tempo] the pose getter still reported ...`.
+Check that the pose getter reports the reset within 0.5 s.
 
 </Fail>
 <Fail symptom="The console prints a priority warning" message="[Tempo] the robot loop thread is not at real-time priority" href="#3-raise-the-loop-priority">
@@ -217,7 +181,7 @@ Raise the robot thread priority as the last line of robot init.
 </Fail>
 <Fail symptom="The loop overruns while Tempo plans" href="/troubleshooting/#the-robot-loop-overruns-when-tempo-plans">
 
-Planning is running inside the robot loop, or a blocking call starves it.
+Check for planning or blocking calls in the robot loop.
 
 </Fail>
 </IfItFails>

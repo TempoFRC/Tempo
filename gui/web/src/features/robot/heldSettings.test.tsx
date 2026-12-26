@@ -90,3 +90,19 @@ describe("one gain held in code", () => {
     expect(screen.getByRole("textbox", { name: "Rotation kP" })).toBeInTheDocument();
   });
 });
+
+describe("the tuning cards' number rows", () => {
+  beforeEach(() => {
+    useSettingsStore.setState({ ...useSettingsStore.getInitialState(), units: "m" }, true);
+    useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT) });
+    render(<RobotConfig />);
+  });
+
+  it("put every box in a unit slot, empty for a count, so the boxes share one edge", () => {
+    const slot = (name: string) => screen.getByRole("textbox", { name }).closest(".robot-tuning__number");
+    for (const name of ["Position tolerance", "Heading tolerance", "Lag", "Top speed", "Turn acceleration", "Rate", "Blend", "Default cap"]) {
+      expect(slot(name), name).toHaveAttribute("data-unit");
+    }
+    expect(slot("Preplan ahead")).not.toHaveAttribute("data-unit");
+  });
+});

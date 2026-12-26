@@ -1,19 +1,16 @@
 # Setlists, route joins and hooks
 
-This covers how a Composer route freezes, how a Setlist runs its routes and
-commands in order, how the robot decides whether to drive to the next route's
-start, and how hooks and recoveries run inside the auto. Read it before changing
-`Composer`, `Setlist`, `RouteCommand`, `AutoRun` or their Python and C++
-twins, `rust/core/src/auto_runtime.rs`, `rust/core/src/route_join.rs`, or any
-file under `tests/fixtures/sequencing/`.
+The [Rust runtime](architecture-runtime.md#auto_runtime-route-sequencing)
+drives each route. The binding runs the Setlist's commands and checks
+whether the robot needs a [connecting drive](#connecting-drives) before
+starting the next route.
 
-The deep rules are elsewhere and this chapter links to them:
-[Architecture](architecture-runtime.md#auto_runtime-route-sequencing) for the core
-sequencer, [Wrapper conventions](wrappers.md#native-hooks-and-runs-without-the-scheduler)
-for hook semantics, [Behavior parity](wrappers.md#behavior-parity) and
-[Setlist joins that flow](wrappers.md#setlist-joins-that-flow) for joins, and
-[Ending early and robot actions](auto-behavior.md) for `endWhen`,
-`giveUpAfter` and `runOnFailure`.
+For changes to `Composer`, `Setlist`, `RouteCommand` or `AutoRun`, check
+[hooks](wrappers.md#native-hooks-and-runs-without-the-scheduler),
+[behavior parity](wrappers.md#behavior-parity),
+[moving joins](wrappers.md#setlist-joins-that-flow) and
+[early endings and recovery](auto-behavior.md). Keep
+[`tests/fixtures/sequencing/` traces](#frozen-traces) in sync across languages.
 
 ## Who does what
 
@@ -27,16 +24,13 @@ for hook semantics, [Behavior parity](wrappers.md#behavior-parity) and
 | Binding, run state | the auto clock origin, the join inputs, recoveries | Java `com.tempo.wpi.AutoRun`, Python `tempo/wpi/_auto_run.py`, C++ `cpp/src/internal/AutoRun.h` |
 | Binding, join test | the same test as the core, in host math | Java `com.tempo.wpi.RouteJoin`, Python `tempo/wpi/_route_join.py`, C++ `cpp/src/internal/RouteJoin.h` |
 
-Within a route the Rust core drives every leg, and there is no host-side leg
-sequencer and no fallback. The module doc of `auto_runtime.rs` states the
-seam. WPILib commands never cross into the core, hooks travel as labels and
-come back as `(segment, kind, index)` references from
-`AutoRuntime::drain_fired`, the blocking waits end through
-`AutoRuntime::notify_blocking_done`, and host predicates (`endWhen`,
-`Condition.when`) arrive each tick as bits of `AutoTickInputs`. The order of
-steps in a Setlist (a route, then a command, then a `when`) is the compiled
-command tree's order in the binding, and each route step inside it runs one
-core runtime.
+Every route uses the Rust sequencer. There is no host fallback. WPILib
+commands stay in the binding. The core receives hook labels and returns
+`(segment, kind, index)` references through `AutoRuntime::drain_fired`.
+The binding signals the end of a blocking wait with
+`AutoRuntime::notify_blocking_done` and sends predicates (`endWhen`,
+`Condition.when`) as bits in `AutoTickInputs` each tick. Its compiled
+command tree determines the order of Setlist steps.
 
 A Setlist's `to(target)` step is a route step whose Composer has no start pose
 ([Wrapper conventions](wrappers.md#the-to-step-of-a-setlist)), so it never
@@ -198,10 +192,15 @@ runs wherever the robot reads.
 is flipped, ask the core for the one leg (`tempo_route_connector_v1`,
 authoring op `connector`), and run it as a `FORCE_NO_RESET` occurrence
 inside the route step, so its requirements and cancellation are the route's.
-When the route's first leg runs no `runBefore`, the connector flows into
-the route. A connector that cannot be built prints a `[Tempo]` line and the
-route runs from the live pose. The route step logs the join as a `connects`
-event (`RouteLog.connect`).
+When the first leg has no `runBefore`, the connector flows into the route.
+The route step logs a built join as a `connects` event (`RouteLog.connect`).
+
+If a build ahead of the join fails, the binding retries from the live pose.
+If that build also fails, Tempo prints the reason and fails the run. The
+same failure handling applies if the connector stalls, gives up or has no
+route: the robot commands zero, the run starts its `runOnFailure`, the
+route doesn't drive and `runAfter` is skipped. The next join starts from
+rest. See [the shared table](#the-shared-table).
 
 ### The core makes the same decision
 

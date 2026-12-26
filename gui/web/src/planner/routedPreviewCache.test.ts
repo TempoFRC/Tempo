@@ -3,6 +3,7 @@ import { ensureActivePackLoaded, invalidateActivePackLoad, planPreviewRouted, pr
 import { buildRoutedPlanRequest } from "./buildRoutedPlanRequest";
 import { usePackStore, packDocFromGamePack } from "../features/packs/packStore";
 import { useRobotStore, DEFAULT_ROBOT } from "../features/robot/robotStore";
+import { useSettingsStore } from "../features/settings/settingsStore";
 import { PRESETS } from "../features/packs/presets";
 import type { PackReceipt, PlannerService, PlanResult, RoutedPlanRequest } from "./types";
 import type { Waypoint } from "../features/paths/pathEditorStore";
@@ -33,12 +34,40 @@ test.each([false, true])("robot angular limits reach the routed planner with a p
   await planPreviewRouted(planner, { ...INPUTS, robotLimits: false });
   expect(planner.planPreview).not.toHaveBeenCalled();
   expect(planner.planRouted.mock.calls[0][0]).toMatchObject({ max_angular_velocity_rad_s: 2, max_angular_acceleration_rad_s2: 4 });
+  // a custom limit left blank is not stated in code, and the robot takes the limit its drivetrain gives
   useRobotStore.getState().setRobot({ maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 });
   await planPreviewRouted(planner, INPUTS);
-  if (withPack) {
-    expect(planner.planRouted.mock.lastCall![0]).not.toHaveProperty("max_angular_velocity_rad_s");
-    expect(planner.planRouted.mock.lastCall![0]).not.toHaveProperty("max_angular_acceleration_rad_s2");
-  } else expect(planner.planPreview).toHaveBeenCalledOnce();
+  expect(planner.planPreview).not.toHaveBeenCalled();
+  expect(planner.planRouted.mock.lastCall![0]).toMatchObject({ max_angular_velocity_rad_s: 12.7776, max_angular_acceleration_rad_s2: 30.6012 });
+});
+
+test("the robot's Speed.FULL lowers the limits a path asks for, and a path on robot defaults takes it", async () => {
+  // a 3 m/s default velocity is the robot's Speed.FULL velocity, which robot code lowers every leg to
+  useSettingsStore.setState({ maxV: 3, autoPathLimits: { maxV: false, maxA: true, maxC: true } });
+  const planner = mockPlanner();
+  await planPreviewRouted(planner, { ...INPUTS, maxV: 4.5, maxA: 3, maxC: 8.1,
+    waypoints: [WPS[0], { x: 5, y: 4, heading: "any", maxVel: 4 }, { x: 8, y: 4, heading: "any", preset: "FULL" }] });
+  const own = planner.planRouted.mock.lastCall![0] as RoutedPlanRequest;
+  expect(own.constraints).toMatchObject({ max_velocity_mps: 3, max_acceleration_mps2: 3, max_centripetal_mps2: 8.1 });
+  expect(own.targets[0].constraints).toBeUndefined();
+  expect(own.targets[1].constraints).toMatchObject({ max_velocity_mps: 3, max_acceleration_mps2: 8.819, max_centripetal_mps2: 8.819 });
+  // a stale snapshot of the defaults in a path that follows them is not planned with
+  await planPreviewRouted(planner, { ...INPUTS, maxV: 4.5, maxA: 3, maxC: 8.1, robotLimits: true });
+  expect((planner.planRouted.mock.lastCall![0] as RoutedPlanRequest).constraints)
+    .toMatchObject({ max_velocity_mps: 3, max_acceleration_mps2: 8.819, max_centripetal_mps2: 8.819 });
+  // and the robot turns at that velocity over its module radius
+  expect(planner.planRouted.mock.lastCall![0]).toMatchObject({ max_angular_velocity_rad_s: 7.6033, max_angular_acceleration_rad_s2: 30.6012 });
+});
+
+test("measured limits lower the preview as they lower the robot's Speed.FULL", async () => {
+  useRobotStore.getState().setRobot({ tuning: { measured: { maxVelocity: 1.5, maxAcceleration: 1 } } });
+  const planner = mockPlanner();
+  await planPreviewRouted(planner, { ...INPUTS, robotLimits: true });
+  expect((planner.planRouted.mock.lastCall![0] as RoutedPlanRequest).constraints)
+    .toMatchObject({ max_velocity_mps: 1.5, max_acceleration_mps2: 1, max_centripetal_mps2: 8.819 });
+  await planPreviewRouted(planner, { ...INPUTS, maxV: 4.5, maxA: 3, maxC: 8.1 });
+  expect((planner.planRouted.mock.lastCall![0] as RoutedPlanRequest).constraints)
+    .toMatchObject({ max_velocity_mps: 1.5, max_acceleration_mps2: 1, max_centripetal_mps2: 8.1 });
 });
 
 test("angular limits are captured before the pack load awaits", async () => {
@@ -98,6 +127,7 @@ function activatePack(updatedAt = 0) {
 beforeEach(() => {
   usePackStore.setState(usePackStore.getInitialState(), true);
   useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT), hydrated: true });
+  useSettingsStore.setState({ maxV: 4.5, maxA: 3, maxC: 8.1, autoPathLimits: { maxV: true, maxA: true, maxC: true } });
 });
 
 test("an avoided waypoint identifies the zone and never dispatches a preview", async () => {
@@ -327,14 +357,32 @@ test("a selected pack that cannot load blocks the preview", async () => {
   expect(planner.planPreview).not.toHaveBeenCalled();
 });
 
-test("a path without a selected pack can still preview geometry", async () => {
-  useRobotStore.getState().setRobot({ maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0,
-    autoAngularLimits: { velocity: false, acceleration: false } });
+test("a tank path without a selected pack can still preview geometry", async () => {
   const planner = mockPlanner();
-  const result = await planPreviewRouted(planner, INPUTS);
+  const result = await planPreviewRouted(planner, { ...INPUTS, drivetrain: 1, trackM: 0.6, endVel: 1.5 });
   expect(result.routed).toBe(false);
   expect(result.reason).toBe("No game pack selected.");
   expect(planner.planPreview).toHaveBeenCalledTimes(1);
+  expect(planner.planRouted).not.toHaveBeenCalled();
+  // the path's finishing speed is the plain preview's too
+  expect(planner.planPreview.mock.lastCall![0]).toMatchObject({ endVel: 1.5 });
+});
+
+test.each([
+  ["a Stop", { junction: { type: "stop" as const } }],
+  ["a pause", { junction: { type: "wait" as const, seconds: 0.5 } }],
+  ["a slower arrival", { junction: { type: "smooth" as const, fraction: 0.5 } }],
+  ["a speed to pass at", { endVel: 1 }],
+  ["a command its leg ends with", { arriveWith: { command: "align" } }],
+])("a tank path without a pack plans %s at a waypoint with the routed planner", async (_name, arrival) => {
+  // the plain preview plans one profile from start to end and drives through the waypoint
+  const planner = mockPlanner();
+  const waypoints = [WPS[0], { x: 5, y: 4, heading: "any" as const, ...arrival }, { x: 8, y: 4, heading: "any" as const }];
+  const result = await planPreviewRouted(planner, { ...INPUTS, waypoints, drivetrain: 1, trackM: 0.6 });
+  expect(planner.planPreview).not.toHaveBeenCalled();
+  expect(planner.planRouted).toHaveBeenCalledOnce();
+  expect(result.routed).toBe(false);
+  expect(result.reason).toBe("No game pack selected.");
 });
 
 test("an explicit retry reloads a failed pack without retrying each edit", async () => {

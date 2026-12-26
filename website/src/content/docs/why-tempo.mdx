@@ -1,0 +1,62 @@
+---
+title: Why Tempo?
+description: Why Tempo exists and what differentiates it from other FRC path planners.
+prev:
+  label: Introduction
+  link: /
+---
+
+<span id="why-tempo"></span>
+
+When I was a new programmer, I couldn't figure out path planning. The docs were
+hard to understand, so I'd go dig through old codebases from top teams, and
+those weren't any easier.
+
+A lot of it was that the actual paths lived some place else and not in the code.
+That's no shade on the other path planners. I just couldn't understand it the
+way I write code.
+
+So right after my rookie season, I had the idea to make my own. That season was
+Crescendo, and since Crescendo was music, Tempo was one of the first names I
+thought of.
+
+Making my own planner was probably not the play, considering I've been working
+on it in secret for over 2 years. Since this spring alone, Tempo has been
+through two planners, three GUIs and about 45 internal builds. I wanted to
+practice Rust and TypeScript, and I didn't expect to write Python and C++ too
+until I decided why not. (C++ might be the worst language I've ever written.)
+But it's made me a way better programmer, and I wanted something I made to feel
+cool to use.
+
+Now I want to share it. If you're a new programmer who's as lost as I was, or
+you've been doing this for years, I made it for you too.
+
+<span id="how-a-path-is-planned"></span>
+<span id="you-write-waypoints-not-paths"></span>
+<span id="one-planner-in-every-language"></span>
+<span id="the-field-is-one-file"></span>
+<span id="replanning-is-on-by-default"></span>
+
+## What differentiates Tempo
+
+- **Your paths are code.** They're in your robot code with everything else, in
+  Java, Python or C++. If you'd rather draw them, the GUI writes that same code
+  for you.
+- **It keeps going after a hit.** Tempo plans on the robot, so if you get
+  knocked off your path in auto, it plans a way back from where you ended up.
+  PathPlanner took replanning out in 2025, and Choreo plans everything before
+  the match.
+- **It plans faster than you can blink.** The first time I tested Tempo on a
+  robot, it took 50 seconds to plan a path that just backed up. Now, on our
+  bench, it plans a path in about 9 ms on a roboRIO and under 1 ms on a DIY
+  SystemCore (a Raspberry Pi 5), on average. A blink takes at least 100 ms.
+- **The paths are fast.** On our test routes with no obstacles, the typical
+  Tempo path was planned to take less than 1% longer than Choreo's.
+
+<span id="where-tempo-stands"></span>
+
+Tempo is still in beta, and PathPlanner and Choreo have been tested way more. If
+you need something proven for your next event, use one of those. Tempo can still
+get it wrong too, and a really unlucky hit can end your auto, so test it in
+simulation and on your robot before a competition. If you want to try Tempo, I'd
+love to hear how it goes.

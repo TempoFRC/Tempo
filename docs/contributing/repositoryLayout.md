@@ -1,7 +1,7 @@
 # Repository layout
 
-Tempo is organized by component. Implementation and component-specific tests
-are kept together and shared inputs are under `tests/fixtures`.
+Keep component tests beside the implementation. Use `tests/fixtures/`
+for shared inputs and `tests/robot/` for robot projects that exercise the bindings.
 
 | Directory | Responsibility |
 | --- | --- |
@@ -10,10 +10,12 @@ are kept together and shared inputs are under `tests/fixtures`.
 | `java`, `python`, `cpp` | Robot-facing APIs, native adapters, packaging, and binding tests |
 | `gui` | Browser editor, desktop shell, and editor tests |
 | `assets` | Shared brand source, licensed fonts, and bundled game packs |
-| `tests/fixtures` | Cross-language expected results, recorded traces, ABI authorities, and API snapshots |
-| `examples` | Runnable robot projects and simulation examples |
-| `website` | Published user guides and API documentation |
-| `tools` | The bundled-pack generator (`packs`), which every build runs |
+| `tests/fixtures` | [Cross-language results, recorded traces, ABI checks and API snapshots](fixtures.md) |
+| `tests/robot/java_sim` | [WPILib simulation](testing.md#the-2026-java-sim-gate) |
+| `tests/robot/cpp_docs` | [Packaged C++ consumer](testing.md#the-packaged-c-consumer-gate) and [docs examples](testing.md#the-c-robot-simulation) |
+| `examples` | Robot templates with Tempo added, by language and year. 2027 projects also specify the alpha |
+| `website` | [User docs and contributor site](docs-site.md) |
+| `tools/packs` | [Bundled-pack generator](game-packs.md#the-sync-tool) |
 | `docs/contributing` | Architecture, design, building and testing |
 
 The Rust workspace defaults to `core`. The `wasm` crate has a separate workspace
@@ -50,19 +52,18 @@ The frontend's `src/features/` groups screens, stores, domain logic, tests, and
 styles by feature. Shared application assembly, components, canvas helpers,
 planning, source editing, workspace persistence, and platform access are in
 `src/app`, `src/components`, `src/canvas`, `src/planner`, `src/code`,
-`src/workspace`, and `src/platform`. See the [editor guide](../../gui/README.md)
-for commands and the feature list.
+`src/workspace`, and `src/platform`. See the [editor commands](editor-app.md#commands-for-development-and-testing)
+and [feature tests](gui-parity.md).
 
 ## Shared fixtures
 
-The [shared assets](../../assets/) contain canonical brand, font, and game-pack
-inputs. Browser builds import them directly and native bundles derive their
-resources from those files. Consumer-specific images and generated
-platform icons stay with the application that uses them.
+The `assets/` directory holds the brand, fonts and [game packs](game-packs.md).
+Browser builds import them directly. Native bundles derive their resources
+from the same files. Keep platform icons and application-specific images
+with their consumers.
 
-The [fixture index](../../tests/fixtures/README.md) describes each group, and
-tests that exercise several bindings read the same files. Component-only test
-helpers belong with that component, not in the shared fixture tree.
+The [fixture index](fixtures.md#the-fixture-tree) lists shared files and
+their readers. Keep single-component test helpers with that component.
 
 Recorded sequencing traces keep their case identifiers, which the loaders map to
 camelCase filenames. Their bytes change only through a reviewed hand edit naming

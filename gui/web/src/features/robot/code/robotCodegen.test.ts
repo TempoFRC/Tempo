@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from "vitest";
 import { robotConfigCode, footprintConfigCode, runtimeDriveSpeedAt12V } from "./robotCodegen";
 import { robotSetupCode } from "./robotSetupCode";
 import type { RobotConfig } from "../robotStore";
-import { deriveConstraints, MOTORS, projectDriveMotor, setProjectWpilib } from "../deriveConstraints";
+import { deriveConstraints, MOTORS, projectDriveMotor, setProjectWpilib, statedFreeSpeedRadPerSec } from "../deriveConstraints";
 import { bindRobotConstant } from "../constantBindings";
 import { SWERVE_PRESETS, presetPatch } from "../swervePresets";
 
@@ -1047,6 +1047,8 @@ describe("the 12 V speed of a module or tank with no measured speed", () => {
   // the motor model's free speed at the wheel for what the code states: the bindings warn
   // that a supplied 12 V speed above it makes the derived acceleration optimistic.
   const freeSpeed = (motor: string, gearing: number, radius: number) => MOTORS[motor].freeSpeedRadPerSec / gearing * radius;
+  // a tank states its speed, and with no connected project it comes from the slowest model a supported release has
+  const statedFreeSpeed = (motor: string, gearing: number, radius: number) => statedFreeSpeedRadPerSec(motor) / gearing * radius;
   const custom = (motor: string, wheel: string): RobotConfig => ({ ...base, swervePreset: null,
     modules: base.modules.map((module) => ({ ...module, motor, gearing: "5.9", wheel })) });
   const tank = (motor: string): RobotConfig => ({ ...base, drivetrainType: "differential", trackWidth: "22 in",
@@ -1063,16 +1065,35 @@ describe("the 12 V speed of a module or tank with no measured speed", () => {
     }
     const code = robotConfigCode(tank(motor), "python");
     const sides = [...code.matchAll(/\.ratio\(([\d.]+)\)\.wheel_radius\(([\d.]+)\)/g)]
-      .map((side) => freeSpeed(motor, Number(side[1]), Number(side[2])));
+      .map((side) => statedFreeSpeed(motor, Number(side[1]), Number(side[2])));
     const speed = statedSpeed(code);
     expect(sides).toHaveLength(2);
     expect(speed).toBeLessThanOrEqual(Math.min(...sides));
     expect(speed).toBeGreaterThan(Math.min(...sides) - 0.001);
   });
 
+  it("states a default tank's speed under the Kraken X60 (FOC) free speed of every supported WPILib release", () => {
+    // WPILib 2027.0.0-alpha-8 has the motor at 5785 rpm, 5.463 m/s behind 8.45:1 on 3 in wheels. The
+    // library warns at every start about a stated speed above that, as the 2026 model's 5.477 m/s is.
+    const config: RobotConfig = { ...base, drivetrainType: "differential" };
+    for (const language of ["java", "python", "cpp"] as const) {
+      const speed = statedSpeed(robotConfigCode(config, language));
+      expect(speed).toBe(5.462);
+      expect(speed).toBeLessThanOrEqual(5785 * Math.PI / 30 / 8.45 * 0.0762);
+    }
+    expect(runtimeDriveSpeedAt12V(config)).toBe(5.462);
+    setProjectWpilib("2026.2.1");
+    try {
+      expect(statedSpeed(robotConfigCode(config, "java"))).toBe(5.477);
+    } finally {
+      setProjectWpilib(null);
+    }
+  });
+
   it.each(["2027.0.0-alpha-8", "2027.0.0a8"])("follows the Kraken X60 models of a connected project on %s", (release) => {
     // WPILib 2027.0.0-alpha-8 lowered the X60 FOC free speed and raised the X60's.
     const stated = (motor: string) => statedSpeed(robotConfigCode(tank(motor), "python"));
+    setProjectWpilib("2026.2.1");
     const before = { foc: stated("Kraken X60 (FOC)"), plain: stated("Kraken X60"), neo: stated("NEO") };
     setProjectWpilib(release);
     try {

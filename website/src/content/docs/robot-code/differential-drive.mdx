@@ -1,6 +1,6 @@
 ---
 title: Differential drive
-description: Configure a differential (tank) drivetrain, use standard control, and convert Tempo's output to wheel speeds.
+description: Configure a tank drive and check the left and right wheel outputs before tuning.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -9,10 +9,8 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Configure a differential drive with `withTank(...)` and connect the same
-[four drivetrain methods](/getting-started/wpilib-wiring/) as any other robot. Tempo slows the
-robot in curves to keep the outer wheel under its top speed. The robot faces along its path,
-driving forward or [backward](#driving-backward), and the speeds Tempo sends have `vy = 0`.
+Use `withTank(...)` and set the track width to match your drive kinematics.
+Tempo slows in curves to keep the outside wheel under its speed limit.
 
 ## Configuring the drivetrain
 
@@ -104,32 +102,19 @@ tempo::wpi::configure(
   </Fragment>
 </CodeTabs>
 
-`motorCount` (`motor_count`) is the number of motors on one side, and the two sides together
-can have at most four. A config with `withTank(...)` also needs `withMass(...)`.
-
-`topSpeed` (`top_speed`) is the measured speed at 12 V. If you want routes to drive slower, use
-`withLimits(...)` and leave `topSpeed` at the measured speed. Tempo works out acceleration from
-the motors, the mass and `cof`, the same way it does on swerve
-([Limits Tempo derives](/robot-code/swerve-drive/#limits-tempo-derives)).
-[TankConfigs](/reference/api/drivetrain/#tankconfigs) lists every setting.
-
-Tempo counts the gap between `topSpeed` and the motor's free speed through `ratio` and
-`wheelRadius` as drivetrain loss. When the loss takes 70% of the current limit, the console
-prints a `[Tempo] WARNING: left gearbox:` line for each side, and when it takes the whole limit,
-building the config throws. A `topSpeed` at or above the free speed prints a warning too.
+Set `topSpeed` (`top_speed`) to the measured speed at 12 V. For slower
+routes, set `withLimits(...)` without changing `topSpeed`.
 
 ## Standard control
 
-On a differential drive, [`Control.standard()`](/robot-code/followers/) is RAMSETE. The
-translation and rotation kP of the follower gains scale its feedback, and zero turns that
-axis's feedback off. The defaults are listed under [withPID](/reference/api/gains/) with how
-they map to WPILib's `b` and `zeta`. [Live gains](/robot-code/live-tuning/) work the same way
-they do on swerve.
+On a differential drive, [`Control.standard()`](/robot-code/followers/) uses
+RAMSETE. Translation and rotation kP scale its feedback. Zero disables
+feedback on that axis.
 
 ## Converting the output
 
-The velocity method, `runVelocity` in the config example, gets a WPILib `ChassisSpeeds` with
-`vy = 0`. This example converts it to left and right wheel speeds:
+Convert the `ChassisSpeeds` passed to `runVelocity` to left and right
+wheel speeds. The lateral speed `vy` is always zero.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -175,11 +160,8 @@ void RunVelocity(const frc::ChassisSpeeds& speeds) {
   </Fragment>
 </CodeTabs>
 
-The two setters stand for your own closed-loop wheel-speed methods, in m/s. The measured speeds
-go the other way, through the same kinematics' `toChassisSpeeds(...)`.
-
-Use the same track width in the kinematics and in `TankConfigs`. If they
-differ, the robot turns more or less than planned.
+Replace the setters with your own closed-loop wheel controls in m/s. Pass
+measured wheel speeds through the same kinematics' `toChassisSpeeds(...)`.
 
 <YearTabs>
   <Fragment slot="y2026">
@@ -212,8 +194,7 @@ The samples use the 2026 WPILib type `frc::ChassisSpeeds`.
 `DCMotor` moves to `org.wpilib.math.system.DCMotor`, and `ChassisSpeeds` is renamed to
 `org.wpilib.math.kinematics.ChassisVelocities`. `toWheelSpeeds` becomes `toWheelVelocities`,
 which returns a `DifferentialDriveWheelVelocities` with fields `left` and `right`, and
-`toChassisSpeeds` becomes `toChassisVelocities`. See
-[2026 vs 2027](/getting-started/wpilib-years/#java-packages-and-types).
+`toChassisSpeeds` becomes `toChassisVelocities`.
 
 </LangOnly>
 
@@ -222,64 +203,21 @@ which returns a `DifferentialDriveWheelVelocities` with fields `left` and `right
 RobotPy 2027 imports both types from one module: `from wpimath import DCMotor` and
 `from wpimath import ChassisVelocities` (it replaces `ChassisSpeeds`). `toWheelSpeeds` becomes
 `toWheelVelocities` on alpha-6 and `to_wheel_velocities` on alpha-7 and beyond, where
-`DCMotor.krakenX60FOC` is `DCMotor.kraken_x60_foc`. See
-[2026 vs 2027](/getting-started/wpilib-years/#python).
+`DCMotor.krakenX60FOC` is `DCMotor.kraken_x60_foc`.
 
 </LangOnly>
 
 <LangOnly langs="cpp">
 
 On 2027, `frc::ChassisSpeeds` becomes `wpi::math::ChassisVelocities`, and `ToWheelSpeeds` and
-`ToChassisSpeeds` become `ToWheelVelocities` and `ToChassisVelocities`. See
-[2026 vs 2027](/getting-started/wpilib-years/#c-headers-and-namespaces).
+`ToChassisSpeeds` become `ToWheelVelocities` and `ToChassisVelocities`.
 
 </LangOnly>
 
   </Fragment>
 </YearTabs>
 
-<span id="headings-on-tank"></span>
-
-## Headings on a differential drive
-
-A differential drive faces along its path and doesn't turn in place during a route. A
-waypoint heading, from `to(x, y, heading)` or a pose target, throws unless the robot stops at
-that waypoint:
-
-- the last waypoint
-- a waypoint with `Arrival.STOP` or a pause
-- a leg that ends in [`arriveWith`](/robot-code/arrive-with/)
-
-Where the robot stops, a heading doesn't throw, but the robot doesn't turn to it and arrives
-facing along its path. At a waypoint the robot drives through, use `to(x, y)`.
-
-A `rotationTarget(...)`, an `aimTarget(...)` or a start bias that doesn't point along the start
-heading or straight back from it also throws, when the route
-[freezes](/reference/api/composer/#freeze-and-errors) on its first use. Rotation
-[Locks and Keys](/robot-code/headings/#locks-and-keys) are ignored. The messages are listed
-under [Rotation targeting errors](/reference/api/rotation-targeting/#errors) and
-[Bias](/reference/api/bias/#differential-drives).
-
-If you want the robot to be traveling in a particular direction as it arrives, put a `Bias` on
-the last waypoint ([Approach direction](/robot-code/headings/#approach-direction)).
-
-### Driving backward
-
-Each leg starts in the direction that needs the smaller turn. When the path leaves more than
-90 degrees from the way the robot faces, the robot drives the whole leg backward. The direction
-is picked again for the next leg from the heading the robot has when it starts, and a leg that
-flows on from a backward leg keeps going backward.
-
-A start bias straight back from the start heading backs the robot out of the start. On a leg
-the robot drives backward, a bias on the last waypoint sets the direction the robot is
-traveling as it backs in, and the robot arrives facing the opposite way.
-
-Tempo plans a backward leg with the footprint turned around, so a
-[robot extension](/robot-code/extensions/) on the front trails and one on the back leads.
-
 ## Checking motion before tuning
-
-Before tuning gains, check these:
 
 - A low forward command at several headings should drive both wheels forward and hold the
   heading. If it doesn't, look for an inverted wheel, wrong units or a stray field-relative
@@ -289,17 +227,56 @@ Before tuning gains, check these:
 - Canceling the auto should set both wheel outputs to zero. If it doesn't, check the velocity
   method.
 
+<span id="headings-on-tank"></span>
+
+## Headings on a differential drive
+
+Use `to(x, y)` for a waypoint the robot drives through. A heading in
+`to(x, y, heading)` or a pose target throws unless the robot stops there:
+
+- the last waypoint
+- a waypoint with `Arrival.STOP` or a pause
+- a leg that ends in [`arriveWith`](/robot-code/arrive-with/)
+
+Even at a stop, the robot arrives facing along the path. It won't turn in
+place to the requested heading.
+
+Align the start heading with the path. Use a [bias](/robot-code/headings/#approach-direction)
+at a stop to leave in the direction you arrived, or at the last waypoint
+to set the approach direction.
+
+A `rotationTarget(...)`, `aimTarget(...)` or start bias off the starting
+axis throws when the route [freezes](/reference/api/composer/#freeze-and-errors).
+A start bias must point straight forward or backward.
+[Locks and Keys](/robot-code/headings/#locks-and-keys) are ignored.
+
+### Driving backward
+
+If the path leaves more than 90 degrees from the robot's heading, the robot
+drives the whole leg backward. A leg that flows from a backward leg stays
+backward. Otherwise each leg starts in the direction requiring less turn.
+
+Point the start bias straight back to reverse out of the start. A bias at
+the end sets the direction of travel, so the robot backs in facing the
+opposite way.
+
+On a backward leg, [front extensions](/robot-code/extensions/) trail the
+robot and rear extensions lead.
+
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="A differential-drive route throws when it freezes" message="[Tempo] leg 2: a differential drivetrain accepts a waypoint heading only where it stops, since it faces along its path while it moves; stop at that waypoint or remove the heading" href="#headings-on-tank">
 
-A leg has a heading, rotation target or aim a differential drive can't follow. Remove it, or set the arrival direction with a `Bias` on the last waypoint.
+Remove unsupported headings, rotation targets or aims. Use a `Bias` to set
+the approach direction.
 
 </Fail>
 <Fail symptom="Building the config throws" message="Drive current budget cannot overcome calibrated drivetrain losses at 12 V" href="#configuring-the-drivetrain">
 
-`topSpeed` is so far below the free speed that the losses use the whole current limit. This is usually a speed cap entered as `topSpeed`. Give `topSpeed` the measured wheel speed at 12 V and slow routes with `withLimits(...)`.
+Check `topSpeed` against the measured wheel speed at 12 V. A value too far
+below free speed uses up the current limit in estimated losses. Set a
+route cap with `withLimits(...)`.
 
 </Fail>
 <Fail symptom="Startup warns that the drive speed is above free speed" message="[Tempo] WARNING: left gearbox: the supplied 12 V drive speed {value} m/s is at or above the motor model's free speed ..." href="#configuring-the-drivetrain">
@@ -309,7 +286,7 @@ The derived acceleration is too high. Check the motor type, `ratio` and `wheelRa
 </Fail>
 <Fail symptom="The robot turns more or less than planned" href="#converting-the-output">
 
-The track width in the kinematics differs from the one in `TankConfigs`. Use the same value in both.
+Use the same track width in `TankConfigs` and the kinematics.
 
 </Fail>
 <Fail symptom="The robot drives in the wrong direction" href="#checking-motion-before-tuning">

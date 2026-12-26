@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { generatePathCode } from "./codegen";
+import { PathCheckError } from "../features/paths/pathChecks";
 import type { PathProject } from "../workspace/projectStore";
 import { DEFAULT_ROBOT, useRobotStore } from "../features/robot/robotStore";
 import { emitDocumentCode } from "./emit";
@@ -120,5 +121,30 @@ describe("generatePathCode", () => {
       "    .originAlliance(Alliance.BLUE)",
       "    .limits(100, 200, 300);",
     ].join("\n"));
+  });
+
+  it.each(["java", "python", "cpp"] as const)("%s refuses a waypoint command's saved command to run as its window stops, and writes the window without it", (language) => {
+    const stopped: PathProject = { ...path, waypoints: [path.waypoints[0],
+      { ...path.waypoints[1], events: [{ id: "e", name: "intake", phase: "during", from: 0.2, to: 0.8, onEnd: "stow" }] }] };
+    let refusal: unknown;
+    try { generatePathCode(stopped, language); } catch (error) { refusal = error; }
+    expect(refusal).toBeInstanceOf(PathCheckError);
+    expect((refusal as PathCheckError).check).toMatchObject({ code: "stop-command", path: "waypoints.1.events.0.onEnd", waypoint: 1 });
+    expect((refusal as PathCheckError).message).toBe(
+      "Waypoint 1: Code can't run 'stow' as 'intake' stops. Delete 'intake' and add it again, then add 'stow' as its own command at 80% of the way.");
+    const emitted = emitDocumentCode("path", stopped, language);
+    expect(emitted.ok).toBe(false);
+    if (emitted.ok) return;
+    expect(emitted.authored?.text).toContain(".run(0.2, 0.8, intake)");
+    expect(emitted.authored?.text).not.toContain("stow");
+  });
+
+  it.each(["java", "python", "cpp"] as const)("%s passes a waypoint command's when condition typed as a method as the language takes a check", (language) => {
+    const waits: PathProject = { ...path, waypoints: [path.waypoints[0],
+      { ...path.waypoints[1], events: [{ id: "e", name: "shoot", phase: "at", condition: { kind: "when", name: "armReady()" } }] }] };
+    const code = generatePathCode(waits, language);
+    // Java calls the method through a lambda; Python and C++ pass the function itself.
+    expect(code).toContain(language === "java" ? ".run(Condition.when(() -> armReady()), shoot)"
+      : language === "python" ? ".run(Condition.when(armReady), shoot)" : ".run(tempo::Condition::when(armReady), shoot)");
   });
 });

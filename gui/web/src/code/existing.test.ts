@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { definedSymbols, definitionSources, stripDefined } from "./existing";
+import { definedSymbols, definitionSources, definitionStatements, statementSpelling, stripDefined, withoutWhitespace } from "./existing";
 import type { CodeRegion } from "./types";
 import { generateAutoCode } from "./codegen";
 import { buildNamedCommandLookup } from "../features/bindings/commandLookup";
@@ -182,5 +182,63 @@ describe("definitionSources", () => {
     ["cpp", 'auto a = tempo::Composer::start_at(p)\n    .to(3, 4);\nauto b = tempo::Setlist::named("B")\n    .drive(std::move(a));\nint c = 1;', ["auto a = tempo::Composer::start_at(p)\n    .to(3, 4);", 'auto b = tempo::Setlist::named("B")\n    .drive(std::move(a));']],
   ] as const)("reads whole %s statements, brackets included", (lang, source, statements) => {
     expect([...definitionSources(source, lang).values()].map((entry) => entry.text)).toEqual(statements);
+  });
+});
+
+describe("definitionStatements", () => {
+  const AUTO = {
+    java: (name: string, zone = "wing") => `Setlist sweep = Setlist.named("${name}")\n    .drive(run);\nComposer run = Composer.startAt(START)\n    .to(3, 4)\n        .stayWithin(Zone.named("${zone}"));`,
+    python: (name: string, zone = "wing") => `sweep = (Setlist.named("${name}")\n    .drive(run))\nrun = (Composer\n    .start_at(START)\n    .to(3, 4)\n        .stay_within(Zone.named("${zone}")))`,
+    cpp: (name: string, zone = "wing") => `auto sweep = tempo::Setlist::named("${name}");\nsweep.drive(run);\nauto run = tempo::Composer::start_at(START)\n    .to(3, 4)\n        .stay_within(tempo::Zone::named("${zone}"));`,
+  } as const;
+
+  it.each(LANGUAGES)("tells a %s definition from one whose string differs", (lang) => {
+    const written = definitionStatements(AUTO[lang]("Depot Sweep"), lang);
+    const renamed = definitionStatements(AUTO[lang]("Depot  Sweep"), lang);
+    const rezoned = definitionStatements(AUTO[lang]("Depot Sweep", "depot"), lang);
+    expect(renamed.get("sweep")).not.toBe(written.get("sweep"));
+    expect(renamed.get("run")).toBe(written.get("run"));
+    expect(rezoned.get("run")).not.toBe(written.get("run"));
+    expect(rezoned.get("sweep")).toBe(written.get("sweep"));
+  });
+
+  it.each(LANGUAGES)("reads %s comments and whitespace as no difference", (lang) => {
+    const comment = lang === "python" ? "# \"quoted\" note" : "// \"quoted\" note";
+    const spaced = AUTO[lang]("Depot Sweep").replace("    .to(3, 4)", `  ${comment}\n  .to( 3,  4 )`);
+    expect(spaced).toContain(comment);
+    expect(definitionStatements(spaced, lang)).toEqual(definitionStatements(AUTO[lang]("Depot Sweep"), lang));
+  });
+
+  it("reads a Python definition a formatter rewrote as no difference", () => {
+    const written = 'wait_1 = (Setlist()\n    .wait(0.25))\nrun = (Composer\n    .start_at(Pose2d(1, 2, Rotation2d(0)))\n    .to(3, 4)\n        .aim_target(0.7, Translation2d(2, 5), 1.5708))';
+    const formatted = 'wait_1 = Setlist().wait(0.25)\nrun = (\n    Composer.start_at(\n        Pose2d(\n            1,\n            2,\n            Rotation2d(0),\n        )\n    )\n    .to(3, 4)\n    .aim_target(\n        0.7,\n        Translation2d(2, 5),\n        1.5708,\n    )\n)';
+    expect(definitionStatements(formatted, "python")).toEqual(definitionStatements(written, "python"));
+  });
+
+  it("tells a Python tuple from the expression it wraps", () => {
+    const written = definitionStatements("wait_1 = (Setlist()\n    .wait(0.25))", "python");
+    expect(definitionStatements("wait_1 = (Setlist().wait(0.25),)", "python").get("wait_1")).not.toBe(written.get("wait_1"));
+    expect(definitionStatements("wait_1 = (Setlist()).wait(0.25)", "python").get("wait_1")).not.toBe(written.get("wait_1"));
+  });
+});
+
+describe("statementSpelling", () => {
+  it.each(LANGUAGES)("keeps the spaces inside a %s string and drops the ones around it", (lang) => {
+    const comment = lang === "python" ? "#" : "//";
+    const text = `sweep = Setlist.named( "Score  Left" ) ${comment} the "left" side\n    .drive( run )`;
+    expect(statementSpelling(text, lang)).toBe('sweep=Setlist.named("Score  Left").drive(run)');
+    expect(statementSpelling(text.replace("Score  Left", "ScoreLeft"), lang)).not.toBe(statementSpelling(text, lang));
+  });
+
+  it.each(LANGUAGES)("rewrites %s code and leaves a string that spells the same word as written", (lang) => {
+    const mask = (run: string) => run.replace(/\bsweep\b/g, "\u0000");
+    expect(statementSpelling('sweep = Setlist.named("sweep").drive(run)', lang, mask)).toBe('\u0000=Setlist.named("sweep").drive(run)');
+  });
+});
+
+describe("withoutWhitespace", () => {
+  it.each(LANGUAGES)("keeps %s strings as written and comments without their spaces", (lang) => {
+    const comment = lang === "python" ? "#" : "//";
+    expect(withoutWhitespace(`x = f( "a  b" ) ${comment} team note\n`, lang)).toBe(`x=f("a  b")${comment}teamnote`);
   });
 });

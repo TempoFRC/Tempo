@@ -5,9 +5,9 @@ description: MeasuredConfigs and TempoCalibration, the calibration autos and the
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`MeasuredConfigs` holds limits measured on the robot. Pass it to
-`withMeasured(...)`. Running the calibration autos is covered on
-[Calibrate the drivetrain](/robot-code/calibration/).
+Pass the [calibration results](/robot-code/calibration/) to
+`withMeasured(...)`. Put the measured wheel radius on the
+[module](/reference/api/drivetrain/#moduleconfigs), not in `MeasuredConfigs`.
 
 <span id="tempomeasuredlimits" />
 
@@ -71,7 +71,7 @@ auto measured = tempo::MeasuredConfigs{}
 | Java | Python / C++ | Unit | Effect |
 |---|---|---|---|
 | `new MeasuredConfigs()` | `MeasuredConfigs()`, `tempo::MeasuredConfigs{}` | | No measured limits. Add each below |
-| `saved()` | `saved()` | | The robot's saved calibration, then `deploy/tempo/calibration.json`, else none. A robot file that can't be read is skipped with a warning, and a deploy copy that can't be read throws |
+| `saved()` | `saved()` | | The robot's saved calibration, then `deploy/tempo/calibration.json`, else none. A robot file that can't be read is skipped with a warning, and a deploy copy that can't be read throws. A saved file isn't removed when the controller moves to another robot or the drivetrain is regeared, so Tempo reads it only when the config calls `saved()` |
 | `fromFile(Path)`, `fromJson(String)` | `from_file(path)`, `from_json(text)` | | A saved result, or its `measured` block |
 | `maxVelocity(double)` | `max_velocity(v)` | m/s | Top speed in every speed level |
 | `maxAcceleration(double)` | `max_acceleration(a)` | m/s^2 | Acceleration. Routes plan with the smaller of it and the deceleration |
@@ -84,11 +84,11 @@ auto measured = tempo::MeasuredConfigs{}
 | `turningAt(speed, rate, acceleration)` | `turning_at(speed, rate, acceleration)` | m/s, rad/s, rad/s^2 | One point of the turning headroom |
 | `savedFile()` | `saved_file()` | | Where a calibration saves with `saveToRobot()`: `tempo/calibration.json` under the operating directory (`/home/lvuser` on a roboRIO, `/home/systemcore` on a SystemCore) |
 
-Each value is a plain SI number or a WPILib unit, such as
-`maxVelocity(MetersPerSecond.of(3.9))` in Java or `max_velocity(3.9_mps)` in C++. A measured
-wheel radius goes on the module with
-[`wheelRadius(...)`](/reference/api/drivetrain/#moduleconfigs), and the report prints it on
-its own line. Every value must be finite and positive, with three exceptions:
+Values take SI numbers or WPILib units, such as
+`maxVelocity(MetersPerSecond.of(3.9))` in Java or `max_velocity(3.9_mps)` in
+C++. The report prints the module's `wheelRadius(...)` on a separate line.
+
+Every value must be finite and positive, with three exceptions:
 
 - The lag and the steering lag may be zero.
 - A turning point's speed and rate may be zero.
@@ -97,8 +97,7 @@ its own line. Every value must be finite and positive, with three exceptions:
 
 A measured value replaces the one Tempo derives from the motor model in every speed level,
 and it's a ceiling. A limit stated in [`LimitsConfigs`](/reference/api/limits/) can lower it
-but can't raise it. Each leg's planned speed and acceleration stay within the measured
-`Speed.FULL`.
+but can't raise it.
 
 ### Acceleration curve
 
@@ -148,13 +147,12 @@ under its chooser name.
 | Java | Python | C++ | Effect |
 |---|---|---|---|
 | `all()`, `translation()`, `lag()`, `turning()`, `rotation()`, `wheelRadius()` | snake_case | snake_case | One routine, or all in that order, as an `Auto` |
-| `topSpeed()` | `top_speed()` | `top_speed()` | One drive held until its speed settles, not part of `all()`. With too little floor the result's JSON holds a lower bound (`topSpeedAtLeastMps`) and the floor needed (`floorNeededM`) |
+| `topSpeed()` | `top_speed()` | `top_speed()` | One drive held until its speed settles, not part of `all()`. It needs enough floor to reach about 98% of the motor's free speed, hold it for about 0.6 s and brake. With too little floor the result's JSON holds a lower bound (`topSpeedAtLeastMps`) and the floor needed (`floorNeededM`) |
 
 On a swerve drive `lag()` ends with a weave that reads the steering lag. The weave asks
 for no more acceleration than the drivetrain has, or than the stated limit with
-`respectLimits()`, and it drives slower and swings slower to fit.
-
-The options chain on the auto.
+`respectLimits()`, and it drives slower and swings slower to fit. The weave is left out when
+the space or a limit leaves it under 0.3 m/s, and the report then has no steering lag.
 
 | Java | Python | C++ | Effect |
 |---|---|---|---|
@@ -163,7 +161,7 @@ The options chain on the auto.
 | `wheelDistances(Supplier<double[]>)` | `wheel_distances(fn)` | `wheel_distances(std::function<std::vector<double>()>)` | Drive wheel distances in meters, for the wheel radius routine |
 | `wheelPositions(Supplier<double[]>)` | `wheel_positions(fn)` | `wheel_positions(std::function<std::vector<double>()>)` | Drive wheel rotations in radians, for the wheel radius routine |
 | `turningFractions(double...)` | `turning_fractions(*f)` | `turning_fractions({...})` | Fractions of the top speed the turning routine drives at. The default is 0.25, 0.5, 0.75 and 1 |
-| `saveToRobot()`, `saveToRobot(boolean)` | `save_to_robot(enabled=True)` | `save_to_robot(bool = true)` | Merge each run's readings into the robot's calibration file, which `saved()` loads. The report's line then holds every reading in it. The command lag and the steering lag are saved as a pair, and a run that reads the command lag replaces both. Off by default |
+| `saveToRobot()`, `saveToRobot(boolean)` | `save_to_robot(enabled=True)` | `save_to_robot(bool = true)` | Merge each run's readings into the robot's calibration file, which `saved()` loads. The report's line then holds every reading in it. The command lag and the steering lag are saved as a pair, and a run that reads the command lag replaces both. Off by default. With `saveToRobot()` on, a settled top speed replaces an estimated one in the saved file, whichever of the two runs came first |
 | `respectLimits()`, `respectLimits(boolean)` | `respect_limits(enabled=True)` | `respect_limits(bool = true)` | Keep every command within the configured limits. Readings at them are marked capped |
 | `command()` | `command()` | `tempo::wpi::command(routine)` | The auto's command, for a chooser of commands or a button |
 | `name()` | `name()` | `name()` | The chooser name, such as "Tempo Calibration: All" |
@@ -173,3 +171,17 @@ The options chain on the auto.
 key. Its `extrapolatedAboveMps` (`extrapolated_above_mps`) is the speed above which the
 acceleration curve and the top speed were estimated. It's NaN when the drives reached the top
 speed.
+
+Without a motor model in the config nothing is estimated, and the curve ends at the fastest
+speed reached. The turning drives are held to the speeds the space allows, and the report
+notes when the faster ones were lowered.
+
+When the top speed settles well below the motor's free speed, the report notes that a
+drivetrain speed cap or wheel speed desaturation may be limiting it.
+
+If the robot ends up more than 0.3 m past its half of the space, or the robot loop stalls for
+more than 0.25 s while the robot is sent motion, the auto stops and commands zero.
+
+Each routine has a time limit: 90 s for translation and turning, 60 s for wheel radius and top
+speed and 40 s for command lag and rotation. A routine that runs past its limit ends with a zero
+command and a note in the result.

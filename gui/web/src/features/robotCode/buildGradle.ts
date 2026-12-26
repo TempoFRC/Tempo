@@ -10,7 +10,7 @@ import { withSourceLock } from "../sync/codeSync";
 import { clearProjectDiscovery } from "../bindings/BindingDiscovery";
 import { logActivity } from "./codeActivity";
 import { fileDiff, textLines } from "./codeDiff";
-import { refreshProjectFacts, withoutComments, type GradleFile, type ProjectFacts } from "./projectFacts";
+import { readGradleProject, refreshProjectFacts, withoutComments, wpilibYearOf, type GradleFile, type GradleProject, type ProjectFacts } from "./projectFacts";
 import type { CodeArea } from "./codeRows";
 import type { CodeFile } from "./codeFiles";
 
@@ -59,17 +59,41 @@ export function processorState(text: string, path: GradleFile): ProcessorState {
   return PROCESSOR.test(withoutComments(text)) ? "present" : "missing";
 }
 
+/**
+ * A build script with its comments and strings blanked, line breaks kept, so
+ * a brace in either never counts: Groovy and Kotlin strings in one quote run
+ * to the closing quote or the end of the line, and in three quotes to the
+ * closing three.
+ */
+function scriptCode(text: string): string {
+  const code = withoutComments(text);
+  let out = "";
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c !== '"' && c !== "'") { out += c; continue; }
+    const triple = code.startsWith(c.repeat(3), i);
+    let end: number;
+    if (triple) {
+      const close = code.indexOf(c.repeat(3), i + 3);
+      end = close < 0 ? code.length : close + 3;
+    } else {
+      end = i + 1;
+      while (end < code.length && code[end] !== c && code[end] !== "\n") end += code[end] === "\\" ? 2 : 1;
+      end = Math.min(end + 1, code.length);
+    }
+    out += code.slice(i, end).replace(/[^\r\n]/g, " ");
+    i = end - 1;
+  }
+  return out;
+}
+
 /** the top-level `dependencies { … }` block: the offsets of its braces. */
 function dependenciesBlock(text: string): { open: number; close: number } | null {
-  const code = withoutComments(text);
+  const code = scriptCode(text);
   let depth = 0;
   for (let i = 0; i < code.length; i++) {
     const c = code[i];
-    if (c === '"' || c === "'") {
-      let j = i + 1;
-      while (j < code.length && code[j] !== c && code[j] !== "\n") j += code[j] === "\\" ? 2 : 1;
-      i = j;
-    } else if (c === "{") {
+    if (c === "{") {
       if (depth === 0 && /\bdependencies\s*$/.test(code.slice(Math.max(0, i - 40), i))) {
         let inner = 1;
         for (let k = i + 1; k < code.length; k++) {
@@ -121,22 +145,58 @@ export function removeProcessor(text: string, path: GradleFile): string {
   return lines.join(newline);
 }
 
-/**
- * The descriptor the 2 lines read: the Tempo descriptor the project already
- * has, else the one this project's WPILib needs (Tempo.json for 2026, the
- * bundle matching GradleRIO for 2027, the default bundle when none does).
- */
-export function processorDescriptor(facts: Pick<ProjectFacts, "vendordeps" | "year" | "gradleRio">, year: string): string {
-  if (facts.vendordeps.length === 1) return facts.vendordeps[0];
-  return descriptorFor(facts.year ?? year, facts.gradleRio);
+/** The descriptor for the read GradleRIO pin, or the workspace year when there is no pin. */
+export function processorDescriptor(facts: Pick<ProjectFacts, "year" | "gradleRio" | "gradleRioUnresolved" | "error">, year: string): string | null {
+  return facts.error || facts.gradleRioUnresolved ? null : descriptorFor(facts.year ?? year, facts.gradleRio);
 }
 
-/** The Tempo vendordep file a project needs for its WPILib, as java/build.gradle names it. */
-export function descriptorFor(year: string, gradleRio: string | null): string {
-  if (year !== "2027") return "Tempo.json";
-  const bundle = vendordeps.bundles.find((entry) => entry.wpilibVersion === gradleRio)
-    ?? vendordeps.bundles.find((entry) => entry.id === vendordeps.defaultBundle) ?? vendordeps.bundles[0];
-  return bundle.fileName;
+/**
+ * Whether a 2027 bundle built for WPILib `built` runs on `gradleRio`: an alpha on itself
+ * alone, a `2027.1-1.0-beta` build on that release and later ones for the same image and
+ * major version. Tempo's runtime check follows the same rule (wpilibVersionGuard.json).
+ */
+function bundleRunsOn(built: string, gradleRio: string): boolean {
+  if (built === gradleRio) return true;
+  const image = /^(2027\.[1-9]\d*-[1-9]\d*)\.(\d+)(?:-(?:alpha|beta|rc))?$/;
+  const from = image.exec(built), to = image.exec(gradleRio);
+  return !!from && !!to && from[1] === to[1] && Number(to[2]) >= Number(from[2]);
+}
+
+/** The Tempo vendordep file for a supported WPILib version. */
+export function descriptorFor(year: string, gradleRio: string | null): string | null {
+  const target = gradleRio === null ? year : wpilibYearOf(gradleRio);
+  if (target === "2026") {
+    if (gradleRio === null) return "Tempo.json";
+    // Stable WPILib releases keep their API compatible through the season.
+    const stable = /^2026\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+    const pin = stable.exec(gradleRio), builtFor = stable.exec(vendordeps.wpilib2026Version);
+    if (!pin || !builtFor) return null;
+    const [minor, patch] = pin.slice(1).map(Number), [minMinor, minPatch] = builtFor.slice(1).map(Number);
+    return Number.isSafeInteger(minor) && Number.isSafeInteger(patch) && minor !== 424242
+      && (minor > minMinor || minor === minMinor && patch >= minPatch) ? "Tempo.json" : null;
+  }
+  if (target !== "2027") return null;
+  const bundle = gradleRio === null
+    ? vendordeps.bundles.find((entry) => entry.id === vendordeps.defaultBundle)
+    : vendordeps.bundles.find((entry) => bundleRunsOn(entry.wpilibVersion, gradleRio));
+  return bundle?.fileName ?? null;
+}
+
+export function unsupportedGradleReason(facts: Pick<ProjectFacts, "gradleRio" | "gradleRioUnresolved" | "error">): string {
+  return facts.error ? "Tempo couldn't read the project. Run checks again."
+    : facts.gradleRioUnresolved ? "Tempo can't determine this project's GradleRIO version."
+      : facts.gradleRio === null ? "This build of Tempo has no vendordep for the selected WPILib year."
+        : `This build of Tempo doesn't support GradleRIO ${facts.gradleRio}.`;
+}
+
+/** Resolve the descriptor again before a write. A different pin needs another review. */
+export function checkGradlePin(facts: ProjectFacts, year: string, now: GradleProject = facts): string {
+  const descriptor = processorDescriptor({ ...now, error: facts.error }, year);
+  if (!descriptor) throw new Error(unsupportedGradleReason({ ...now, error: facts.error }));
+  if (now.gradleRio !== facts.gradleRio || now.gradle?.path !== facts.gradle?.path) {
+    throw new Error("GradleRIO changed. Run checks again before writing.");
+  }
+  return descriptor;
 }
 
 /** build.gradle offers dismissed with Not now, per project folder, while the app runs. */
@@ -150,16 +210,20 @@ export function gradleFile(facts: ProjectFacts, year: string, dismissed: boolean
   const { path, text } = facts.gradle;
   const state = processorState(text, path);
   const descriptor = processorDescriptor(facts, year);
-  const vendordep = facts.vendordeps.includes(descriptor);
+  const vendordep = descriptor !== null && facts.vendordeps.includes(descriptor);
   const offered = state === "missing" && !dismissed;
   let after = text;
-  if (offered) { try { after = insertProcessor(text, path, descriptor).text; } catch { after = text; } }
+  if (offered && descriptor) { try { after = insertProcessor(text, path, descriptor).text; } catch { after = text; } }
   const base: CodeFile = {
     id: "gradle", group: "writes", name: path, dir: "", changes: 0, needs: false, whole: false, place: false,
     what: state === "tempo" ? "Annotation processor · added" : state === "present" ? "Annotation processor · in the file" : "Annotation processor · offered",
     chip: state === "missing" ? dismissed ? { text: "Not added", tone: "muted" } : { text: "Offer", tone: "info" } : { text: "Up to date", tone: "success" },
     card: null, before: text, after, language: "java", location: { root: facts.root, path },
   };
+  if (!descriptor) return { ...base, what: "Annotation processor unavailable", chip: { text: "Unavailable", tone: "accent" },
+    card: { tone: "accent", icon: "warning", title: "Annotation processor unavailable",
+      lines: [{ text: unsupportedGradleReason(facts) }],
+      actions: state === "tempo" ? [{ id: "undo-processor", label: "Undo", title: "Removes the 2 lines; a backup is kept" }] : [] } };
   if (state === "tempo") {
     return { ...base, card: { tone: "success", icon: "check", title: "Annotation processor added",
       lines: [{ text: "Next build: Library fills in with what you mark, and Tempo can offer to mark commands you use." }],
@@ -187,13 +251,17 @@ export function gradleArea(file: CodeFile): CodeArea | null {
 }
 
 /** Writes build.gradle under the source lock, if it is still what was read, and logs it. */
-async function rewriteGradle(facts: ProjectFacts, change: (text: string, path: GradleFile) => string, title: string, detail: string) {
+async function rewriteGradle(facts: ProjectFacts, change: (text: string, path: GradleFile, project: GradleProject) => string | Promise<string>, title: string, detail: string, checkTarget?: () => void) {
   if (!facts.gradle) throw new Error("This project has no build.gradle.");
   const { path } = facts.gradle;
   await withSourceLock(async () => {
-    const current = await readCodeFile(facts.root, path);
-    const next = change(current, path);
-    const result = await writeCodeFile(facts.root, path, current, next);
+    checkTarget?.();
+    const project = await readGradleProject(facts.root);
+    const current = project.gradle;
+    if (!current || current.path !== path) throw new Error("The Gradle build file changed. Run checks again before writing.");
+    const next = await change(current.text, path, project);
+    checkTarget?.();
+    const result = await writeCodeFile(facts.root, path, current.text, next);
     logActivity({ tone: "success", icon: "pencil", title, detail: result.backupPath ? `${detail} Backup kept.` : detail,
       actions: result.backupId ? ["restore-backup"] : [], backup: result.backupId ? { root: facts.root, path, id: result.backupId } : undefined });
   });
@@ -202,12 +270,16 @@ async function rewriteGradle(facts: ProjectFacts, change: (text: string, path: G
 }
 
 /** Adds Tempo's 2 lines to build.gradle, keeping a backup. */
-export function addProcessor(facts: ProjectFacts, year: string): Promise<void> {
-  const descriptor = processorDescriptor(facts, year);
-  return rewriteGradle(facts, (text, path) => {
+export async function addProcessor(facts: ProjectFacts, year: string, checkTarget?: () => void): Promise<void> {
+  const descriptor = checkGradlePin(facts, year);
+  return rewriteGradle(facts, async (text, path, project) => {
+    checkGradlePin(facts, year, project);
     if (processorState(text, path) !== "missing") throw new Error(`${path} already has the annotation processor.`);
+    await readCodeFile(facts.root, `vendordeps/${descriptor}`).catch(() => {
+      throw new Error(`Tempo couldn't read vendordeps/${descriptor}. Run checks again before writing.`);
+    });
     return insertProcessor(text, path, descriptor).text;
-  }, `Added the annotation processor to ${facts.gradle?.path ?? "build.gradle"}`, `2 lines that read vendordeps/${descriptor}.`);
+  }, `Added the annotation processor to ${facts.gradle?.path ?? "build.gradle"}`, `2 lines that read vendordeps/${descriptor}.`, checkTarget);
 }
 
 /** Removes Tempo's 2 lines from build.gradle, keeping a backup. */

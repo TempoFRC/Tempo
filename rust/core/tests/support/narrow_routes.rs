@@ -150,6 +150,7 @@ pub fn config(pack: &Arc<GamePack>, request: &Value, leg: usize) -> (Point2d, Re
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         },
     )

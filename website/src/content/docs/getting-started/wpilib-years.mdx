@@ -1,20 +1,17 @@
 ---
 title: 2026 vs 2027
-description: The differences between Tempo on WPILib 2026 and on WPILib 2027.
+description: Match the vendordep to GradleRIO and update imports, drivetrain types and the dashboard chooser.
 ---
 
 import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
+import Callout from '../../../components/Callout.astro';
 
-Tempo's API is the same on WPILib 2026 and 2027, with
-exceptions on alpha-7 and beyond: `TempoAutos.chooser()` returns a
-[`Selectable`](#what-wpilib-took-away), and in Java `command()` is
-[generic](/getting-started/commands-v3/#imports-and-commands). The WPILib
-and RobotPy code around it changes between years in every language. Pages where something
-differs will show a 2026 / 2027 tab.
-
-2026 will not continue to get updates after the full release of the 2027 WPILib version.
+For Java or C++, [install](/getting-started/installation/#2-install-tempo)
+`Tempo.json` on WPILib 2026 (`2026.2.1` or later). For 2027, match the
+vendordep to the [GradleRIO version](#which-2027-vendordep) in `build.gradle`.
+Python uses one `robotpy-tempo` package for both years.
 
 <span id="which-artifact-you-install"></span>
 
@@ -23,65 +20,89 @@ differs will show a 2026 / 2027 tab.
 | | 2026 | 2027 |
 |---|---|---|
 | Controller | roboRIO | SystemCore |
-| Vendordep file | `Tempo.json` | one per alpha |
-| Java artifact | `com.tempo:tempo-java:0.9.0` | `com.tempo:tempo-java:0.9.0-wpilib2027-<alpha>` |
-| C++ artifacts | `tempo-cpp`, `tempo-core` at `0.9.0` | `tempo-cpp`, `tempo-core` at `0.9.0-wpilib2027-<alpha>` |
-| Vendordep year field | `frcYear: 2026` | `wpilibYear`, matching the GradleRIO version |
+| Vendordep file | `Tempo.json` | one per alpha, and one for beta 1 |
+| Java artifact | `com.tempo:tempo-java:0.10.0` | `com.tempo:tempo-java:0.10.0-wpilib2027-<release>` |
+| C++ artifacts | `tempo-cpp`, `tempo-core` at `0.10.0` | `tempo-cpp`, `tempo-core` at `0.10.0-wpilib2027-<release>` |
+| Vendordep year field | `frcYear: 2026` | `wpilibYear` on the alphas, `wpilibVersion` on beta 1 |
 | JDK | 17 | 25 or newer |
 | Python package | `robotpy-tempo` | the same `robotpy-tempo` release |
-| Commands | v2 | v2; Java on alpha-7 and alpha-8 also [v3](/getting-started/commands-v3/) |
+| Commands | v2 | v2; Java on alpha-7 and later also [v3](/getting-started/commands-v3/) |
+
+The plan for the full WPILib 2027 release is to end updates for 2026
+and use `Tempo.json` for 2027.
 
 ## Which 2027 vendordep
 
-Each 2027 alpha has its own vendordep, because WPILib's API changes between
-alphas. Tempo has builds for alpha-6, alpha-7 and alpha-8. Install only the
-one for the GradleRIO version in your `build.gradle`:
+Install one Tempo vendordep per project. Alpha-7 and alpha-8 have the same
+year field but need different files.
 
-| WPILib version | Vendordep file | Artifact version | `wpilibYear` |
+| WPILib version | Vendordep file | Artifact version | Year field |
 |---|---|---|---|
-| `2027.0.0-alpha-6` | `Tempo-wpilib2027-alpha6.json` | `0.9.0-wpilib2027-alpha6` | `2027_alpha5` |
-| `2027.0.0-alpha-7` | `Tempo-wpilib2027-alpha7.json` | `0.9.0-wpilib2027-alpha7` | `2027_alpha7` |
-| `2027.0.0-alpha-8` | `Tempo-wpilib2027-alpha8.json` | `0.9.0-wpilib2027-alpha8` | `2027_alpha7` |
+| `2027.0.0-alpha-6` | `Tempo-wpilib2027-alpha6.json` | `0.10.0-wpilib2027-alpha6` | `wpilibYear: 2027_alpha5` |
+| `2027.0.0-alpha-7` | `Tempo-wpilib2027-alpha7.json` | `0.10.0-wpilib2027-alpha7` | `wpilibYear: 2027_alpha7` |
+| `2027.0.0-alpha-8` | `Tempo-wpilib2027-alpha8.json` | `0.10.0-wpilib2027-alpha8` | `wpilibYear: 2027_alpha7` |
+| `2027.1-1.0-beta` | `Tempo-wpilib2027-beta1.json` | `0.10.0-wpilib2027-beta1` | `wpilibVersion: 2027.1-1` |
 
-WPILib 2026 (`2026.2.1` or later) uses `Tempo.json`. No other 2027 alpha
-has a Tempo build. Each `wpilibYear` is the string that GradleRIO version
-requires, and GradleRIO alpha-8 still expects `2027_alpha7`. A vendordep with
-a different year stops the build before any task runs:
+The beta 1 file also runs on later `2027.1-1` releases, such as `2027.1-1.1`.
 
-```text
-Vendor Dependency Tempo (WPILib 2027.0.0-alpha-6) has invalid year 2027_alpha5. Expected to be 2027_alpha7.
-```
-
-The WPILib version in the message is the one the installed vendordep was
-built for. Editing the year in the file doesn't fix it. To change alphas,
-delete the old Tempo file from `vendordeps/` and install the new one.
+To switch versions, remove the old Tempo file from `vendordeps/` and install
+the matching one. Editing the year field won't change the libraries it loads.
 
 <span id="moving-from-the-2027-beta"></span>
 
-A 2027 project may still hold an older Tempo vendordep named `Tempo.json`
-(version `1.0.0-rc.1-wpilib2027`). Delete it first. Left beside the new file, it
-fails the build with its own `invalid year` error, or loads a second JAR
-and prints
-`[Tempo] 2 Tempo JARs are on the classpath, and only one of them runs.`
+If a 2027 project still has `Tempo.json` from `1.0.0-rc.1-wpilib2027`, remove
+it as well. Keeping both files can stop GradleRIO with an invalid year or
+load two Tempo JARs.
 
-Once the full 2027 WPILib version is out, the 2027 version of Tempo will use `Tempo.json`.
+<span id="what-wpilib-took-away"></span>
+
+## Choosers
+
+| Version | Chooser | Publish with |
+|---|---|---|
+| 2026 and 2027 alpha-6 | `SendableChooser` | `SmartDashboard` |
+| 2027 alpha-7 and later | `Selectable` | Tunables |
+
+The [first auto](/getting-started/first-auto/#2-put-it-in-a-chooser) shows
+both chooser types. On [alpha-6](/robot-code/auto-chooser/#publish-every-named-auto),
+use the 2027 packages with `SendableChooser` and `SmartDashboard`.
+
+## Moving from an alpha to beta 1
+
+Beta 1 is WPILib `2027.1-1.0-beta`. GradleRIO rejects a vendordep made for an
+alpha, so every vendor library in the project needs its beta 1 file.
+
+These WPILib names changed from alpha-8:
+
+| Alpha-8 | Beta 1 |
+|---|---|
+| `autonomousInit()`, `teleopInit()`, `disabledInit()` | `autonomousStart()`, `teleopStart()`, `disabledStart()` |
+| `autonomousExit()`, `teleopExit()`, `disabledExit()` | `autonomousEnd()`, `teleopEnd()`, `disabledEnd()` |
+| Python `autonomous_init`, `autonomous_exit` | `autonomous_start`, `autonomous_end` |
+| Java `DCMotor.getNEO(1)` | `DCMotor.getNeo(1)` |
+| C++ `DCMotor::NEO(1)`, `DCMotor::KrakenX60FOC(1)` | `DCMotor::Neo(1)`, `DCMotor::KrakenX60Foc(1)` |
+| Java `org.wpilib.math.util.Units` | `org.wpilib.math.util.UnitConversions` |
+| `Encoder`, `EncoderSim` | `QuadratureEncoder`, `QuadratureEncoderSim` |
+| `RoboRioSim` | `SystemcoreSim` |
+| `RobotController.getInputVoltage()` | `RobotController.getBatteryVoltage()` |
+| `target.team` class `SystemCore` in `build.gradle` | `Systemcore` |
+
+The code samples in these docs use the `Init` names of 2026 and the alphas.
+On beta 1, write `Start` in their place. A method that keeps the old name never
+runs, and without `@Override` or `override` the project still compiles.
+
+`examples/java/2027/beta1/`, `examples/cpp/2027/beta1/` and
+`examples/python/2027/beta1/` have projects for beta 1. The CTRE, REV and YAGSL
+examples stay on the alphas those libraries were released for.
 
 <span id="when-the-versions-do-not-match"></span>
 
 ## When the WPILib version does not match
 
-If you are using the wrong vendordep, a version of these error messages will show up:
-
-```text
-[Tempo] This Tempo build targets WPILib 2027.0.0-alpha-6; the robot runs WPILib 2027.0.0-alpha-5. No Tempo build supports WPILib 2027.0.0-alpha-5. Tempo has builds for WPILib 2026.2.1, 2027.0.0-alpha-6, 2027.0.0-alpha-7 and 2027.0.0-alpha-8; move the robot project to one of those and install its Tempo vendordep. Tempo does not run until the two match.
-```
-
-```text
-[Tempo] This Tempo build targets WPILib 2027.0.0-alpha-7; the robot runs WPILib 2027.0.0-alpha-6. Install Tempo's vendordep for WPILib 2027.0.0-alpha-6 (Tempo-wpilib2027-alpha6.json) in place of this one, or install WPILib 2027.0.0-alpha-7. Tempo does not run until the two match.
-```
-
-After that, these calls throw with the same text, and the first one made
-during robot startup stops the robot program:
+A [version mismatch at startup](/troubleshooting/#wpilib-version-mismatch-at-startup)
+names the target version and the one running on the robot. Install the
+matching vendordep or switch to a supported WPILib version. On a refused
+version, these calls throw:
 
 | Language | Calls that refuse |
 |---|---|
@@ -89,13 +110,13 @@ during robot startup stops the robot program:
 | C++ | `tempo::wpi::configure`, `TempoAutos::chooser`, `Pose::Named` and `Pose::Capture` (`std::runtime_error`) |
 | Python | `Tempo.configure`, `import tempo.wpi` and every RobotPy lookup Tempo makes (`TempoException`); `import tempo` prints the message |
 
-A version that isn't the one the build targets is handled like this:
-
 | Robot runs | Result |
 |---|---|
 | A later 2026 release than the build | Runs |
 | An earlier 2026 release, such as `2026.1.1` under a `2026.2.1` build | Refused |
-| A development build, such as `2027.0.0-alpha-7-120-g985dea119` | Checked as the alpha it follows; prints one line saying so |
+| `2027.1-1.0-beta` or a later `2027.1-1` release, under the beta 1 build | Runs |
+| An alpha under the beta 1 build, or beta 1 under an alpha's | Refused |
+| A development build, such as `2027.0.0-alpha-7-120-g985dea119` | Checked as the release it follows; prints one line saying so |
 | A local build of the same year, such as `2027.424242.0.0` under a 2027 build | Runs unchecked; prints `[Tempo] The robot runs WPILib 2027.424242.0.0, a local development build of WPILib 2027; ...` |
 | A version string Tempo cannot read | Runs unchecked; prints `[Tempo] Cannot read the robot's WPILib version ...` |
 | The matching version | Runs; prints nothing |
@@ -130,13 +151,10 @@ it was built for:
 | `state.speedMetersPerSecond` | `state.velocity` |
 | `position.distanceMeters` | `position.distance` |
 
-The last three rows are fields of the speeds, module state and module
-position types. A 2026 sample that reads them needs the 2027 names on 2027.
+On alpha-7 and later, [`command()` is generic](/getting-started/commands-v3/#imports-and-commands).
+Use `Command c = route.command();` to give it a return type.
 
 </LangOnly>
-
-<span id="what-wpilib-took-away"></span>
-
 
 <LangOnly langs="cpp">
 
@@ -163,16 +181,11 @@ build Tempo's C++ WPILib layer (the `tempo/wpi` code) from source,
 
 ## Python
 
-One `robotpy-tempo` release works with RobotPy 2026 and 2027, and Tempo
-reads the year from the RobotPy you have installed. It requires
-`robotpy>=2026,<2028`, and that range includes the 2027 alphas.
+Tempo requires `robotpy>=2026,<2028`. All supported 2027 releases import
+geometry directly from `wpimath` and initialize the robot in `__init__`.
+Alpha-7 and later also change method names to snake_case.
 
-Tempo's Python API is the same on both years. The robot code around it
-changes because RobotPy 2027 renames WPILib's Python API. Every 2027 alpha
-exports wpimath as one module. Alpha-7 and alpha-8 also move wpilib and
-commands2 to snake_case:
-
-| RobotPy 2026 | RobotPy 2027 alpha-6 | RobotPy 2027 alpha-7 and alpha-8 |
+| RobotPy 2026 | RobotPy 2027 alpha-6 | RobotPy 2027 alpha-7 and later |
 |---|---|---|
 | `from wpimath.geometry import Pose2d` | `from wpimath import Pose2d` | `from wpimath import Pose2d` |
 | `from wpimath.kinematics import ChassisSpeeds` | `from wpimath import ChassisVelocities` | `from wpimath import ChassisVelocities` |
@@ -180,28 +193,19 @@ commands2 to snake_case:
 | `DCMotor.krakenX60FOC(1)` | `DCMotor.krakenX60FOC(1)` | `DCMotor.kraken_x60_foc(1)` |
 | `pose.X()` | `pose.X()` | `pose.x` |
 | `def robotInit(self)` | `def __init__(self)`, calling `super().__init__()` | `def __init__(self)`, calling `super().__init__()` |
-| `def autonomousInit(self)` | `def autonomousInit(self)` | `def autonomous_init(self)` |
+| `def autonomousInit(self)` | `def autonomousInit(self)` | `def autonomous_init(self)`, or `def autonomous_start(self)` on beta 1 |
 | `CommandScheduler.getInstance().run()` | `CommandScheduler.getInstance().run()` | `CommandScheduler.get_instance().run()` |
 | `drive.setDefaultCommand(...)` | `drive.setDefaultCommand(...)` | `drive.set_default_command(...)` |
 | `def isFinished(self)` in a command | `def isFinished(self)` | `def is_finished(self)` |
 | `autos.getSelected()` | `autos.getSelected()` | `autos.get_selected()` |
 | `SmartDashboard.putData("Auto", autos)` | `SmartDashboard.putData("Auto", autos)` | `tunables.publish("Auto", autos)` |
 
-On 2027 your velocity method receives a `ChassisVelocities`, and the poses
-Tempo returns are `wpimath.Pose2d`. Tempo calls a command passed to a hook
-or a Setlist step by the method names of the installed RobotPy. On alpha-7
-and alpha-8 that means a command defines `is_finished` and doesn't need
-`isFinished`.
-`examples/python/2027/` in the Tempo repository holds the Python templates
-written for each 2027 alpha.
+On alpha-7 and later, use snake_case in your own command overrides too.
+For example, define `is_finished` rather than `isFinished`. See
+`examples/python/2027/` for projects by release.
 
-Tempo looks up RobotPy's names when it runs, and the same release is used on
-every 2027 alpha. On an alpha other than alpha-6, alpha-7 or alpha-8,
-`import tempo` prints one line saying Tempo wasn't checked against it.
-Tempo still runs. On a RobotPy from another year it prints
-`[Tempo] This robotpy-tempo runs on RobotPy 2026 and 2027; ...` on import.
-`Tempo.configure` and `import tempo.wpi` raise it as a
-`TempoException`. Robot code in Python uses Commands v2 on both years.
+Python uses Commands v2 on both years. On a 2027 alpha other than 6, 7 or 8,
+`import tempo` prints a warning and runs unchecked. Beta 1 is RobotPy `2027.1.0b1`.
 
 </LangOnly>
 
@@ -215,28 +219,51 @@ Tempo still runs. On a RobotPy from another year it prints
   ([AdvantageScope](/robot-code/advantagescope/)).
 - WPILib 2027 alpha-8 changed the Kraken X60 and X60 FOC constants in
   `DCMotor`. A drivetrain built from those motors gets slightly different
-  limits on alpha-8 than on alpha-7, alpha-6 or 2026. C++'s `tempo::DcMotor`
+  limits on alpha-8 and beta 1 than on alpha-7, alpha-6 or 2026. C++'s `tempo::DcMotor`
   presets read WPILib's `DCMotor`, so they change the same way.
 
 <span id="the-field-origin-has-not-moved-yet"></span>
 
 ## Field coordinates
 
-For now, the field origin is always in the blue alliance corner,
-but is subject to change to the field center, once it does we will update the packs with the correct origin.
+Tempo measures from the same place as your WPILib, so your poses go in
+unchanged:
 
-```toml
-[field]
-origin = "alwaysBlue"      # (0, 0) at the blue alliance corner
-# origin = "fieldCenter"   # (0, 0) at the geometric field center
-```
+| WPILib | `(0, 0)` | +X points at | Pack `origin` |
+|---|---|---|---|
+| 2026, 2027 alpha-6 to alpha-8 | Blue alliance corner | Red wall | `alwaysBlue` |
+| 2027 beta 1 and later | Center of the field | Blue wall | `fieldCenter` |
+
+The bundled packs follow this table on their own. In the GUI, pick the field
+that ends in **(field center)** for a beta 1 robot. The **Checks** tab on the
+**Code** screen warns when the active field and the project don't match.
+
+<Callout type="warn" title="Moving a robot project to beta 1">
+
+Three things keep their old coordinates until you change them:
+
+- Poses in your robot code, and paths, saved poses and landmarks in the GUI.
+- A field file in `deploy/tempo/`, which replaces the bundled pack. Copy the
+  field center version from the GUI, or delete the file to use the bundled one.
+  In a Java or C++ project, deleting it only clears the robot when
+  `deleteOldFiles = true` is set in `build.gradle`. Set that before you deploy,
+  or the old file stays on the robot and Tempo keeps loading it.
+- A custom pack.
+
+To move a coordinate, use the pack's `lengthM` as `L` and `widthM` as `W`. The
+new `x` is `L / 2 - x`, the new `y` is `W / 2 - y`, and the heading turns by 180°.
+
+</Callout>
+
+The docs' examples measure from the blue corner. Move their coordinates the
+same way on beta 1.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="The build stops on the vendordep's year" message="Vendor Dependency Tempo (WPILib 2027.0.0-alpha-6) has invalid year 2027_alpha5. Expected to be 2027_alpha7." href="#which-2027-vendordep" langs="java cpp">
 
-The vendordep was built for a different alpha. Delete it from `vendordeps/` and install the one for the GradleRIO version in `build.gradle`.
+The vendordep was built for a different 2027 release. Delete it from `vendordeps/` and install the one for the GradleRIO version in `build.gradle`.
 
 </Fail>
 <Fail symptom="Startup stops with a WPILib version message" message="[Tempo] This Tempo build targets WPILib 2027.0.0-alpha-7; the robot runs WPILib 2027.0.0-alpha-6. ..." href="#when-the-versions-do-not-match" langs="java cpp">

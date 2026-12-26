@@ -24,6 +24,16 @@ export function connectorWarning(message: string): string {
   return message.replace(/^Leg \d+: /, "").replace(/\blegs \d+-\d+\b/g, "the drive").replace(/\bleg \d+ has\b/, "the drive has");
 }
 
+/**
+ * a reason for no route without the core's "no route:" label, at its start or
+ * after a "Drive: " label, for a notice whose own words say no route was
+ * planned. The clause the label led starts with a capital.
+ */
+export function withoutNoRouteLabel(message: QuantityText): QuantityText {
+  const strip = (text: string) => text.replace(/(^|: )no route: (.)/, (_match, lead: string, first: string) => lead + first.toUpperCase());
+  return typeof message === "string" ? strip(message) : message.map((part, index) => index === 0 && typeof part === "string" ? strip(part) : part);
+}
+
 /** {@link waypointWarning} over each literal part of a warning that carries quantities. */
 export function waypointWarningText(message: QuantityText): QuantityText {
   return typeof message === "string" ? waypointWarning(message)

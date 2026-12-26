@@ -1593,7 +1593,7 @@ impl Trajectory {
         }
         let nominal = {
             let mut t = self.clone();
-            bake_headings(&mut t.samples, heading);
+            bake_headings(&mut t.samples, heading, &mut TravelHeadings::default());
             t.samples
         };
         let mut goals: Vec<(usize, f64, f64)> = heading

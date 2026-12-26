@@ -18,7 +18,7 @@ export interface FieldFrameSource {
 }
 
 // a pack's shapes array is replaced, never mutated, so it keys the answer.
-const blueEndCache = new WeakMap<readonly PackShape[], { px: number; end: BlueEnd }>();
+const blueEndCache = new WeakMap<readonly PackShape[], { px: number; end: BlueEnd | null }>();
 
 /** the middle of the field rectangle: (L/2, W/2) from a corner origin, (0, 0) from a center origin. */
 export function fieldMidpoint(fieldLen: number, fieldWid: number, origin: FieldOrigin = "alwaysBlue"): [number, number] {
@@ -39,7 +39,12 @@ export function fieldPivot(pack: FieldFrameSource): [number, number] {
  * or a pack with no tagged shape off the pivot, puts blue at low x.
  */
 export function blueEnd(pack?: FieldFrameSource | null): BlueEnd {
-  if (pack?.origin !== "fieldCenter" || !pack.shapes?.length) return "low";
+  return pack?.origin === "fieldCenter" ? taggedBlueEnd(pack) ?? "low" : "low";
+}
+
+/** the end of x a pack's alliance tags put blue on; null when they don't say. */
+export function taggedBlueEnd(pack: FieldFrameSource): BlueEnd | null {
+  if (!pack.shapes?.length) return null;
   const [px] = fieldPivot(pack);
   const hit = blueEndCache.get(pack.shapes);
   if (hit && hit.px === px) return hit.end;
@@ -52,7 +57,7 @@ export function blueEnd(pack?: FieldFrameSource | null): BlueEnd {
     const offset = (b.min[0] + b.max[0]) / 2 - px;
     if (Math.abs(offset) > 1e-9) side += vote * Math.sign(offset);
   }
-  const end: BlueEnd = side > 0 ? "high" : "low";
+  const end = side > 0 ? "high" : side < 0 ? "low" : null;
   blueEndCache.set(pack.shapes, { px, end });
   return end;
 }

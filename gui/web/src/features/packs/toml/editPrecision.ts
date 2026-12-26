@@ -1,6 +1,7 @@
 import { decimalLiteral, quantize } from "../../../units/precision";
 import { tokenizeToml, type Token } from "./tomlSyntax";
 import { isCompletePackToml } from "./tomlDocument";
+import { keyName } from "./tomlKeys";
 import { IN_KEY_FOR, IN_TO_M, M_KEY_FOR } from "./units";
 import type { FieldImage } from "../packStore";
 
@@ -17,7 +18,7 @@ function blocks(source: string): Block[] {
       result.push(block);
       key = "";
     } else if (token.kind === "key") {
-      key = text.replace(/^["']|["']$/g, "");
+      key = keyName(text) ?? text;
       block.fields.set(key, { key: token, numbers: [] });
     } else if (token.kind === "string" && (key === "id" || key === "alliance")) {
       block[key] = text;

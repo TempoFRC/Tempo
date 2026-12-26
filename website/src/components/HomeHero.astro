@@ -1,6 +1,6 @@
 ---
 // The Introduction's hero: the wordmark, the summary with the three language
-// names (each sets the site-wide language), the two actions, and the editor
+// names (each sets the site-wide language), the actions, and the editor
 // screenshot. The screenshot is the page's largest paint, so it loads eagerly
 // at high priority.
 import { Picture } from 'astro:assets';
@@ -12,13 +12,14 @@ const languages = [['java', 'Java'], ['python', 'Python'], ['cpp', 'C++']];
   <div class="hero-copy">
     <h1 id="_top" class="hero-mark"><span class="hero-name">Tempo</span><TempoIcon size={78} /></h1>
     <p class="hero-summary">
-      <span>Path planning for FRC, written in Rust.</span>
+      <span>Path planning for FRC, built on replanning.</span>
       <span class="hero-langs">
         {languages.map(([id, label], index) => <>{index > 0 && <>{' '}<span aria-hidden="true">·</span>{' '}</>}<button type="button" data-set-lang={id}>{label}</button></>)}
       </span>
     </p>
     <div class="hero-actions">
-      <a class="btn btn-primary" href="/getting-started/installation/">Installation</a>
+      <a class="btn btn-primary" href="/getting-started/installation/">Install the robot library</a>
+      <a class="btn" href="/gui/build-an-auto/">Build an auto in Tempo's GUI</a>
       <a class="btn" href="https://gui.tempofrc.com">Open Tempo's GUI ↗</a>
     </div>
   </div>

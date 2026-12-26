@@ -2,18 +2,22 @@
 // geometry and imports are translated, and any WPILib name there is no
 // translation for is reported, since the team's code won't compile with it.
 import { sourceMask } from "../../../code/existing";
-import { JAVA_NAMES, PYTHON_MEMBERS, pythonMember, pythonUnitConverter, type PythonWpilibMember, type WpilibYear } from "../../../code/wpilibNames";
+import { JAVA_MEMBERS, JAVA_NAMES, javaMember, javaUnitConverters, PYTHON_MEMBERS, pythonMember, pythonUnitConverter, type JavaWpilibMember, type PythonWpilibMember, type WpilibYear } from "../../../code/wpilibNames";
 import { importYears, isCpp2027MathName } from "../../../code/wpilibYearNames";
 import type { Lang } from "../../../planner/types";
 
-const JAVA_2027: Readonly<Record<string, string>> = { ...JAVA_NAMES, "edu.wpi.first.math.util.Units": "org.wpilib.math.util.Units" };
+const JAVA_2027: Readonly<Record<string, string>> = JAVA_NAMES;
+/** each spelling of a renamed Java member, by the 2026 name. */
+const JAVA_MOTORS = new Map((Object.entries(JAVA_MEMBERS) as [JavaWpilibMember, string][]).flatMap(([name, spelled]) => [[name, name], [spelled, name]] as [string, JavaWpilibMember][]));
 const JAVA_2026 = Object.fromEntries(Object.entries(JAVA_2027).map(([from, to]) => [to, from]));
 
-/** The converters of `wpimath.units`, in their 2026 spelling. */
-const PYTHON_CONVERTERS = ["degreesToRadians", "degreesToRotations", "feetToMeters", "inchesToMeters", "kilogramsToLbs", "lbsToKilograms", "metersToFeet",
+/** The converters of Java's `math.util.Units` and Python's `wpimath.units`, in their 2026 spelling. */
+const CONVERTERS = ["degreesToRadians", "degreesToRotations", "feetToMeters", "inchesToMeters", "kilogramsToLbs", "lbsToKilograms", "metersToFeet",
   "metersToInches", "millisecondsToSeconds", "radiansPerSecondToRotationsPerMinute", "radiansToDegrees", "radiansToRotations",
   "rotationsPerMinuteToRadiansPerSecond", "rotationsToDegrees", "rotationsToRadians", "secondsToMilliseconds"];
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+/** The class in `Units.inchesToMeters(...)`, by either name. */
+const JAVA_CONVERTER_CLASS = new RegExp(String.raw`(?<![\w$.])(?:Units|UnitConversions)(?=\s*\.\s*(?:${[...CONVERTERS, "milesPerHourToMetersPerSecond", "metersPerSecondToMilesPerHour"].join("|")})\b)`, "g");
 /** The wpimath module each class lives in on RobotPy 2026; 2027 exports them all from `wpimath`. */
 const PYTHON_MODULES: Readonly<Record<string, string>> = {
   Translation2d: "wpimath.geometry", Rotation2d: "wpimath.geometry", Pose2d: "wpimath.geometry",
@@ -36,7 +40,15 @@ function inCode(text: string, language: Lang, pattern: RegExp, replace: (...matc
 function respellJava(text: string, year: WpilibYear, unknown: Set<string>): string {
   const table = year === "2027" ? JAVA_2027 : JAVA_2026;
   const foreign = year === "2027" ? "edu\\.wpi\\.first" : "org\\.wpilib";
-  return inCode(text, "java", new RegExp(`(?<![\\w$.])${foreign}(?:\\s*\\.\\s*[\\w$]+)+`, "g"), (found) => {
+  const motors = inCode(text, "java", /(?<![\w$])DCMotor\s*\.\s*(\w+)(?=\s*\()/g, (found, name) => {
+    const member = JAVA_MOTORS.get(name);
+    return member ? found.slice(0, -name.length) + javaMember(member, year) : found;
+  });
+  // `units.Units` has no converter, so the method says which `Units` a call means.
+  const units = `${year === "2027" ? "org.wpilib" : "edu.wpi.first"}.math.util.${javaUnitConverters(year)}`;
+  const converters = inCode(inCode(motors, "java", /(?<![\w$.])(?:edu\s*\.\s*wpi\s*\.\s*first|org\s*\.\s*wpilib)\s*\.\s*math\s*\.\s*util\s*\.\s*(?:Units|UnitConversions)(?![\w$])/g, () => units),
+    "java", JAVA_CONVERTER_CLASS, () => javaUnitConverters(year));
+  return inCode(converters, "java", new RegExp(`(?<![\\w$.])${foreign}(?:\\s*\\.\\s*[\\w$]+)+`, "g"), (found) => {
     const name = found.replace(/\s/g, "");
     const parts = name.split(".");
     for (let length = parts.length; length > 1; length--) {
@@ -52,7 +64,7 @@ function respellJava(text: string, year: WpilibYear, unknown: Set<string>): stri
 }
 
 /** A converter's 2026 name from either spelling. */
-const converter = (name: string) => PYTHON_CONVERTERS.find((entry) => entry === name || snake(entry) === name);
+const converter = (name: string) => CONVERTERS.find((entry) => entry === name || snake(entry) === name);
 
 const bindingName = (entry: string) => entry.split(/\s+as\s+/).at(-1)!.trim();
 const importedName = (entry: string) => entry.split(/\s+as\s+/)[0].trim();
@@ -68,7 +80,7 @@ function pythonBindings(text: string): { roots: Set<string>; names: Set<string>;
   for (const [, module, list] of code.matchAll(/^[\t ]*from[\t ]+([\w.]+)[\t ]+import[\t ]+(\([^)]*\)|[^\r\n]+)/gm)) {
     for (const entry of importList(list)) {
       if (module === "wpimath" && importedName(entry) === "units") roots.add(bindingName(entry));
-      else if (module === "wpimath.units" && entry === "*") for (const name of PYTHON_CONVERTERS) { names.add(name); names.add(snake(name)); }
+      else if (module === "wpimath.units" && entry === "*") for (const name of CONVERTERS) { names.add(name); names.add(snake(name)); }
       else if (module === "wpimath.units" && converter(importedName(entry)) && !/\sas\s/.test(entry)) names.add(entry);
       else if (importedName(entry) === "DCMotor" && !/^wpimath(?:\.|$)/.test(module)) teamMotor = true;
     }

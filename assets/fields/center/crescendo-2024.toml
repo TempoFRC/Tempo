@@ -1,0 +1,48 @@
+[meta]
+name = "CRESCENDO 2024"
+year = 2024
+version = 1
+
+[field]
+lengthM = 16.541
+widthM = 8.211
+origin = "fieldCenter"
+symmetry = "mirror"
+
+[[obstacles]]
+id = "speaker"
+shape = "polygon"
+verticesM = [
+  [8.2705, -0.3855], [7.3515, -0.9155], [7.3515, -1.9685], [8.2705, -2.4985],
+]
+
+[[obstacles]]
+id = "stagePodiumLeg"
+shape = "cRectangle"
+centerM = [4.8923, -0.0003]
+lengthM = 0.3048
+widthM = 0.3048
+
+[[obstacles]]
+id = "stageAmpLeg"
+shape = "cRectangle"
+centerM = [2.6583, -1.2901]
+lengthM = 0.3048
+widthM = 0.3048
+rotationDeg = -30
+
+[[obstacles]]
+id = "stageSourceLeg"
+shape = "cRectangle"
+centerM = [2.6583, 1.2896]
+lengthM = 0.3048
+widthM = 0.3048
+rotationDeg = 30
+
+[[terrain]]
+id = "stage"
+shape = "polygon"
+verticesM = [
+  [5.0447, 0.1521], [2.7141, 1.4978], [2.4501, 1.3454],
+  [2.4501, -1.3459], [2.7141, -1.4983], [5.0447, -0.1527],
+]

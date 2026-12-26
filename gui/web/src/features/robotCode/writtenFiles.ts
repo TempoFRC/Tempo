@@ -50,6 +50,8 @@ export interface WrittenFile {
   respellFrom?: WpilibYear;
   /** which path each Composer symbol in the file stood for when Tempo wrote it. */
   pathLinks?: { id: string; symbol: string }[];
+  /** which waypoint each constant in the file stood for when Tempo wrote it, or read it back. */
+  poseLinks?: { id: string; name: string }[];
   /**
    * The spot chosen in Place for Tempo's main block, which the next write
    * moves it to. Before the first write it is where that write places it.
@@ -105,7 +107,7 @@ export function wrotePiece(entry: WrittenFile | undefined, piece: Piece): boolea
 
 /** The fields of a team file's record that each piece's block keeps. */
 const PIECE_FIELDS: Record<Piece, readonly (keyof WrittenFile)[]> = {
-  autos: ["slices", "generated", "pathLinks", "place"], setup: ["block", "setup", "setupImports", "year", "spelled", "respellFrom"], poses: ["poses"],
+  autos: ["slices", "generated", "pathLinks", "place"], setup: ["block", "setup", "setupImports", "year", "spelled", "respellFrom"], poses: ["poses", "poseLinks"],
 };
 
 /** One piece's part of a file's record. A whole file holds one piece, so its record is that piece's. */

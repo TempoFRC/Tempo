@@ -30,6 +30,7 @@ tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tempfile = "3"
 tauri-plugin-updater = "2"
+tauri-plugin-single-instance = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -39,6 +40,8 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+# the session bus address parser tauri-plugin-single-instance connects with.
+zbus = "5"
 wayland-client = { version = "0.31", features = ["system"] }
 wayland-backend = { version = "0.3", features = ["client_system"] }
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }

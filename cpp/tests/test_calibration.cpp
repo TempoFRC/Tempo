@@ -18,6 +18,7 @@
 #include <iterator>
 #include <future>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <optional>
 #include <sstream>
@@ -353,6 +354,19 @@ TEST_F(TempoCalibrationTest, AZeroCommandThatThrowsStillEndsTheRun) {
     ASSERT_TRUE(result) << "the run's end never reached the worker";
     EXPECT_TRUE(result->finished);
     EXPECT_NE(result->json.find("\"outcome\":\"stopped\""), std::string::npos) << result->json;
+}
+
+TEST_F(TempoCalibrationTest, CompletedJobsReleaseTheWheelSupplier) {
+    auto readings = std::make_shared<std::vector<double>>(4, 0.0);
+    std::weak_ptr<std::vector<double>> held = readings;
+    {
+        auto routine = tempo::TempoCalibration::wheel_radius().wheel_positions(
+            [readings = std::move(readings)] { return *readings; });
+        routine.start();
+        routine.cancel();
+        ASSERT_TRUE(routine.result());
+    }
+    EXPECT_TRUE(held.expired());
 }
 
 TEST_F(TempoCalibrationTest, ALoggingConsumerReadsTheResultWithoutWaitingOnItself) {

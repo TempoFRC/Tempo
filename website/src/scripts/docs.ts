@@ -62,13 +62,18 @@ addEventListener('storage', (event) => {
 });
 
 // Copy buttons: a code group copies its visible pane, a single block itself.
-function copy(button: HTMLElement) {
+async function copy(button: HTMLElement) {
   const group = button.closest('.tabs-code');
   const pane = group && [...group.querySelectorAll<HTMLElement>(':scope > .tab-pane')].find((p) => p.offsetParent !== null);
   const pre = (pane ?? button.closest('.cb'))?.querySelector('pre');
   if (!pre) return;
-  navigator.clipboard?.writeText(pre.textContent ?? '').catch(() => {});
-  button.textContent = 'Copied';
+  try {
+    await navigator.clipboard.writeText(pre.textContent ?? '');
+    button.textContent = 'Copied';
+  } catch {
+    window.getSelection()?.selectAllChildren(pre);
+    button.textContent = 'Copy manually';
+  }
   window.setTimeout(() => { button.textContent = 'Copy'; }, 1400);
 }
 
@@ -268,7 +273,7 @@ document.addEventListener('click', (event) => {
   const sectionLink = target.closest<HTMLAnchorElement>('.h-anchor');
   if (sectionLink) { event.preventDefault(); copySectionLink(sectionLink); return; }
   const copyButton = target.closest<HTMLElement>('[data-copy]');
-  if (copyButton) { copy(copyButton); return; }
+  if (copyButton) { void copy(copyButton); return; }
   if (target.closest('[data-open-search]')) { setMenu(false); openSearch(); return; }
   if (target.closest('[data-search-filter]')) {
     const query = filter?.value ?? '';

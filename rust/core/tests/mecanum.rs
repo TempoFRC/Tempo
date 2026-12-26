@@ -821,6 +821,7 @@ fn replanner_config(pack: Arc<GamePack>, goal: Point2d, mecanum: MecanumLimits) 
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     }
 }

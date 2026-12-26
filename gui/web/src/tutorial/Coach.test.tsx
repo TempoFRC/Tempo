@@ -1,5 +1,5 @@
 import { useSettingsStore } from "../features/settings/settingsStore";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Coach, LearnHeader, LessonPicker } from "./Coach";
 import { TutorialRuntime } from "./runtime";
@@ -35,9 +35,24 @@ it("resets practice and document history without changing another lesson", () =>
   render(<Coach runtime={runtime} />);
   act(() => { useEditorStore.getState().addWaypoint(9.5, 6); });
   fireEvent.click(screen.getByRole("button", { name: "Reset lesson" }));
+  expect(useEditorStore.getState().waypoints).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(useEditorStore.getState().waypoints).toHaveLength(3);
+  fireEvent.click(screen.getByRole("button", { name: "Reset lesson" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Reset lesson?" })).getByRole("button", { name: "Reset lesson" }));
   expect(useEditorStore.getState().waypoints).toHaveLength(2);
   expect(useEditorStore.getState().past).toHaveLength(0);
   expect(runtime.progress.value.lessons["first-motion"].checkpoints["open-tutorial-route"]).toBe("skipped");
+});
+
+it("marks the lesson list while a lesson runs, so it narrows and the field keeps its width", () => {
+  runtime = new TutorialRuntime(planner());
+  const view = render(<LessonPicker runtime={runtime} />);
+  expect(screen.getByRole("region", { name: "Choose a lesson" })).not.toHaveAttribute("data-lesson-open");
+  view.unmount();
+  runtime.open("first-motion");
+  render(<LessonPicker runtime={runtime} />);
+  expect(screen.getByRole("region", { name: "Choose a lesson" })).toHaveAttribute("data-lesson-open");
 });
 
 it("leaves Learn from its header with or without a lesson, and shows the lesson pill only during a lesson", () => {

@@ -5,10 +5,10 @@ description: withPID, the path-following PID gains, with defaults.
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`withPID(translation, rotation)` sets the path follower's PID gains. The two kP values also take
-a supplier, and `withTunablePID(translation, rotation)` takes two suppliers of `PIDConstants`, for
-tunable kP, kI and kD. A new value reaches a running route at once
-([Live tuning](/robot-code/live-tuning/)).
+`withPID(translation, rotation)` accepts two kP values, two suppliers of kP or two
+`PIDConstants` objects. To [tune all six gains live](/robot-code/live-tuning/),
+pass two suppliers of `PIDConstants` to `withTunablePID(translation, rotation)`.
+Changes apply to the running route.
 
 <span id="tempogainsconfig" />
 
@@ -45,8 +45,7 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
   </Fragment>
 </CodeTabs>
 
-`withPID(8.0, 6.0)` sets the same gains from the two kP values. C++ spells
-`PIDConstants` as `tempo::PidConstants`.
+`withPID(8.0, 6.0)` sets the same gains from the two kP values.
 
 Without `withPID` the defaults are kP 8 on translation and 6 on rotation, with no
 I or D (`FollowerGains.defaults()`). `FollowerGains` is the type that holds the six

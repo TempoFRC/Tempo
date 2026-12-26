@@ -169,6 +169,7 @@ fn planned_replanner(pack: Arc<tempo_core::field::GamePack>, end: Point2d) -> Op
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     };
     let start = Point2d::new(2.0, 4.0);

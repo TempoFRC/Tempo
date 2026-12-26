@@ -777,18 +777,20 @@ symmetry = "none"
           expect(times).toHaveLength(2);
           expect(times[0]).toBe(0);
           expect(times[1]).toBeCloseTo(samples[samples.length - PREVIEW_STRIDE], 10);
-          let previousY = transform(endpoints[0]).y;
-          let rising = false;
-          let inTrench = false;
+          // the drive swings wide of the trench at its far end to enter it faster, then
+          // holds a line through it: the stock curve takes 4.077 s and drifts 4 cm there
+          expect(times[1]).toBeLessThan(4.03);
+          const trenchY: number[] = [];
+          let farthestX = -Infinity;
           for (let i = 0; i < samples.length; i += PREVIEW_STRIDE) {
             const p = transform({ x: samples[i + 1], y: samples[i + 2] });
-            if (rising) expect(p.y, `reversed=${reversed}, sample=${i / PREVIEW_STRIDE}`).toBeGreaterThanOrEqual(previousY - 1e-9);
-            rising ||= p.y > previousY + 1e-9;
-            previousY = p.y;
-            inTrench ||= p.x >= 4.05 && p.x <= 5.26 && p.y < 1.3;
+            farthestX = Math.max(farthestX, p.x);
+            if (p.x >= 4.05 && p.x <= 5.26 && p.y < 1.3) trenchY.push(p.y);
             expect(samples[i + 3]).toBeCloseTo(0, 10);
           }
-          expect(inTrench).toBe(true);
+          expect(trenchY.length).toBeGreaterThan(0);
+          expect(Math.max(...trenchY) - Math.min(...trenchY), `reversed=${reversed}`).toBeLessThan(0.025);
+          expect(farthestX, `reversed=${reversed}`).toBeLessThan(6.048446576763485 + 0.6);
           expect(samples[1]).toBeCloseTo(endpoints[0].x, 10);
           expect(samples[2]).toBeCloseTo(endpoints[0].y, 10);
           expect(samples[samples.length - 4]).toBeCloseTo(endpoints[1].x, 10);
@@ -978,7 +980,7 @@ symmetry = "none"
     }
   });
 
-  test.each(["blue", "red"] as const)("a long following leg does not bow the trench approach (%s)", async (origin) => {
+  test.each(["blue", "red"] as const)("a long following leg swings wide of the trench only where that is faster (%s)", async (origin) => {
     const toml = readFileSync(bundledFieldPath, "utf8");
     const previous = useRobotStore.getState().config;
     let handle: InstanceType<typeof generated.PackHandle> | undefined;
@@ -987,11 +989,12 @@ symmetry = "none"
       handle = new generated.PackHandle(toml, robotPlanningRadiusM());
       const transform = (p: { x: number; y: number }) => origin === "red"
         ? { x: 16.541 - p.x, y: 8.0693 - p.y } : p;
-      for (const firstVia of [
-        { x: 2.5137515560165973, y: 1.1439396766169159 },
-        { x: 1.6252972636815928, y: 0.8250522388059705 },
-        { x: 1.6252972636815928, y: 1.1439396766169159 },
-        { x: 2.5137515560165973, y: 0.8250522388059705 },
+      // with the time each takes on the stock curves, forward and reversed
+      for (const { firstVia, stockS } of [
+        { firstVia: { x: 2.5137515560165973, y: 1.1439396766169159 }, stockS: [5.956, 6.023] },
+        { firstVia: { x: 1.6252972636815928, y: 0.8250522388059705 }, stockS: [6.601, 6.658] },
+        { firstVia: { x: 1.6252972636815928, y: 1.1439396766169159 }, stockS: [6.221, 6.242] },
+        { firstVia: { x: 2.5137515560165973, y: 0.8250522388059705 }, stockS: [6.399, 6.43] },
       ]) {
         for (const reverse of [false, true]) {
           const points = [
@@ -1012,30 +1015,37 @@ symmetry = "none"
             expect(times).toHaveLength(4);
             expect(times[0]).toBe(0);
             expect(times[3]).toBeCloseTo(samples[samples.length - PREVIEW_STRIDE], 10);
-            let previousY = 2.8677074688796687;
-            let previousX = 6.03128786307054;
-            let rising = false;
-            let inTrench = false;
+            const startX = 6.03128786307054;
+            const trenchY: number[] = [];
+            let farthestX = startX;
+            let nearestX = startX;
             for (let n = 0; n < samples.length / PREVIEW_STRIDE; n++) {
               const i = reverse ? samples.length - (n + 1) * PREVIEW_STRIDE : n * PREVIEW_STRIDE;
               if (reverse ? samples[i] < times[2] : samples[i] > times[1]) break;
               const p = transform({ x: samples[i + 1], y: samples[i + 2] });
-              expect(p.x, `reverse=${reverse}, sample=${n}`).toBeLessThanOrEqual(previousX + 1e-9);
-              previousX = p.x;
-              if (rising) expect(p.y, `reverse=${reverse}, sample=${n}`).toBeGreaterThanOrEqual(previousY - 1e-9);
-              rising ||= p.y > previousY + 1e-9;
-              previousY = p.y;
-              inTrench ||= p.x >= 4.05 && p.x <= 5.26 && p.y < 1.3;
+              // it leaves away from the trench at most once, and never turns back out
+              if (p.x > farthestX) {
+                expect(nearestX, `reverse=${reverse}, sample=${n}`).toBeGreaterThanOrEqual(startX - 1e-9);
+                farthestX = p.x;
+              }
+              nearestX = Math.min(nearestX, p.x);
+              expect(p.x - Math.min(nearestX, startX), `reverse=${reverse}, sample=${n}`).toBeLessThan(
+                nearestX < startX - 1e-9 ? 0.005 : 0.4);
+              if (p.x >= 4.05 && p.x <= 5.26 && p.y < 1.3) trenchY.push(p.y);
               expect(samples[i + 3]).toBeCloseTo(0, 10);
             }
-            expect(inTrench).toBe(true);
+            expect(trenchY.length).toBeGreaterThan(0);
+            expect(Math.max(...trenchY) - Math.min(...trenchY)).toBeLessThan(0.04);
+            const drive = `reverse=${reverse}, via=(${firstVia.x}, ${firstVia.y})`;
+            if (farthestX > startX + 0.005) expect(times[3], drive).toBeLessThan(stockS[reverse ? 1 : 0] - 0.4);
+            else expect(times[3], drive).toBeLessThan(stockS[reverse ? 1 : 0] + 0.01);
             let finalY = 6.908584543568465;
             for (let n = 0; n < samples.length / PREVIEW_STRIDE; n++) {
               const i = reverse ? samples.length - (n + 1) * PREVIEW_STRIDE : n * PREVIEW_STRIDE;
               if (reverse ? samples[i] > times[1] : samples[i] < times[2]) continue;
               const p = transform({ x: samples[i + 1], y: samples[i + 2] });
-              expect(p.y).toBeGreaterThanOrEqual(finalY - 1e-9);
-              finalY = p.y;
+              expect(p.y, drive).toBeGreaterThanOrEqual(finalY - 0.02);
+              finalY = Math.max(finalY, p.y);
             }
             for (let i = 0; i < points.length; i++) {
               let nearest = Infinity;

@@ -47,7 +47,9 @@ test("a missing pack offers pack selection instead of retrying without obstacles
 test("a failed required crossing takes precedence over a stale or unrouted preview", () => {
   render(<PlanStatus {...ready} stale unrouted blockedReason="Required terrain target is blocked" />);
   expect(screen.getByRole("status")).toHaveTextContent("Unable to plan route");
-  expect(screen.getByRole("note")).toHaveAttribute("title", "Required terrain target is blocked");
+  // the reason is text in the pill, with no "?" to open for it.
+  expect(screen.getByText("Required terrain target is blocked")).toHaveClass("plan-status__reason");
+  expect(screen.queryByRole("note")).toBeNull();
   expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
 });
 
@@ -70,9 +72,13 @@ test("a no-route reason names its waypoints, unrouted or blocked", () => {
   const { rerender } = render(<PlanStatus {...ready} unrouted unroutedReason={reason} />);
   const hint = () => screen.getByRole("note").getAttribute("aria-label") ?? "";
   expect(hint()).toContain("no route: Waypoints 2-3 cannot be connected");
-  rerender(<PlanStatus {...ready} blockedReason={`Score: ${reason}`} />);
-  expect(hint()).toContain("Score: no route: Waypoints 2-3 cannot be connected");
   expect(hint()).not.toMatch(/\blegs?\b/);
+  // blocked, the pill's label says there is no route, so the printed reason drops the core's own "no route:".
+  rerender(<PlanStatus {...ready} blockedReason={reason} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Unable to plan routeWaypoints 2-3 cannot be connected with this robot footprint; check target positions and obstacle clearanceTry again");
+  rerender(<PlanStatus {...ready} blockedReason={`Score: ${reason}`} />);
+  expect(screen.getByRole("status")).toHaveTextContent("Score: Waypoints 2-3 cannot be connected");
+  expect(screen.getByRole("status")).not.toHaveTextContent(/no route:|\blegs?\b/);
 });
 
 test("no bias warning reaches the banner: the handles and the waypoint's inspector show them", () => {

@@ -1,16 +1,12 @@
 # The FFI contract
 
-Read this before adding an FFI entry point or changing a binding's native
-mapping. It covers the C ABI conventions, the known hazards and the JNA bridge
-from Java to Rust.
+Java, Python and C++ call the same Rust C ABI. Java uses JNA (Java Native
+Access), Python uses ctypes (`python/tempo/_native.py`) and C++ uses
+`dlopen` or `LoadLibrary` (`cpp/src/Native.cpp`). Wasm links `tempo-core`
+directly and exports the browser API through wasm-bindgen.
 
-Tempo's Java binding uses JNA (Java Native Access) to call Rust-compiled native code.
-JNA loads the native library at runtime and maps Java method signatures to C symbols,
-so no JNI header files are required. The Python binding (ctypes,
-`python/tempo/_native.py`) and the C++ binding (runtime `dlopen` /
-`LoadLibrary` in `cpp/src/Native.cpp`) use the same C ABI. The wasm crate links
-`tempo-core` directly and exports its browser API through wasm-bindgen, so it
-shares the planner but not the native shared-library loading path.
+Before [adding an FFI function](#adding-a-new-ffi-function), check the
+[ABI hazards](#known-hazards).
 
 <a id="why-jna-not-jni"></a>
 
@@ -478,12 +474,13 @@ called by packaged runtime code:
 3. Use fixed-width lengths and byte-sized status/Boolean fields. Preserve the
    exact existing declarations when extending an ABI. Older entry points also
    use Rust/C++ `bool`, mapped to Java `byte`.
-4. Add the corresponding method to `TempoNative.java` (JNA interface).
-5. Add a Java wrapper in the appropriate public class.
-6. Port the binding to Python (`python/tempo/_native.py`) and C++ (`cpp/src/Native.cpp` + `cpp/include/tempo/detail/Native.h`). Update wasm exports where the operation applies to browser planning or preview, or record why that surface is unaffected.
-7. Write a test that exercises it through the C boundary.
-
-The test in `ffi.rs` should use `unsafe` directly and verify round-trip correctness before the Java wrapper is written.
+4. Test the C boundary in `ffi.rs` using `unsafe` directly. Verify a round
+   trip before writing the Java wrapper.
+5. Add the JNA method to `TempoNative.java` and the wrapper to its public class.
+6. Port the binding to Python (`python/tempo/_native.py`) and C++
+   (`cpp/src/Native.cpp`, `cpp/include/tempo/detail/Native.h`).
+7. Update wasm exports for browser planning and preview, or record why
+   they are unaffected.
 
 For performance changes, retain the caller's ownership and failure contracts.
 JNA writes by-value arguments automatically, but raw-pointer calls still need

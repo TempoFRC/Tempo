@@ -1,6 +1,6 @@
 ---
 title: Run commands on a route
-description: Start mechanism commands before, during and after the drive to each waypoint, and decide how they end.
+description: Run a mechanism before, during or after a drive and stop it when needed.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -8,12 +8,12 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Commands are attached to the `to(...)` above them and run before, during or after the drive to
-that waypoint. A command or method attached this way is called a hook. This route raises the
-elevator on the way to `REEF_IR` and scores there. It runs the intake on the way to
-`STATION_LEFT` and waits up to 1.5 s for a coral. It stows when the route ends. The poses are
-from [Routes & waypoints](/robot-code/writing-routines/#a-four-segment-routine), plus `REEF_G`
-from [Write the first auto](/getting-started/first-auto/#1-create-the-route).
+Add a command or method (a hook) after the `to(...)` for its waypoint.
+Here the elevator starts at 60% of the drive to the reef. The robot waits
+to score until it stops.
+
+Use the poses from [Routes & waypoints](/robot-code/writing-routines/#a-four-segment-routine)
+and `REEF_G` from [Write the first auto](/getting-started/first-auto/#1-create-the-route).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -62,28 +62,20 @@ tempo::Composer route = tempo::Composer::start_at(START_LEFT)
   </Fragment>
 </CodeTabs>
 
-<LangOnly langs="python cpp">
-
-Python and C++ spell the hooks in snake case (`run_after`).
-
-</LangOnly>
-
 <LangOnly langs="cpp">
 
-C++ takes a borrowed `frc2::Command*`. Keep the `CommandPtr` in a member that outlives the
-route and pass `.get()`, because a pointer to a temporary is left dangling when the route runs.
+C++ borrows the `frc2::Command*`. Keep the `CommandPtr` in a member that
+outlives the route and pass `.get()`. A temporary leaves a dangling pointer.
 
 </LangOnly>
 
-The hooks differ in when they run and whether the robot waits:
+- Use `runBefore` to hold the robot at the start until a command finishes.
+- Use `run(...)` or `runWhile(...)` to run a command while driving.
+- Use `runAfter` or `waitUntil` to hold the robot at the waypoint.
 
-- `runBefore` holds the robot where the drive starts until it finishes.
-- `run(...)` and `runWhile(...)` start while the robot drives and don't slow it down.
-- `runAfter` and `waitUntil` hold the robot still at the waypoint until they finish.
-
-A fraction is a share of the path distance to this waypoint, 0 leaving the previous waypoint
-and 1 arriving. Every hook is listed in the
-[Composer reference](/reference/api/composer/#commands-per-leg).
+Fractions measure path distance on this leg, from 0 at the start to 1
+at the waypoint. See [Commands per leg](/reference/api/composer/#commands-per-leg)
+for the full list.
 
 ## Before leaving and after arriving
 
@@ -120,26 +112,56 @@ route.to(STATION_LEFT)
   </Fragment>
 </CodeTabs>
 
-Hooks on one waypoint run in the order they're written, each one starting on the loop the one
-before it ends. Tempo sends zero drive output while they run.
+Blocking hooks run in order. Each starts on the loop the previous one ends.
 
-<LangOnly langs="cpp">
+If the drive fails, Tempo skips `runAfter` and `waitUntil`. Use
+[`runOnFailure`](/robot-code/fail-cases/#runonfailure) for recovery.
 
-In the C++ tab `stow_` and `stow_again_` are two stored stow commands, one for each hook.
+## Wait for a mechanism
 
-</LangOnly>
+Put `waitUntil(check)` between `runAfter` hooks to wait for a mechanism.
+Here the robot waits up to 2 s for the superstructure before shooting.
 
-If the drive to a waypoint fails, its `runAfter` hooks and `waitUntil` checks are skipped.
-Commands for a failed drive go in [`runOnFailure`](/robot-code/fail-cases/#runonfailure).
+<CodeTabs>
+  <Fragment slot="java">
+```java
+route.to(NET_SHOT)
+    .runAfter(() -> superstructure.setGoal(Goal.NET))
+    .waitUntil(superstructure::atGoal, Seconds.of(2))
+    .runAfter(superstructure.shootCommand());
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+(route.to(NET_SHOT)
+    .run_after(lambda: superstructure.set_goal(Goal.NET))
+    .wait_until(superstructure.at_goal, 2.0)
+    .run_after(superstructure.shoot_command()))
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+// shoot_ is a stored frc2::CommandPtr from superstructure.ShootCommand().
+route.to(NET_SHOT)
+    .run_after([this] { superstructure.SetGoal(Goal::Net); })
+    .wait_until([this] { return superstructure.AtGoal(); }, 2_s)
+    .run_after(shoot_.get());
+```
+  </Fragment>
+</CodeTabs>
+
+A timeout starts the next hook. This example shoots after 2 s even if
+the superstructure hasn't reached its goal.
 
 ## While driving
 
-`run(f, cmd)` starts `cmd` at fraction `f` and keeps it running past the waypoint. It runs until
-it finishes, a later hook takes its subsystem, or the route ends.
+Use `run(f, cmd)` to start at fraction `f`. The command can continue past
+the waypoint until it finishes, another hook takes its subsystem or the
+route ends.
 
-`run(from, to, cmd)` starts `cmd` at `from` and interrupts it at `to`, or when the drive ends
-before that. With two actions in place of the command, it calls the first at `from` and the
-second at `to`.
+Use `run(from, to, cmd)` to interrupt the command at `to` or when the drive
+ends, whichever comes first. With two actions, the first runs at `from`
+and the second at `to`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -171,61 +193,21 @@ route.to(STATION_LEFT)
   </Fragment>
 </CodeTabs>
 
-If the robot arrives before reaching a start fraction, that hook starts at arrival, before
-`runAfter`.
-
 <span id="run-with-a-condition"></span>
 <span id="zone-and-element-ids"></span>
 <span id="geometry-and-timing"></span>
 <span id="position-triggers-and-arrival"></span>
 <span id="combine-conditions"></span>
 
-`run` also takes a [Condition](/robot-code/conditions/) in place of the fraction. That starts
-the hook on the distance left, match time, a field zone or a sensor.
-
-## Wait for a mechanism
-
-`waitUntil(check)` holds the robot at the waypoint until the check returns true. It runs in
-order with the `runAfter` hooks around it. This robot raises the superstructure for the net
-shot, waits up to 2 s for it to get there, then shoots.
-
-<CodeTabs>
-  <Fragment slot="java">
-```java
-route.to(NET_SHOT)
-    .runAfter(() -> superstructure.setGoal(Goal.NET))
-    .waitUntil(superstructure::atGoal, Seconds.of(2))
-    .runAfter(superstructure.shootCommand());
-```
-  </Fragment>
-  <Fragment slot="python">
-```python
-(route.to(NET_SHOT)
-    .run_after(lambda: superstructure.set_goal(Goal.NET))
-    .wait_until(superstructure.at_goal, 2.0)
-    .run_after(superstructure.shoot_command()))
-```
-  </Fragment>
-  <Fragment slot="cpp">
-```cpp
-// shoot_ is a stored frc2::CommandPtr from superstructure.ShootCommand().
-route.to(NET_SHOT)
-    .run_after([this] { superstructure.SetGoal(Goal::Net); })
-    .wait_until([this] { return superstructure.AtGoal(); }, 2_s)
-    .run_after(shoot_.get());
-```
-  </Fragment>
-</CodeTabs>
-
-Hitting the timeout isn't a failure, and the next hook starts. This robot shoots after 2 s
-even if the superstructure isn't at its goal. Without a timeout, a check that never comes true
-holds the robot until the auto ends. `giveUpAfter` doesn't apply to it.
+Replace the fraction with a [Condition](/robot-code/conditions/) to trigger
+on distance left, match time, a zone or a sensor.
 
 ## Run while a state holds
 
-`runWhile(condition, cmd)` starts `cmd` each time the condition becomes true and interrupts it
-each time it stops being true. It watches from the start of this drive until the route ends.
-With two actions, the second one also runs if the route ends while the condition holds.
+Use `runWhile(condition, cmd)` to start the command each time the state
+becomes true and interrupt it when false. The check runs from the start
+of this drive until the route ends. With two actions, the second also runs
+if the route ends while the state is true.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -268,80 +250,33 @@ route.to(REEF_KR)
   </Fragment>
 </CodeTabs>
 
-The condition has to be a state (`near`, `inside`, `matchTime`, `when` or a combination of
-them). A moment such as `progress` or `entered` throws. See
-[Conditions](/robot-code/conditions/).
-
-If the command finishes while the condition still holds, or another hook interrupts it, it
-only starts again the next time the condition goes from false to true.
+Use a state (`near`, `inside`, `matchTime`, `when` or a combination).
 
 ## Clean up
 
-`finallyDo(action)` in the first example runs once when the route ends, including when it
-gives up, is interrupted or a hook throws. It applies to the whole route no matter which
-`to(...)` it's written under. Several `finallyDo` actions run in the order they're written.
+Put cleanup in `finallyDo(action)`. It runs once for the whole route,
+wherever you attach it, including after an interruption or a hook exception.
 
-Hooks still running when the route ends are interrupted, except a
-[`runOnFailure`](/robot-code/fail-cases/#runonfailure) command, and that one keeps running
-after the route.
-
-If a hook throws while the auto runs, that auto ends and the robot stops. Tempo prints one
-line, `[Tempo] the auto "{auto}" ended: ...`, that names the hook and the error. The robot
-program keeps running, so teleop still works.
+If a hook throws, the auto ends and the robot stops. The console prints
+`[Tempo] the auto "{auto}" ended: ...` with the hook and error. The robot
+program keeps running.
 
 ## Actions and checks
 
-`run`, `runBefore`, `runAfter`, `runWhile` and `runOnFailure` also take plain methods, as the
-examples above do. An action (a Java `Runnable`, a Python callable, a C++ callable returning
-`void`) runs once and requires no subsystem.
+`run`, `runBefore`, `runAfter`, `runWhile` and `runOnFailure` also accept
+one-shot actions with no subsystem requirements: a Java `Runnable`, Python
+callable or C++ callable returning `void`.
 
 <LangOnly langs="java cpp">
 
-On `runBefore` and `runAfter`, a lambda that returns `boolean` (`bool` in C++) is a check, and
-it holds the robot until it returns true. On the other hooks the returned value is ignored.
+On `runBefore` and `runAfter`, a `boolean` lambda (`bool` in C++) waits
+until it returns true. Other hooks ignore the return value.
 
 </LangOnly>
 
 <LangOnly langs="java">
 
-`() -> intake.hasPiece()` waits for a piece, and `() -> { intake.start(); }` runs once. A
-lambda that returns some other value, like `() -> motor.setControl(request)`, runs once and
-the value is dropped.
-
-A method or lambda that returns a command is called when the hook starts, and every hook
-except `runWhile` takes one. List the subsystems its command needs after it, as in
-`.run(0.8, superstructure::shootCommand, superstructure)`. If the command needs a subsystem
-that isn't listed, the auto ends and the `[Tempo]` line says which subsystem to declare.
-
-</LangOnly>
-
-<LangOnly langs="python">
-
-Python treats every plain callable as an action, even one that returns a `bool`. Write a
-check as `run_after(wait_until=check)` or `wait_until(check)`.
-
-A callable that returns a command is called when the hook starts, and every hook except
-`run_while` takes one. List the subsystems its command needs, as in
-`.run(0.8, superstructure.shoot_command, requirements=[superstructure])`. If the command
-needs a subsystem that isn't listed, the auto ends and the `[Tempo]` line says which subsystem
-to declare.
-
-</LangOnly>
-
-An action can be bound to a [robot extension](/robot-code/extensions/#inferring-it-from-commands)
-with `Tempo.commands().bind(...)`. The binding matches that exact object, so store the action in
-a field and pass the same one to the route.
-
-<LangOnly langs="java">
-
-In Java, writing a method reference such as `arm::deploy` twice isn't guaranteed to give the
-same object.
-
-</LangOnly>
-
-<LangOnly langs="cpp">
-
-In C++, make a reusable handle with `tempo::hooks::once(f)`.
+`() -> intake.hasPiece()` waits for a piece, and `() -> { intake.start(); }` runs once.
 
 </LangOnly>
 
@@ -349,9 +284,9 @@ In C++, make a reusable handle with `tempo::hooks::once(f)`.
 
 ## A Setlist as a hook
 
-A Setlist with no drive can be passed in place of the command to `run`, `runBefore`,
-`runAfter` and `runWhile`. One built with `new Setlist()` (`Setlist()` in Python,
-`tempo::Setlist()` in C++) doesn't show up on the auto chooser and can be reused.
+Pass a Setlist without a drive to `run`, `runBefore`, `runAfter` or
+`runWhile`. Use `new Setlist()` (`Setlist()` in Python, `tempo::Setlist()`
+in C++) to reuse it without listing it on the chooser.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -398,29 +333,21 @@ route.to(NET_SHOT).run_after(shot)   // stopped at the net
   </Fragment>
 </CodeTabs>
 
-Each time the hook starts, the Setlist runs from its first step. A window, `runWhile` or the end
-of the route interrupts it, and its `finallyDo` runs.
-
-A Setlist that drives can't be a hook. If you pass one, the route throws when it
-[freezes](/reference/api/composer/#freeze-and-errors) on its first use. Make the driving
-Setlist its own step with `.then(...)`.
+Each start runs the Setlist from its first step. If the window closes,
+the state goes false or the route ends, the Setlist is interrupted and
+its `finallyDo` runs.
 
 ## What a hook may require
 
 <span id="arrivewith-hand-the-arrival-to-a-drivetrain-command"></span>
 
-A hook can't require the drivetrain because the route already requires it, and the route
-fails to freeze if one does. To drive, use a Setlist `.then(...)` step, or hand the last
-stretch to a drivetrain command such as a vision align with
-[`arriveWith`](/robot-code/arrive-with/).
+A route fails to freeze if a hook requires the drivetrain. For a separate
+drive, use a Setlist `.then(...)` step. To finish a leg with a drivetrain
+command, use [`arriveWith`](/robot-code/arrive-with/).
 
-A hook also can't require a subsystem that a concurrent Setlist step (`parallel`, `race` or
-`deadline`) uses. A subsystem that a later step uses is fine. So is one that another hook on
-the same route uses, because the later hook takes it over when it starts.
-
-A route requires the drivetrain and every hook's subsystems. A
-[Setlist](/robot-code/setlists/) requires all of them for the whole auto, so default commands on
-those subsystems don't run until the auto ends.
+The route requires the drivetrain and every hook's subsystems. A
+[Setlist](/robot-code/setlists/) requires all of them for the whole auto,
+so their default commands wait until it ends.
 
 ## If it fails...
 
@@ -432,12 +359,13 @@ Run the drive as its own Setlist `.then(...)` step, or hand off the arrival with
 </Fail>
 <Fail symptom="A check ran once and the robot didn't wait" message="[Tempo] the run_after action returned True and ran once; a check that waits is written ..." href="#actions-and-checks" langs="python">
 
-Python treats a plain callable as an action, so write the check as `run_after(wait_until=check)` or `wait_until(check)`.
+Python treats a plain callable as an action. Use `run_after(wait_until=check)`
+or `wait_until(check)` to wait.
 
 </Fail>
 <Fail symptom="The robot waits at a waypoint until the auto ends" href="#wait-for-a-mechanism">
 
-A `waitUntil` check never came true, and `giveUpAfter` doesn't apply to it. Give the check a timeout.
+Give `waitUntil` its own timeout. `giveUpAfter` doesn't limit it.
 
 </Fail>
 </IfItFails>

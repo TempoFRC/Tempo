@@ -2,6 +2,7 @@
 // source, with its file and line and what it passes as the config. The setup
 // guide's drivetrain step and the Checks tab read this; nothing here writes.
 import type { Lang } from "../../planner/types";
+import { sourceMask } from "../../code/existing";
 import { desktopCodeReader, type CodeReader } from "../bindings/codeImport";
 import type { RobotConfig } from "../robot/robotStore";
 import { configureCalls, importsFor, noteConfigHolder, setupReference, type AllianceSlot, type ConfigArgument } from "./configureCall";
@@ -9,6 +10,8 @@ import type { ConfigHolder } from "./setupBlock";
 import type { CodeDestinations } from "./destinations";
 import { hasMarkedSetup } from "./oldSetup";
 import { fileLocation, placement } from "./where";
+import { findSourceDestinations, type SourceDestination } from "../sync/sourceDestinations";
+import { creationsIn, type FoundCreation } from "./autosCreation";
 
 export interface FoundCall {
   /** the file, relative to the folder scanned. */
@@ -22,6 +25,8 @@ export interface FoundCall {
   alliance: AllianceSlot;
   /** the import lines of its file that the check's names need. */
   imports?: string[];
+  /** the class whose constructor holds the call: creating one configures Tempo. */
+  holder?: string;
 }
 
 export interface ConfigureFacts {
@@ -32,6 +37,10 @@ export interface ConfigureFacts {
   marked: string[];
   /** the file that holds the config, relative to `root`, when it is a class of the team's. */
   own?: string;
+  /** where robot code creates the autos class, when Tempo writes the autos as a whole file. */
+  creations?: FoundCreation[];
+  /** functions that return a new instance of a class whose constructor makes a configure call (`FoundCall.holder`), as CTRE's `createDrivetrain` does. */
+  factories?: { path: string; name: string; creates: string }[];
 }
 
 const EXTENSIONS: Record<Lang, string[]> = { java: ["java"], python: ["py"], cpp: ["h", "hpp", "hh", "cpp", "cc", "cxx"] };
@@ -53,8 +62,13 @@ export async function scanConfigure(codebaseDir: string, lang: Lang, destination
   const home = placement("setup", lang, destinations);
   const connected = !!home?.connected;
   const setup = home && fileLocation(codebaseDir, lang, home);
-  const prefix = !setup || setup.root === root ? "" : setup.root.slice(root.length).replace(/^[\\/]+/, "").replace(/\\/g, "/");
-  const own = setup ? [prefix, setup.path].filter(Boolean).join("/") : null;
+  const relative = (location: { root: string; path: string }) =>
+    [location.root === root ? "" : location.root.slice(root.length).replace(/^[\\/]+/, "").replace(/\\/g, "/"), location.path].filter(Boolean).join("/");
+  const own = setup ? relative(setup) : null;
+  // a whole autos file declares a class robot code creates; the file itself is Tempo's.
+  const autos = placement("autos", lang, destinations);
+  const autosClass = autos?.spot === "file" ? autos.className : undefined;
+  const autosFile = autos ? relative(fileLocation(codebaseDir, lang, autos)) : null;
   // a class of the team's is read first: the call names the config by the class its file declares.
   let holder: ConfigHolder | null | undefined;
   if (home && setup && connected) {
@@ -63,21 +77,63 @@ export async function scanConfigure(codebaseDir: string, lang: Lang, destination
   }
   const reference = setupReference(lang, destinations, holder);
   const paths = only ?? (await reader.list(root, EXTENSIONS[lang])).slice(0, MAX_FILES);
-  const facts: ConfigureFacts = { root, calls: [], marked: [], ...(connected && own ? { own } : {}) };
+  const facts: ConfigureFacts = { root, calls: [], marked: [], ...(connected && own ? { own } : {}), ...(autosClass ? { creations: [] } : {}) };
+  const factories: NonNullable<ConfigureFacts["factories"]> = [];
   for (const path of paths) {
     // the generated setup file holds the config, not the call; a class of the team's that holds the config may hold the call too.
     if (path === own && !connected) continue;
     let source: string;
     try { source = await reader.read(root, path); } catch { continue; }
-    if (!/configure/.test(source)) continue;
     const file = path.split("/").at(-1)!;
+    if (autosClass && path !== autosFile && source.includes(autosClass)) {
+      for (const found of creationsIn(source, lang, autosClass)) facts.creations!.push({ path, file, ...found });
+    }
+    if (lang !== "cpp") factories.push(...factoriesIn(source, lang).map((found) => ({ path, ...found })));
+    if (!/configure/.test(source)) continue;
+    const text = source.replace(/\r\n?/g, "\n");
+    const destinations = findSourceDestinations(text, lang, "autos");
     for (const call of configureCalls(source, lang, reference)) {
-      const imports = call.alliance.kind === "check" ? importsFor(call.alliance.code, source.replace(/\r\n?/g, "\n"), lang) : [];
-      facts.calls.push({ path, file, line: call.line, config: call.config, alliance: call.alliance, ...(imports.length ? { imports } : {}) });
+      const imports = call.alliance.kind === "check" ? importsFor(call.alliance.code, text, lang) : [];
+      const holder = constructorHolding(text, destinations, call.start);
+      facts.calls.push({ path, file, line: call.line, config: call.config, alliance: call.alliance, ...(imports.length ? { imports } : {}), ...(holder ? { holder } : {}) });
     }
     if (hasMarkedSetup(source, lang)) facts.marked.push(path);
   }
+  const holders = new Set(facts.calls.flatMap((call) => call.holder ? [call.holder] : []));
+  const made = factories.filter((found) => holders.has(found.creates));
+  if (made.length) facts.factories = made;
   return facts;
+}
+
+/**
+ * The functions of Java or Python `source` that return a new instance of a
+ * class, named by the class: `return new Drive(...)`, `return Drive(...)`,
+ * each under the nearest function header before it.
+ */
+function factoriesIn(source: string, lang: Lang): { name: string; creates: string }[] {
+  const code = sourceMask(source.replace(/\r\n?/g, "\n"), lang).code;
+  const header = lang === "python" ? /\bdef\s+([A-Za-z_]\w*)\s*\(/g : /\b([A-Za-z_$][\w$]*)\s*\([^()]*\)\s*(?:throws\s+[\w$.,\s]+)?\{/g;
+  const heads = [...code.matchAll(header)].map((match) => ({ at: match.index, name: match[1] }));
+  const returned = lang === "python" ? /\breturn\s+(?:[A-Za-z_]\w*\s*\.\s*)*([A-Z]\w*)\s*\(/g : /\breturn\s+new\s+(?:[\w$]+\s*\.\s*)*([A-Z][\w$]*)\s*[(<]/g;
+  return [...code.matchAll(returned)].flatMap((match) => {
+    const head = heads.filter((entry) => entry.at < match.index).at(-1);
+    return head && head.name !== match[1] && !/^(?:if|for|while|switch|catch|synchronized|return)$/.test(head.name) ? [{ name: head.name, creates: match[1] }] : [];
+  });
+}
+
+/**
+ * The class whose constructor runs the code at `offset` of `text`: the
+ * constructor holds it, or a method of the class that a constructor of the
+ * class calls by name does.
+ */
+function constructorHolding(text: string, destinations: readonly SourceDestination[], offset: number): string | undefined {
+  const inside = destinations.find((entry) => entry.kind !== "class" && entry.bodyStart <= offset && offset < entry.bodyEnd);
+  if (!inside?.className) return undefined;
+  if (inside.kind === "constructor") return inside.className;
+  const name = /([A-Za-z_$][\w$]*)\s*\(/.exec(inside.label)?.[1];
+  const called = name && new RegExp(`\\b${name.replace(/[$]/g, "\\$&")}\\s*\\(`);
+  return called && destinations.some((entry) => entry.kind === "constructor" && entry.className === inside.className
+    && called.test(text.slice(entry.bodyStart, entry.bodyEnd))) ? inside.className : undefined;
 }
 
 /** a class's own config constant, which a call in that class may name with no class before it. */
@@ -124,7 +180,8 @@ export function callDiffers(cfg: AllianceFields, call: FoundCall): boolean {
 }
 
 /** The files a scan found something in, for the next scan to read alone. */
-export const scannedFiles = (facts: ConfigureFacts): string[] => [...new Set([...facts.calls.map((call) => call.path), ...facts.marked])];
+export const scannedFiles = (facts: ConfigureFacts): string[] => [...new Set([...facts.calls.map((call) => call.path), ...facts.marked,
+  ...(facts.creations ?? []).map((found) => found.path), ...(facts.factories ?? []).map((found) => found.path)])];
 
 export type ConnectionState =
   | { state: "connected"; call: FoundCall }

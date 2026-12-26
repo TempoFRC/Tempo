@@ -1,13 +1,14 @@
 ---
 title: GamePack
 description: Load a field, query its elements and geometry, and the rules for the pack's lifetime.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`Tempo.pack()` returns the active `GamePack` after configuration. It holds the field's
-dimensions, obstacles, terrain, regions and symmetry, loaded from a
-[game pack TOML](/reference/formats/game-pack-toml/) file.
+After configuration, use `Tempo.pack()` to query the active field's
+dimensions, elements and symmetry. To change the field, load a
+[game pack TOML](/reference/formats/game-pack-toml/) file or choose a bundled pack.
 
 ## Loading
 
@@ -41,19 +42,16 @@ auto pack = tempo::GamePack::bundled(tempo::GamePacks::kRebuilt2026);
   </Fragment>
 </CodeTabs>
 
-`Tempo.configure(...)` loads a pack from code first, then `tempo/game.toml` in the deploy folder, then
-the pack bundled for the WPILib year. The deploy file is `src/main/deploy/tempo/game.toml` in
-Java and C++ and `deploy/tempo/game.toml` in RobotPy. The bundled packs are listed in
-[Game packs](/concepts/game-packs/#how-the-robot-finds-it).
+`Tempo.configure(...)` uses the pack specified in code first, then
+`tempo/game.toml` in the deploy folder, then the WPILib year's default.
+Use `src/main/deploy/tempo/game.toml` in Java and C++, or
+`deploy/tempo/game.toml` in RobotPy. See [pack selection](/concepts/game-packs/#how-the-robot-finds-it)
+for bundled fields and how Tempo handles extra files.
 
 `GamePack.bundled("rebuilt-2026")` selects a bundled pack by id (`reefscape-2025` and
 `crescendo-2024` are the other two), and an unknown id throws. `Tempo.bundledGamePack()` returns
 the default bundled pack and ignores deploy files. Each load returns a new pack, and
 your code closes it when it's done ([Lifetime](#lifetime)).
-
-`game.toml` loads whenever it is in the folder. Other TOML files beside it are ignored, and a
-single TOML file with another name loads. Both cases print one warning, and startup
-continues:
 
 | Warning | Cause |
 |---|---|
@@ -81,10 +79,11 @@ A pack that fails to parse fails the load, and Tempo doesn't fall back to anothe
 A loaded pack goes in `withGamePack(...)` the same way, as in
 `withGamePack(GamePack.load(path))`. Every loader rejects input over 4 MiB (4,194,304 bytes).
 
+For a pack given as text in code, `{path}` in the load error reads `the supplied TOML`.
+
 ## Queries
 
-Element ids in the samples belong to the bundled REBUILT 2026 pack, and
-[Game packs](/concepts/game-packs/#how-the-robot-finds-it) lists them all.
+The examples query `hub` and `neutralZone` in the bundled REBUILT 2026 pack.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -137,6 +136,5 @@ in C++.
 - A pack your code loads is yours to close, unless you passed it to Tempo. Tempo
   closes a pack it was given.
 - Never close the pack `Tempo.pack()` returns.
-- A replaced pack stays open until every route build still reading it has finished.
 - In Java a `Replanner` keeps its pack open after your code closes the `GamePack`. In C++ the
   pack must outlive the `Replanner` ([Replanner](/reference/api/replanner/#building)).

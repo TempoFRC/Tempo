@@ -10,8 +10,9 @@
 .learn-header__count { color: var(--text-muted); font-size: var(--fs-small); white-space: nowrap; }
 .learn-header__spacer { flex: 1 1 auto; }
 
-/* the lesson list on the right of the stage. */
+/* the lesson list on the right of the stage, narrower while a lesson runs so the field keeps its width. */
 .learn-picker { display: flex; flex-direction: column; flex: 0 0 420px; width: 420px; min-height: 0; box-sizing: border-box; border-left: 1px solid var(--tempo-line); background: var(--tempo-panel); }
+.learn-picker[data-lesson-open] { flex-basis: 280px; width: 280px; }
 .learn-picker__head { flex: 0 0 auto; padding: 14px 16px 10px; border-bottom: 1px solid var(--tempo-line); }
 .learn-picker__head h2 { margin: 0 0 4px; color: var(--text-heading); font: var(--fw-semibold) var(--fs-lg)/1.3 var(--font-ui); }
 .learn-picker__head p { margin: 0; color: var(--text-muted); font-size: var(--fs-small); line-height: 1.45; }
@@ -30,10 +31,10 @@
 .learn-lesson__action { color: var(--text-muted); font: var(--fw-medium) var(--fs-small)/1 var(--font-ui); white-space: nowrap; }
 .learn-lesson[data-state="saved"] .learn-lesson__action { color: var(--tempo-accent); }
 
-/* the lesson pill at the top center of the stage. */
-.tutorial-pill { position: fixed; top: calc(var(--header-h) + 52px); left: calc((100vw - 420px) / 2); z-index: 130; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--tempo-line); border-radius: var(--radius-md); background: var(--tempo-panel); color: var(--text-heading); font-size: var(--fs-small); white-space: nowrap; }
+/* the lesson pill in the middle of the Learn header, clear of every screen's tool bars and tabs. */
+.tutorial-pill { position: fixed; top: calc(var(--header-h) / 2); left: 50%; z-index: 130; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 4px; border: 1px solid var(--tempo-line); border-radius: var(--radius-md); background: var(--tempo-panel); color: var(--text-heading); font-size: var(--fs-small); white-space: nowrap; }
 .tutorial-pill > span { padding-left: 8px; }
-.tutorial-pill[data-low] { top: auto; bottom: calc(var(--footer-h) + 12px); }
+.tutorial-pill[data-low] { top: auto; bottom: calc(var(--footer-h) + 12px); transform: translateX(-50%); }
 
 /* the shade over the window outside the field areas and the target, and the ring around the target. */
 .tutorial-dim { position: fixed; inset: 0; z-index: 125; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -76,7 +77,6 @@ body:has(.tutorial-coach) .calculation-hint__popup { z-index: 123; }
   .tutorial-editor .app-shell__middle { flex-direction: column; }
   .learn-picker { flex: 0 1 40%; width: auto; border-left: 0; border-top: 1px solid var(--tempo-line); }
   .learn-picker[data-lesson-open] { display: none; }
-  .tutorial-pill { left: 50%; }
   .tutorial-coach { left: 8px !important; top: auto !important; bottom: calc(var(--footer-h) + 8px); width: calc(100% - 16px); max-height: 37dvh; }
   .tutorial-coach h2 { font-size: var(--fs-md); }
   /* room to scroll the last rows of a stacked screen clear of the docked coach. */
@@ -84,4 +84,21 @@ body:has(.tutorial-coach) .calculation-hint__popup { z-index: 123; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tutorial-coach, .tutorial-coach__bar > span, .learn-lesson { transition: none; animation: none; }
+}
+
+.learn-picker__actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.learn-header__backup { display: flex; align-items: center; gap: 8px; }
+.learn-header__lessons { display: none; }
+.tutorial-editor .tutorial-reset .tempo-modal__backdrop { z-index: 145; }
+.tutorial-host__retry { margin-left: 20px; }
+
+@media (max-width: 899px) {
+  .tutorial-editor .app-shell__header { height: auto; min-height: var(--header-h); flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+  .learn-header__title { margin-left: 0; }
+  .learn-header__backup { flex: 1 0 100%; }
+  .learn-header__lessons { display: inline-flex; }
+  .app-shell__header:has(.learn-header__exit[data-lesson-active]) .learn-header__backup,
+  .app-shell__header:has(.learn-header__exit[data-lesson-active]) .learn-header__count,
+  .tutorial-pill { display: none; }
+  .tutorial-editor .tempo-home__projects { grid-auto-rows: max-content; align-content: start; }
 }

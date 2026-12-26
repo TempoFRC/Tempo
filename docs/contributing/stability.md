@@ -1,17 +1,16 @@
 # Stability and versioning
 
-Tempo's API and file-format compatibility contract starts at 1.0.0. Tempo follows
-[semantic versioning](https://semver.org/) from 1.0.
+Tempo follows [semantic versioning](https://semver.org/) for APIs and
+file formats starting with 1.0.0.
 
 ## Beta status
 
-The beta starts at 0.9.0 and uses plain `MAJOR.MINOR.PATCH` versions. A release
-with features bumps MINOR (0.9.0 -> 0.10.0), a fix-only release bumps PATCH
-(0.10.0 -> 0.10.1), and 1.0.0 is the full release. The 2027 artifacts append
-`-wpilib2027-<bundle>`.
+The beta starts at 0.9.0. Feature releases bump MINOR (0.9.0 -> 0.10.0)
+and fixes alone bump PATCH (0.10.0 -> 0.10.1). The 2027 artifacts append
+`-wpilib2027-<bundle>` to the `MAJOR.MINOR.PATCH` version.
 
-Before 1.0, API changes update the snapshots under `tests/fixtures/api/` in
-the same commit. The compatibility promises below start at 1.0.0.
+Before 1.0, a minor release can break compatibility. Commit API changes
+and their `tests/fixtures/api/` snapshots together.
 
 ## What is tracked
 
@@ -19,14 +18,12 @@ the same commit. The compatibility promises below start at 1.0.0.
   (plus `tempo.wpi` and `tempo.sim`), and the C++ headers under `tempo/`. All three share
   authoring semantics and file formats. Units, ownership, overloads, drivetrain
   wiring, and scheduler integration differ by language (see [wrappers.md](wrappers.md)).
-- File formats: `.tempo-auto` and the game-pack TOML vocabulary, documented on the
-  docs site under
-  [reference/formats](../../website/src/content/docs/reference/formats/).
+- File formats: `.tempo-auto` and the
+  [game-pack TOML vocabulary](../../website/src/content/docs/reference/formats/game-pack-toml.mdx).
 
-Maintainer review compares the committed snapshots with the wrappers' public
-declarations. The test suites compile and test the wrappers but do not diff
-the snapshots. A change ships with its snapshot update in the same commit. The
-details are in [pins-and-surfaces.md](pins-and-surfaces.md#api-surface-tracking).
+Compare the committed snapshots with the public declarations during
+review. The binding suites test the wrappers but don't diff the snapshots.
+See [API surface tracking](pins-and-surfaces.md#api-surface-tracking).
 
 ## What is not tracked
 
@@ -39,9 +36,9 @@ compatibility promise to external callers.
 
 ## Version meaning
 
-| Bump | Means | Consumer code |
+| Bump | Meaning after 1.0 | Consumer code |
 |------|-------|-----------|
-| MAJOR | A breaking API or format change (post-1.0) | May need edits; the old spelling is removed in the same release |
+| MAJOR | A breaking API or format change | May need edits; the old spelling is removed in the same release |
 | MINOR | New API or pack vocabulary was added | Keeps working unchanged |
 | PATCH | Fixes, performance, docs | Keeps working unchanged |
 
@@ -53,6 +50,5 @@ the docs, the examples and the code Tempo's GUI generates.
 
 ## Pre-release builds
 
-The vendordep build accepts hosting URLs as properties, but it does not publish
-a site or make a beta build a public release. Version 1.0 starts the stability
-contract above.
+The vendordep build accepts hosting URLs as properties. It doesn't publish
+a site or turn a beta build into a public release.

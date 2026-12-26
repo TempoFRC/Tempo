@@ -62,7 +62,8 @@ const auto: AutoProject = {
 beforeEach(() => {
   localStorage.clear();
   setWorkspaceActivity("workspace");
-  useSettingsStore.setState({ ...useSettingsStore.getInitialState(), defaultLang: "java" }, true);
+  // a robot project is open, so the Code screen shows the autos file and its diagnostics.
+  useSettingsStore.setState({ ...useSettingsStore.getInitialState(), defaultLang: "java", codebaseDir: "/team/Robot/src/main/java" }, true);
   useProjectStore.setState({ paths: { [path.id]: path }, autos: { auto, child }, hydrated: true });
   useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT), hydrated: true });
   useBindingsStore.setState(useBindingsStore.getInitialState(), true);

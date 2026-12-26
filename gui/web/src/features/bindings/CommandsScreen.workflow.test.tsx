@@ -9,6 +9,7 @@ import { useProjectStore } from "../../workspace/projectStore";
 import { DEFAULT_ROBOT, useRobotStore } from "../robot/robotStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { CommandsScreen } from "./CommandsScreen";
+import { COLLECT_BALLS } from "../../code/testFixtures";
 
 vi.mock("../robot/RobotDiagram", () => ({ RobotDiagram: ({ extension }: { extension: unknown }) => <output data-testid="extension-preview">{JSON.stringify(extension)}</output> }));
 
@@ -234,4 +235,44 @@ it.each(["java", "python", "cpp"] as const)("keeps reserved and malformed %s nam
     fireEvent.submit(screen.getByRole("form", { name: "New command" }));
     expect(useBindingsStore.getState().bindings.commands).toEqual([]);
   }
+});
+
+describe("command names and path aliases", () => {
+  const intake = { id: "intake", label: "Intake", effect: { kind: "none" as const }, driveOwnership: "none" as const,
+    codeRefs: { java: "intake()", python: "intake()", cpp: "makeIntake" } };
+  const pathUsing = (name: string) => ({ ...structuredClone(COLLECT_BALLS), id: "p1", name: "P1",
+    waypoints: COLLECT_BALLS.waypoints.map((waypoint, index) => index === 1 ? { ...waypoint, events: [{ id: "e1", name, phase: "during" as const }] } : waypoint) });
+
+  it("refuses a new command named like the alias a path keeps for a renamed command", () => {
+    useBindingsStore.setState({ bindings: { version: 1, commands: [intake], sensors: [] } });
+    useProjectStore.setState({ paths: { p1: pathUsing("Intake") } });
+    openCommands("intake");
+    const view = render(<CommandsScreen />);
+    fireEvent.change(screen.getByLabelText("Command label"), { target: { value: "Grab" } });
+    view.unmount();
+    expect(useBindingsStore.getState().bindings.commands[0]).toMatchObject({ label: "Grab", name: "Intake" });
+    draft();
+    fireEvent.change(screen.getByLabelText("Command label"), { target: { value: "Intake" } });
+    fireEvent.change(screen.getByLabelText("Java code name"), { target: { value: "spinUp()" } });
+    expect(screen.getByRole("status")).toHaveTextContent("This name is already used by another command.");
+    expect(submit()).toBeDisabled();
+    fireEvent.submit(screen.getByRole("form", { name: "New command" }));
+    expect(useBindingsStore.getState().bindings.commands.map((command) => command.label)).toEqual(["Grab"]);
+  });
+
+  it("keeps a rename to a name in use out of Library until the name is free", () => {
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [intake,
+      { ...intake, id: "grab", label: "Grab", name: "Feed", codeRefs: { java: "grab()", python: "grab()", cpp: "makeGrab" } }] } });
+    openCommands("intake");
+    render(<CommandsScreen />);
+    for (const taken of ["Grab", "Feed", " "]) {
+      fireEvent.change(screen.getByLabelText("Command label"), { target: { value: taken } });
+      expect(screen.getByLabelText("Command label")).toHaveValue(taken);
+      expect(screen.getByRole("status")).toHaveTextContent(taken.trim() ? "already used" : "name is required");
+      expect(useBindingsStore.getState().bindings.commands[0].label).toBe("Intake");
+    }
+    fireEvent.change(screen.getByLabelText("Command label"), { target: { value: "Grabber" } });
+    expect(useBindingsStore.getState().bindings.commands[0].label).toBe("Grabber");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });

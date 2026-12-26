@@ -2,10 +2,15 @@
    and the items of the way here that open in the panel when picked. */
 .waypoint-panel .path-properties__fields, .waypoint-panel { display: flex; flex-direction: column; min-width: 0; }
 .waypoint-panel__group { display: flex; flex-direction: column; }
+/* Needs attention prints one line per issue, a space apart so each reads as its own. */
+.waypoint-panel [data-section="attention"] .isec__error + .isec__error { margin-top: var(--space-4); }
 .waypoint-panel__pair { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.waypoint-panel__pair > * { width: 64px; min-width: 0; }
+/* an X or Y field: its letter, then a box that shows a length to three decimals ("-16.541") beside its unit. */
+.waypoint-panel__pair > * { width: 96px; min-width: 0; }
 .waypoint-panel__value { color: var(--text-muted); font: var(--fs-small)/1.3 var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
 .waypoint-panel__inline { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+/* an arrival tolerance's position error and rotation error on one line, each box with its unit after it. */
+.waypoint-panel__tolerance { gap: var(--space-6); }
 .waypoint-panel__item {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 32px;
   padding: 0 8px; margin: 0 -8px; box-sizing: content-box; border: 0; border-radius: var(--radius-md);

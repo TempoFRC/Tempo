@@ -15,13 +15,13 @@ import { commandFlashes, type CommandFlash } from "./path/commandFlash";
 import { buildPathTimeline, type AutoTimeline } from "../features/autos/playbackTimeline";
 import { createPlaybackClock, createPlaybackFramePlayer } from "./path/playback";
 import { usePlaybackPrefs } from "../components/playback/playbackPrefs";
-import { fieldBounds, type FieldTransform } from "./view/transform";
+import type { FieldTransform } from "./view/transform";
 import { fieldFrame } from "./view/fieldFrame";
 import { pathTransform, usePathAllianceView, viewHeading, viewMoves } from "./view/allianceView";
 import { coordinateOrigin, pointInAlliance, type AuthoringAlliance } from "../planner/allianceFrame";
 import { useFieldView, type FieldViewSession } from "./view/useFieldView";
 import { FieldViewport } from "./view/FieldViewport";
-import { hitTestWaypoint, hitTestSegment, hitTestRotMarker } from "./input/hitTest";
+import { hitTestWaypoint, hitTestSegment, hitTestRoute, hitTestRotMarker } from "./input/hitTest";
 import { resolvePointerDown, type Hits } from "./input/interaction";
 import { pointRadiusPx, hitRadiusPx, ringRadiusPx } from "./input/canvasMetrics";
 import { snapToCandidates, shouldSnap, type SnapGuide } from "./input/snap";
@@ -66,10 +66,11 @@ import { DRAG_SLOP, bandGripAt, bandGrips, draggedLegs, draggedShape, drawMoveGr
 /**
  * the waypoint in hand, or one end of a waypoint's bias handles. A bias drag
  * never moves the waypoint, and opens its undo step at its first move, so a
- * press or a double-click that does not move adds none.
+ * press or a double-click that does not move adds none. `id` is the held
+ * waypoint's, so a drag whose waypoint left its index lets go.
  */
-type Drag = { kind: "wp"; index: number }
-  | { kind: "bias"; index: number; end: BiasHandleEnd; moved: boolean; offset: { x: number; y: number }; ghost: Bias | null } | null;
+type Drag = { kind: "wp"; index: number; id: string | undefined }
+  | { kind: "bias"; index: number; id: string | undefined; end: BiasHandleEnd; moved: boolean; offset: { x: number; y: number }; ghost: Bias | null } | null;
 /**
  * a rotation marker slid along its leg against the plan it was placed on: a
  * rotation target whole ("along"), or one end of an aim's window. The store
@@ -88,7 +89,9 @@ type MarkerDrag = {
  * first move past DRAG_SLOP, so a press that does not move places the tool's
  * default zone or only selects.
  */
-type ZoneDrag = { pointerId: number; pathId: string | null; pressPx: [number, number]; started: boolean } & (
+type ZoneDrag = { pointerId: number; pathId: string | null; pressPx: [number, number]; started: boolean;
+  /** the avoid zones as the drag last left them: an avoid zone is held by its index, which another edit can move. */
+  avoid: readonly unknown[] } & (
   | { kind: "draw"; tool: "avoid" | "keepIn" | "speed"; anchor: { x: number; y: number }; press: { x: number; y: number }; leg: number; keep: boolean;
       made: ShapedZoneRef | string | null }
   | { kind: "shape"; ref: ShapedZoneRef; part: ZonePart; original: ZoneShape; grab: { x: number; y: number } }
@@ -342,8 +345,6 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
   const fieldRef = useRef<HTMLCanvasElement>(null);
   const dragRef = useRef<Drag>(null);
   const pathId = useEditorStore((s) => s.pathId);
-  const fieldLen = useEditorStore((s) => s.fieldLen);
-  const fieldWid = useEditorStore((s) => s.fieldWid);
   // a drag frame or a plan landing changes only what the canvas draws, which
   // its frame loop reads from the store, so neither renders the component.
   const anyPoints = useEditorStore((s) => s.waypoints.length > 0 || (s.plan?.count ?? 0) > 0);
@@ -372,7 +373,8 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
       : result;
   }, [allianceView, anyPoints]);
   const packFrame = useMemo(() => fieldFrame({ ...allianceView.geometry, origin: coordinateOrigin(allianceView.geometry) }), [allianceView.geometry]);
-  const view = useFieldView(ref, { documentKey: viewDocumentKey ?? pathId, fieldLen: viewField?.fieldLen ?? fieldLen, fieldWid: viewField?.fieldWid ?? fieldWid,
+  const { fieldLen, fieldWid } = viewField ?? allianceView.geometry;
+  const view = useFieldView(ref, { documentKey: viewDocumentKey ?? pathId, fieldLen, fieldWid,
     origin: packFrame.origin, blueEnd: packFrame.blueEnd, alliance: allianceView.view, points, session: viewSession });
   const transform = view.getTransform;
   /** the view's transform for the path's own coordinates. */
@@ -546,10 +548,13 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
     const hitsAt = (t: FieldTransform, px: number, py: number, dpr: number): Hits => {
       const st = st0();
       const rot = hitTestRotMarker(rotMarkers(st).filter((m) => m.kind !== "aim"), t, px, py, hitRadiusPx("rotMarker", t, dpr));
+      // a leg is where the field draws it: the plan once there is one, the straight lines before.
+      const drawn = routeFor(st);
       return {
         waypoint: rot != null && rot === st.selectedRot ? null : hitTestWaypoint(st.waypoints, t, px, py, hitRadiusPx("waypoint", t, dpr)),
         rot,
-        segment: hitTestSegment(st.waypoints, t, px, py, hitRadiusPx("segment", t, dpr)),
+        segment: drawn ? hitTestRoute(drawn.plan, drawn.wpIdx, t, px, py, hitRadiusPx("segment", t, dpr))
+          : hitTestSegment(st.waypoints, t, px, py, hitRadiusPx("segment", t, dpr)),
       };
     };
     const st0 = () => useEditorStore.getState();
@@ -695,7 +700,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
       const st = st0();
       st.setPlaying(false);
       const [fx, fy] = t.pxToField(px, py);
-      const base = { pointerId, pathId: st.pathId, pressPx: [px, py] as [number, number], started: false };
+      const base = { pointerId, pathId: st.pathId, pressPx: [px, py] as [number, number], started: false, avoid: st.avoidZones };
       if (grab.kind === "shape") {
         st.selectItem(grab.ref);
         zoneDrag = { ...base, kind: "shape", ref: grab.ref, part: grab.part, original: grab.shape, grab: { x: fx, y: fy } };
@@ -715,6 +720,8 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
       const drag = zoneDrag!;
       const st = st0();
       if (drag.pathId !== st.pathId) { finishZoneDrag(false); return; }
+      const holdsAvoid = (drag.kind === "shape" && drag.ref.kind === "avoid") || (drag.kind === "draw" && typeof drag.made === "object" && drag.made?.kind === "avoid");
+      if (holdsAvoid && st.avoidZones !== drag.avoid) { dropZoneDrag(); return; }
       const snap = zoneSnapper(e);
       if (!drag.started) {
         if (Math.hypot(px - drag.pressPx[0], py - drag.pressPx[1]) < DRAG_SLOP * dpr) return;
@@ -730,6 +737,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
         const { shape, guides } = draggedShape(drag.original, drag.part, drag.grab, { x: fx, y: fy }, snap);
         st.setActiveGuides(guides);
         writeZoneShape(drag.ref, shape);
+        drag.avoid = st0().avoidZones;
         return;
       }
       if (drag.kind === "draw" && drag.tool !== "speed") {
@@ -738,6 +746,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
         st.setActiveGuides(corner?.guides ?? []);
         if (drag.made == null) drag.made = addDrawnZone(drag.tool, rect, drag.leg);
         else if (typeof drag.made !== "string") writeZoneShape(drag.made, rect);
+        drag.avoid = st0().avoidZones;
         return;
       }
       // a speed zone covers whole legs: the leg the pointer is nearest picks them.
@@ -750,6 +759,16 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
       }
       const [first, last] = draggedLegs(drag.legs, drag.part, drag.pressLeg, spot.leg, st.waypoints.length - 1);
       writeSpeedLegs(drag.id, first, last);
+    };
+    /** lets go of a zone another edit moved from under the drag: what the drag did so far stays, as one undo step. */
+    const dropZoneDrag = () => {
+      const drag = zoneDrag;
+      zoneDrag = null;
+      if (!drag) return;
+      zoneHot = null;
+      interactionVersion++;
+      if (canvas.hasPointerCapture?.(drag.pointerId)) canvas.releasePointerCapture(drag.pointerId);
+      if (drag.started) st0().endGesture();
     };
     /**
      * ends the zone drag: kept as one undo step, or dropped with none. A zone
@@ -788,7 +807,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
       if (press && (tool === "avoid" || tool === "keepIn" || tool === "speed")) {
         const spot = tool === "avoid" ? null : routeSpotAt(st.plan, st.waypoints, fx, fy);
         if (tool === "avoid" || spot) {
-          zoneDrag = { kind: "draw", tool, pointerId: press.pointerId, pathId: st.pathId, pressPx: [px, py], started: false,
+          zoneDrag = { kind: "draw", tool, pointerId: press.pointerId, pathId: st.pathId, pressPx: [px, py], started: false, avoid: st.avoidZones,
             anchor: { x: fx, y: fy }, press: { x: fx, y: fy }, leg: spot?.leg ?? 0, keep, made: null };
           canvas.focus({ preventScroll: true });
           canvas.setPointerCapture?.(press.pointerId);
@@ -836,7 +855,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
         const shown = shownHandles(st, handle.index);
         const w = st.waypoints[handle.index];
         const [fx, fy] = t.pxToField(px, py);
-        dragRef.current = { kind: "bias", index: handle.index, end: handle.end, moved: false,
+        dragRef.current = { kind: "bias", index: handle.index, id: w?.id, end: handle.end, moved: false,
           offset: shown ? grabOffset(w, shown.bias, handle.end, { x: fx, y: fy }) : { x: 0, y: 0 }, ghost: shown?.ghost ? shown.bias : null };
         interactionVersion++;
         canvas.focus({ preventScroll: true });
@@ -935,13 +954,13 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
         const idx = after != null ? after + 1 : st0().waypoints.length - 1;
         st.select(idx);
         st.selectRot(null);
-        dragRef.current = { kind: "wp", index: idx };
+        dragRef.current = { kind: "wp", index: idx, id: st0().waypoints[idx]?.id };
         canvas.setPointerCapture?.(e.pointerId);
       } else if (action.kind === "insert") {
         st.beginGesture();
         const [fx, fy] = t.pxToField(px, py);
         st.insertWaypoint(action.afterIndex, fx, fy);
-        dragRef.current = { kind: "wp", index: action.afterIndex + 1 };
+        dragRef.current = { kind: "wp", index: action.afterIndex + 1, id: st0().waypoints[action.afterIndex + 1]?.id };
         canvas.setPointerCapture?.(e.pointerId);
       } else if (action.kind === "select" && onLine) {
         st.select(action.index);
@@ -950,7 +969,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
         st.beginGesture();
         st.select(action.index);
         st.selectRot(null);
-        dragRef.current = { kind: "wp", index: action.index };
+        dragRef.current = { kind: "wp", index: action.index, id: st.waypoints[action.index]?.id };
         canvas.setPointerCapture?.(e.pointerId);
       } else if (action.kind === "select-rot") {
         st.select(null);
@@ -1063,6 +1082,14 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
           : target?.kind === "leg" ? { kind: "wp" as const, index: target.index }
           : null,
         );
+        return;
+      }
+      // a waypoint deleted mid-drag leaves another at its index: the drag lets go, keeping what it did as one undo step.
+      if (drag.id !== undefined && st.waypoints[drag.index]?.id !== drag.id) {
+        dragRef.current = null;
+        if (drag.kind === "wp" || drag.moved) st.endGesture();
+        canvas.style.cursor = "default";
+        interactionVersion++;
         return;
       }
       if (drag.kind === "bias") {
@@ -1184,7 +1211,8 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
       const { flash } = playback;
       const accent = theme.colors.selection;
       // the field's art dims while a route is drawn over it: a plan, or the chords between two waypoints.
-      const fieldChanged = field.draw(W, H, base, st.fieldLen, st.fieldWid, dpr, st.waypoints.length >= 2 || underlayRef.current != null);
+      const fieldChanged = field.draw(W, H, base, base.maxX - base.minX, base.maxY - base.minY, dpr,
+        st.waypoints.length >= 2 || underlayRef.current != null);
       const inputs = [st, rc, settings, commands, theme, flash.alpha, flash.color, resizeVersion, interactionVersion, shownFrom, layer, flagRef.current, runRef.current, colorRef.current,
         W, H, dpr, base.scale, ...base.fieldToPx(0, 0)];
       if (!fieldChanged && inputs.every((value, index) => Object.is(value, rendered[index]))) {
@@ -1279,7 +1307,7 @@ export function CanvasStage({ viewAlliance, underlay, startFlag: flag = false, r
 
       // snap guides: the alignment the in-flight drag locked onto. Drawn under
       // the markers so the dragged dot stays on top.
-      drawSnapGuides(ctx, t, st.activeGuides, fieldBounds(st.fieldLen, st.fieldWid, coordinateOrigin(viewRef.current.geometry)), dpr,
+      drawSnapGuides(ctx, t, st.activeGuides, base, dpr,
         theme.colors.rotation, ringRadiusPx("waypoint", t, dpr) + 2 * dpr);
 
       // the zones' grips, under the waypoints: the selected zone's resize and

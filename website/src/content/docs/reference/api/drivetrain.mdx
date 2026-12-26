@@ -1,11 +1,14 @@
 ---
 title: Drivetrain
 description: ModuleConfigs, MecanumConfigs and TankConfigs, with units, defaults, ranges and the errors each raises.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-A config takes one drivetrain: `withModule(...)`, `withTank(...)` or `withMecanum(...)`.
+Choose one drivetrain: [swerve](#swerve) with `withModule(...)`,
+[tank](#tankconfigs) with `withTank(...)` or
+[mecanum](#mecanumconfigs) with `withMecanum(...)`.
 
 <span id="temposwerveconfig" />
 
@@ -18,12 +21,14 @@ A config takes one drivetrain: `withModule(...)`, `withTank(...)` or `withMecanu
 | `withModuleOffsets(frontLeft, frontRight, backLeft, backRight)`, `withModuleOffsets(Translation2d[])` | `with_module_offsets(...)` | m, robot frame | Required to derive limits |
 | `withLag(s)`, `withLag(Time)` | `with_lag(s)` | s | The calibrated lag, else an estimate ([Follower latency](#follower-latency)) |
 
-Speed and acceleration are derived from the module, mass and offsets
-([Swerve drive](/robot-code/swerve-drive/)). A swerve config without mass or offsets needs
-`withLimits` with both `maxVelocity` and `maxAcceleration`, and without offsets it also needs
-`withFrame` or `withFootprint`. Turn rate and turn acceleration are set in
-[`LimitsConfigs`](/reference/api/limits/). `withLag` takes zero (no lead) or more, or a plain SI
-supplier, and a negative or non-finite value throws.
+Tempo derives [swerve limits](/robot-code/swerve-drive/) from the module,
+mass and offsets. If either mass or offsets are missing, set both
+`maxVelocity` and `maxAcceleration` in [`LimitsConfigs`](/reference/api/limits/).
+Without offsets, also set `withFrame` or `withFootprint`.
+
+Set turn rate and angular acceleration in `LimitsConfigs`. `withLag` takes
+a nonnegative finite delay or an SI supplier. Zero disables the lead;
+negative and non-finite values throw.
 
 ### Follower latency
 
@@ -59,9 +64,14 @@ calibrated latency keeps its feedforward lead.
 
 ## ModuleConfigs
 
-A module starts from a preset, `SDS.MK5n(gear, motor, statorLimit)` or
-`SDS.MK5n(gear, motor, statorLimit, supplyLimit)`, or from `new ModuleConfigs()`. Each
-value is a plain SI number or a WPILib unit.
+Start from a preset such as `SDS.MK5n(gear, motor, statorLimit)` or from
+`new ModuleConfigs()`. To set both current limits, use
+`SDS.MK5n(gear, motor, statorLimit, supplyLimit)`. Values with units accept
+SI numbers or WPILib measures.
+
+For [2027 motor imports](/getting-started/wpilib-years/), use
+`org.wpilib.math.system.DCMotor` in Java and `from wpimath import DCMotor`
+in Python. RobotPy 2027 alpha-7 and later use `DCMotor.kraken_x60_foc(1)`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -135,6 +145,20 @@ A `topSpeed` you set stays the same when you change the motor, ratio or wheel ra
 startup Tempo warns when the losses it estimates from `topSpeed` are 70 percent or more of
 the drive current limit ([Swerve drive](/robot-code/swerve-drive/#limits-tempo-derives)).
 
+<span id="net-wheel-force"></span>
+
+Net wheel force is worked out from the motor model at zero speed:
+
+```text
+net wheel force = motors * ratio * (motor torque at the current limit - 0.15 * loss torque) / wheel radius
+```
+
+`motors` counts every drive motor on the robot, and `ratio` is the gear ratio.
+
+The loss comes from `topSpeed`. A motor that only reaches `topSpeed` at 12 V, below its free
+speed, is drawing current at that speed, and Tempo counts that current as drivetrain loss. A
+launch from rest pays 15 percent of it and the rest grows with speed.
+
 `cof`, `topSpeed`, `statorCurrentLimit` and `supplyCurrentLimit` also take a plain SI supplier
 ([Live tuning](/robot-code/live-tuning/)). Preset arguments stay numbers or units.
 
@@ -203,8 +227,6 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
 
 - Strafe efficiency is the sideways speed a pure strafe reaches over the speed
   commanded, so a sideways speed `vy` costs `vy / e` of wheel speed.
-- The margin scales the trajectory's velocity and acceleration by `1 - margin`, for
-  battery sag and roller slip.
 - Wheel offsets are in the robot frame with +x forward and +y left, and they go in the
   order front left, front right, back left, back right. Java takes four
   `Translation2d`, Python takes four `(x, y)` pairs or `Translation2d`, and C++ takes
@@ -212,9 +234,8 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
 - The turn radius is the largest `abs(x) + abs(y)` over the wheels, in meters. A built
   Java config returns it from `mecanum().turnRadiusM()`, which is null without offsets.
   Without offsets the planner uses the largest
-  `abs(x) + abs(y)` over the footprint's corners. The corners are farther out than the
-  wheels, so turns are then planned slower than the real wheels need.
-- `maxVelocity` is the speed driving straight forward. The fastest wheel runs at
+  `abs(x) + abs(y)` over the footprint's corners.
+- The fastest wheel runs at
   `abs(vx) + abs(vy) / e + radius * abs(omega)`, where `radius` is the turn radius. The
   plan keeps that wheel speed within `maxVelocity`, so strafing, diagonals and turning
   while driving run slower. Acceleration is shared the same way.

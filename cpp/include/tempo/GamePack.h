@@ -19,7 +19,9 @@ namespace detail { class TempoSimulator; class AimEvaluator; }
 /// double free. Load once at startup and keep it alive for the robot lifetime.
 class GamePack {
 public:
-    /// Load a registered pack independently of deploy files.
+    /// Load a registered pack independently of deploy files. It measures from the
+    /// same origin as the poses of the WPILib this library is built for: the field
+    /// center from WPILib 2027 beta 1 on, and the blue corner before it.
     static GamePack bundled(GamePacks::Id pack);
     static GamePack bundled(std::string_view id);
 

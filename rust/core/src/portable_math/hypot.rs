@@ -3,7 +3,7 @@
 // MIT license; see rust/core/LICENSES/core-math.txt.
 
 use super::fast_two_sum;
-use super::fma::{fma, prod_err};
+use super::fma::{fma, square_err};
 
 /// the length of the vector (`x`, `y`), correctly rounded
 pub fn hypot(x: f64, y: f64) -> f64 {
@@ -51,10 +51,12 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     yd = yd.wrapping_add(off as u64);
     let x = f64::from_bits(xd);
     let y = f64::from_bits(yd);
+    // `x` is in [1, 2) and `y` at least 2^-27, so each square's error comes
+    // from one split
     let x2 = x * x;
-    let dx2 = prod_err(x, x, x2);
+    let dx2 = square_err(x, x2);
     let y2 = y * y;
-    let dy2 = prod_err(y, y, y2);
+    let dy2 = square_err(y, y2);
     let r2 = x2 + y2;
     let ir2 = 0.5 / r2;
     let dr2 = ((x2 - r2) + y2) + (dx2 + dy2);
@@ -62,7 +64,7 @@ pub fn hypot(x: f64, y: f64) -> f64 {
     let rsqrt = th * ir2;
     // th^2 - r2 with one rounding: pth - r2 is exact (Sterbenz)
     let pth = th * th;
-    let dz = dr2 - ((pth - r2) + prod_err(th, th, pth));
+    let dz = dr2 - ((pth - r2) + square_err(th, pth));
     let tl = rsqrt * dz;
     let (th, tl) = fast_two_sum(th, tl);
     let mut thd = th.to_bits();

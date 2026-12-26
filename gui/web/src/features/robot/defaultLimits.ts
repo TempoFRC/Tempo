@@ -35,6 +35,11 @@ export function migrateDefaultLimits(stored: Partial<DefaultPathLimits>, config:
   return { maxV: values.maxV, maxA: values.maxA, maxC: values.maxC, autoPathLimits };
 }
 
+/**
+ * The default path limits as Robot Configuration shows them and code generation writes them:
+ * a custom limit as entered, a calculated one from the hardware alone. Paths plan with
+ * `plannedPathLimits` (runtimeLimits.ts), the robot's Speed.FULL.
+ */
 export function defaultPathLimits(settings: DefaultPathLimits, config: RobotConfig) {
   const source = calculatedPathLimits(settings.autoPathLimits);
   if (!source.maxV && !source.maxA && !source.maxC) return quantizeDocument({ maxV: settings.maxV, maxA: settings.maxA, maxC: settings.maxC });
@@ -69,27 +74,4 @@ export function importedPathLimits(stated: Partial<Record<LimitKey, number>> | u
   const autoPathLimits = { maxV: calculated("maxV"), maxA: calculated("maxA"), maxC: calculated("maxC") };
   const value = (key: LimitKey) => autoPathLimits[key] || held.includes(key) ? settings[key] : stated![key]!;
   return { maxV: value("maxV"), maxA: value("maxA"), maxC: value("maxC"), autoPathLimits };
-}
-
-/** a custom limit as robot code plans it: at or below the hardware estimate as entered, above
- *  it up to the drivetrain's ceiling from simple physics (`DerivedConstraints.ceilings`), the
- *  core's drive_model::speed_limits. Without a drive model the ceiling is infinite. */
-export function withinCeiling(value: number, estimate: number, ceiling: number): number {
-  return value > estimate * (1 + 1e-9) ? Math.min(value, Math.max(ceiling, estimate)) : Math.min(value, estimate);
-}
-
-/** the default path limits paths plan with: `defaultPathLimits` with each custom limit held
- *  within the drivetrain's ceiling, as robot code's Speed.FULL holds it. The authored values
- *  `defaultPathLimits` gives are the ones code generation writes. */
-export function plannedPathLimits(settings: DefaultPathLimits, config: RobotConfig) {
-  const source = calculatedPathLimits(settings.autoPathLimits);
-  const limits = defaultPathLimits(settings, config);
-  if (source.maxV && source.maxA && source.maxC) return limits;
-  const derived = deriveConstraints(config);
-  const { ceilings } = derived;
-  return quantizeDocument({
-    maxV: source.maxV ? limits.maxV : withinCeiling(limits.maxV, derived.velocityLimitMps, ceilings.velocityMps),
-    maxA: source.maxA ? limits.maxA : withinCeiling(limits.maxA, derived.maxAccelerationMps2, ceilings.accelerationMps2),
-    maxC: source.maxC ? limits.maxC : withinCeiling(limits.maxC, derived.maxCentripetalMps2, ceilings.centripetalMps2),
-  });
 }

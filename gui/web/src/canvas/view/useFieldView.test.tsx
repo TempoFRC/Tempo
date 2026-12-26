@@ -86,6 +86,9 @@ describe("field view controls", () => {
     expect(screen.getByRole("button", { name: "Pan" })).toHaveAttribute("title", "Pan (Space)");
     expect(screen.getByRole("button", { name: "Fit path" })).toHaveAttribute("title", "Fit path (0)");
     expect(screen.getByRole("button", { name: "Game pack overlays" })).toHaveAttribute("title", "Show obstacles, terrain and regions");
+    // the accent fill follows data-tool, and no view control is a tool: pressed, each takes the neutral toggle fill.
+    expect(screen.getByRole("button", { name: "Game pack overlays" })).toHaveAttribute("aria-pressed", "true");
+    expect(bar.querySelector("[data-tool]")).toBeNull();
   });
 
   it("toggles fullscreen on the field and follows the document leaving it", () => {

@@ -19,6 +19,8 @@ export interface BundledVendordeps {
   version: string;
   /** the robotpy-tempo version a RobotPy project pins; see `wheelVersion`. */
   pythonVersion: string;
+  /** the stable WPILib version Tempo.json builds against. */
+  wpilib2026Version: string;
   /** the 2027 bundle a build makes when none is named. */
   defaultBundle: string;
   /** each 2027 bundle: the WPILib version it is built against and its descriptor's file name. */
@@ -38,6 +40,7 @@ const required = (text: string, pattern: RegExp, what: string) => {
 /** The vendordep lines java/build.gradle defines, and the descriptors `dist` holds for them. */
 export function readVendordeps(gradle: string, dist: string): Omit<BundledVendordeps, "pythonVersion"> {
   const version = required(gradle, /def tempoBaseVersion = .*?\?: '([^']+)'/, "tempoBaseVersion");
+  const wpilib2026Version = required(gradle, /def wpilib2026Version = '([^']+)'/, "wpilib2026Version");
   const defaultBundle = required(gradle, /def wpilib2027BundleId = .*?\?: '([^']+)'/, "wpilib2027BundleId");
   const uuid2026 = required(gradle, /def tempoVendordepUuid = '([^']+)'/, "tempoVendordepUuid");
   const table = required(gradle, /def wpilib2027Bundles = \[([\s\S]*?)\n\]/, "wpilib2027Bundles");
@@ -70,7 +73,7 @@ export function readVendordeps(gradle: string, dist: string): Omit<BundledVendor
       if (entry.startsWith("vendordep") && !lines.some((line) => line.dir === entry)) skipped.push(`${entry}: not a line in build.gradle`);
     }
   }
-  return { version, defaultBundle,
+  return { version, wpilib2026Version, defaultBundle,
     bundles: rows.map(({ id, wpilibVersion, fileName }) => ({ id, wpilibVersion, fileName })), descriptors, skipped };
 }
 
@@ -134,7 +137,7 @@ export function tempoVendordeps(repo: string): Plugin {
       const pythonVersion = wheelVersion(pythonRelease(readFileSync(pyprojectPath, "utf8")), process.env.TEMPO_WHEEL_VERSION,
         existsSync(lastDropPath) ? readFileSync(lastDropPath, "utf8") : null, ignored);
       for (const reason of ignored) this.warn(`robotpy-tempo version left out of the GUI build: ${reason}`);
-      const carried = { version: data.version, pythonVersion, defaultBundle: data.defaultBundle,
+      const carried = { version: data.version, pythonVersion, wpilib2026Version: data.wpilib2026Version, defaultBundle: data.defaultBundle,
         bundles: data.bundles, descriptors: data.descriptors };
       return `export default ${JSON.stringify(carried)};`;
     },

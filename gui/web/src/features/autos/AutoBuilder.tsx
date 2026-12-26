@@ -8,13 +8,14 @@ import { useLeaveGuard } from "../../app/leaveGuard";
 import { activateDocument, useEditorDocument } from "../../app/editorDocuments";
 import { selectDragging, useEditorStore } from "../paths/pathEditorStore";
 import { connectorWarning } from "../paths/planWarnings";
-import { useProjectStore } from "../../workspace/projectStore";
+import { projectSaveLabel, useProjectStore } from "../../workspace/projectStore";
 import { plannedPlan, useAutoEditorStore, type PlanWrite } from "./autoEditorStore";
 import { createPlanMemo, planInputsKey, type PlanOutcome } from "./planMemo";
-import { plannedPathLimits } from "../robot/defaultLimits";
+import { plannedPathLimits } from "../robot/runtimeLimits";
 import { useRobotStore } from "../robot/robotStore";
 import { drivetrainPlanInputs } from "../robot/mecanum";
 import { useSettingsStore } from "../settings/settingsStore";
+import { autosRegister } from "../robotCode/destinations";
 import { AutoCodeMode } from "./AutoCodeMode";
 import { AutoCanvas } from "../../canvas/AutoCanvas";
 import type { FieldViewSession } from "../../canvas/view/useFieldView";
@@ -93,6 +94,7 @@ const PASS_ABANDON_MS = 5000;
 export function AutoBuilder() {
   const [viewSession] = useState<FieldViewSession>(() => ({}));
   const [mode, setMode, codeRequest] = useEditorMode("auto");
+  const saving = useProjectStore((s) => s.saving.autos);
   const [unrouted, setUnrouted] = useState(false);
   const [planWarnings, setPlanWarnings] = useState<string[]>([]);
   const [planning, setPlanning] = useState(false);
@@ -189,11 +191,16 @@ export function AutoBuilder() {
   // what the load left out of the saved auto shows on the steps it concerns, beside what validation finds.
   // Messages name steps in the editor's names, so Simple names rebuilds them.
   const simpleNames = useSettingsStore((s) => s.simpleNames);
+  // autos on the chooser register by name, which two autos can't share.
+  const chooser = useSettingsStore((s) => autosRegister(s.robotCode[s.defaultLang], s.defaultLang));
+  // a drive's own command is noted where its footprint gives the run other legs than the path's, which the preview plans with.
+  const footprintEffects = useMemo(() => buildEffectMap(bindingCommands, robot.extensions ?? []), [bindingCommands, robot.extensions]);
   const issues = useMemo(() => auto && routeLookup ? [...validateAuto(auto.root, {
     ...routeLookup, language: defaultLang, setlistName: (setlistId) => autos[setlistId]?.name,
-    composerPath: (composerId) => paths[composerId], sensors,
+    composerPath: (composerId) => paths[composerId], sensors, effects: footprintEffects,
+    ...(chooser ? { registeredAutos: Object.values({ ...autos, [auto.id]: auto }) } : {}),
   }), ...loadNoteIssues(auto.id).filter((note) => findNode(auto.root, note.nodeId) != null)] : [],
-  [auto, routeLookup, robot, autos, paths, sensors, defaultLang, simpleNames]);
+  [auto, routeLookup, robot, autos, paths, sensors, defaultLang, simpleNames, chooser, footprintEffects]);
   // the Code tab counts what stops the code; each step's own show in its Needs attention.
   const blockerCount = useMemo(() => countIssues(codeExportBlockers(issues)), [issues]);
   const routeSummary = useMemo(() => {
@@ -231,6 +238,15 @@ export function AutoBuilder() {
     const h = setTimeout(() => useAutoEditorStore.getState().save(), AUTOSAVE_MS);
     return () => clearTimeout(h);
   }, [dirty, auto]);
+
+  // a page closed or reloaded inside the autosave delay writes the pending edits first,
+  // a Code view's buffered text among them.
+  useEffect(() => {
+    if (!id) return;
+    const flush = () => { flushCodeBuffers(); savePendingEdits(id); };
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [id]);
 
   // undo, redo and the keys that edit the auto reach it through the page's one key listener.
   useEditorDocument("auto", AUTO_DOCUMENT);
@@ -273,7 +289,7 @@ export function AutoBuilder() {
       const projected = pathInAlliance(p, alliance, pack ?? p);
       const request = {
         waypoints: projected.waypoints, maxV: p.maxV, maxA: p.maxA, maxC: p.maxC, rotTargets: projected.rotTargets,
-        maxOmega: p.maxOmega, maxAlpha: p.maxAlpha,
+        maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits,
         constraintZones: projected.constraintZones,
         endVel: projected.endVel, avoidZones: projected.avoidZones, disableZones: projected.disableZones, enableZones: projected.enableZones,
         ...drivetrainPlanInputs(robot), origin: projected.origin,
@@ -329,7 +345,7 @@ export function AutoBuilder() {
       return {
         ...(legs ? { footprint: previewFootprint(projected.waypoints, effects, legs) } : {}),
         waypoints: projected.waypoints, maxV: p.maxV, maxA: p.maxA, maxC: p.maxC, rotTargets: projected.rotTargets,
-        maxOmega: p.maxOmega, maxAlpha: p.maxAlpha,
+        maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits,
         constraintZones: projected.constraintZones,
         endVel: projected.endVel, avoidZones: projected.avoidZones, disableZones: projected.disableZones, enableZones: projected.enableZones,
         ...drivetrainPlanInputs(robot), origin: projected.origin,
@@ -442,7 +458,7 @@ export function AutoBuilder() {
       const request = {
         footprint: previewFootprint(projected.waypoints, effects, group.legs),
         waypoints: projected.waypoints, maxV: p.maxV, maxA: p.maxA, maxC: p.maxC, rotTargets: projected.rotTargets,
-        maxOmega: p.maxOmega, maxAlpha: p.maxAlpha,
+        maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits,
         constraintZones: projected.constraintZones,
         endVel: projected.endVel, avoidZones: projected.avoidZones, disableZones: projected.disableZones, enableZones: projected.enableZones,
         ...drivetrainPlanInputs(robot), origin: projected.origin,
@@ -573,7 +589,7 @@ export function AutoBuilder() {
     });
     const editor = useEditorStore.getState();
     editor.endGesture();
-    if (editor.dirty) editor.saveProject();
+    if (editor.dirty && !editor.saveProject()) return;
     flushSync(() => {
       editor.setPlaying(false);
       editor.select(null); editor.selectRot(null); editor.selectZone(null); editor.selectHook(null); editor.setHover(null);
@@ -592,8 +608,8 @@ export function AutoBuilder() {
   const header = useMemo(() => (
     <EditorHeader key={id} document={{ kind: "auto", id }} title={auto?.name ?? "Auto"}
       onRename={(name) => useAutoEditorStore.getState().setAutoField({ name })} renameDisabled={codeInvalid} nameMaxLength={MAX_SETLIST_STRING_LENGTH}
-      status={dirty ? "Unsaved changes" : "All changes saved"} />
-  ), [id, auto?.name, dirty, codeInvalid]);
+      status={projectSaveLabel(dirty, saving)} />
+  ), [id, auto?.name, dirty, codeInvalid, saving]);
   const properties = useMemo(() => <AutoPanel key={auto?.id} issues={issues} editedStep={editedNode} onFinishEditing={finishPathEditing}
     shown={mode === "list"} />, [auto?.id, issues, editedNode, finishPathEditing, mode]);
   const code = useMemo(() => <AutoCodeMode key={auto?.id} issues={issues} active={mode === "code"}

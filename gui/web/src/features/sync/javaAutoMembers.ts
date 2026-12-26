@@ -35,12 +35,26 @@ function statements(body: string): { statements: Statement[]; trailing: string }
   return { statements: result, trailing: body.slice(start).trim() };
 }
 
-/** Shapes fresh method-local generated statements; class members and initializer blocks are not inputs. */
+/** a run's footprint bound to its command, which a class runs in an instance initializer. */
+const FOOTPRINT_BIND = /^\s*Tempo\s*\.\s*commands\s*\(\s*\)\s*\.\s*bind\s*\(/;
+
+/**
+ * Shapes fresh method-local generated statements; class members and initializer blocks are not inputs.
+ * Footprint binds come before the fields that run their commands, in one instance initializer, which
+ * Java runs in its place among the field initializers.
+ */
 export function javaAutoMembers(body: string): string {
   const parsed = statements(body);
   const members: string[] = [];
   const declared = new Set<string>();
+  const binds: string[] = [];
+  const flushBinds = () => {
+    if (binds.length) members.push(`{\n${binds.map((bind) => `    ${bind.trim()}`).join("\n")}\n}`);
+    binds.length = 0;
+  };
   for (const statement of parsed.statements) {
+    if (FOOTPRINT_BIND.test(statement.code)) { binds.push(statement.text); continue; }
+    flushBinds();
     const declaration = DECLARATION.exec(statement.code);
     if (!declaration) throw new Error("Generated Java autos contain an unsupported top-level statement.");
     const type = declaration[2].replace(/\s+/g, "");
@@ -52,6 +66,7 @@ export function javaAutoMembers(body: string): string {
     const typeStart = statement.code.indexOf(declaration[2], declaration[1].length);
     members.push(`${statement.text.slice(0, declaration[1].length)}public final ${statement.text.slice(typeStart)}`.trim());
   }
+  flushBinds();
   if (parsed.trailing) members.push(parsed.trailing);
   return members.join("\n\n");
 }

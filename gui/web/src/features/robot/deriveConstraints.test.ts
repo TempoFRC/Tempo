@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { repoRoot } from "../../test/paths";
 import { coreAuthoring } from "../../planner/coreAuthoring";
 import { describe, it, expect } from "vitest";
-import { deriveConstraintDetails, deriveConstraints, driveCalibrationWarnings, footprintDims, MOTORS, type RobotConfig } from "./deriveConstraints";
+import { deriveConstraintDetails, deriveConstraints, driveCalibrationWarnings, footprintDims, MOTORS, setProjectWpilib, type RobotConfig } from "./deriveConstraints";
 import { correctlyRoundedHypot } from "./correctlyRoundedHypot";
 import { planningFootprint } from "./planningFootprint";
 
@@ -124,12 +124,48 @@ describe("deriveConstraints", () => {
     }
   });
 
-  it("uses measured speed for calculated velocity without exceeding theoretical free speed", () => {
+  it("takes the measured 12 V speed as the calculated velocity, above the motor model's free speed too", () => {
     const measured = deriveConstraints({ ...base, maxV: "2", driveSpeedAt12V: "4.8" });
     expect(measured.measuredDriveSpeed).toBe(true);
     expect(measured.velocityLimitMps).toBe(4.8);
-    const overFree = deriveConstraints({ ...base, driveSpeedAt12V: "8" });
-    expect(overFree.velocityLimitMps).toBe(overFree.maxVelocityMps);
+    // robot code plans to the 12 V speed its config states, whatever the motor model's free speed
+    const overFree = deriveConstraints({ ...base, driveSpeedAt12V: "5.3" });
+    expect(overFree.maxVelocityMps).toBeLessThan(5.3);
+    expect(overFree.velocityLimitMps).toBe(5.3);
+    expect(overFree.maxAngularVelocityRadS).toBeCloseTo(5.3 / Math.hypot(11 * 0.0254, 11 * 0.0254), 9);
+    expect(overFree.ceilings.velocityMps).toBe(5.3);
+  });
+
+  it("holds the angular acceleration ceiling over the bumper outline's plate whatever inertia is entered", () => {
+    // robot code has no inertia setting: its ceiling is the plate's (robotpy-tempo 0.9.0 lowers
+    // the angular acceleration a 3 kg m^2 inertia gives the default robot to 30.601 rad/s^2)
+    const estimated = deriveConstraints(base);
+    for (const momentOfInertiaKgM2 of [2, 3, 9]) {
+      const entered = deriveConstraints({ ...base, momentOfInertiaKgM2 });
+      expect(entered.ceilings.angularAccelerationRadS2).toBe(estimated.ceilings.angularAccelerationRadS2);
+    }
+    expect(deriveConstraints({ ...base, momentOfInertiaKgM2: 3 }).maxAngularAccelerationRadS2)
+      .toBeGreaterThan(estimated.ceilings.angularAccelerationRadS2);
+  });
+
+  it("derives the hardware limits from the motor models of the connected project's WPILib", () => {
+    const kraken: RobotConfig = { ...base, modules: base.modules.map((module) => ({ ...module, motor: "Kraken X60" })) };
+    const before = deriveConstraints(kraken);
+    setProjectWpilib("2027.0.0a8");
+    try {
+      // WPILib 2027.0.0-alpha-8 has the Kraken X60 at 6065 rpm, 7.157 N m and 374.4 A
+      const alpha8 = deriveConstraintDetails(kraken);
+      expect(alpha8.gearboxes[0].motor.stallCurrentA).toBe(374.4);
+      expect(alpha8.constraints.maxVelocityMps).toBeCloseTo(6065 * Math.PI / 30 / 6.12 * 0.0508, 12);
+      expect(alpha8.constraints.velocityLimitMps).toBeCloseTo(before.velocityLimitMps * 6065 / 6000, 12);
+      expect(alpha8.constraints.maxAngularVelocityRadS).toBeCloseTo(before.maxAngularVelocityRadS * 6065 / 6000, 12);
+      // a motor the release left alone derives the same
+      expect(deriveConstraints({ ...base, modules: base.modules.map((module) => ({ ...module, motor: "NEO" })) }).maxVelocityMps)
+        .toBeCloseTo(5676 * Math.PI / 30 / 6.12 * 0.0508, 12);
+    } finally {
+      setProjectWpilib(null);
+    }
+    expect(deriveConstraints(kraken)).toEqual(before);
   });
 
   it("uses theoretical speed when the measured-speed draft is invalid", () => {

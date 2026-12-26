@@ -10,8 +10,13 @@ import { useSettingsStore } from "../settings/settingsStore";
 import { DEFAULT_ROBOT, useRobotStore } from "../robot/robotStore";
 import { useCodeSyncStore } from "../sync/syncStore";
 import { useBindingsStore } from "../bindings/bindingsStore";
-import { setWorkspaceActivity } from "../../workspace/activity";
+import { setWorkspaceActivity, workspaceGeneration } from "../../workspace/activity";
 import { ownFileDestinations } from "../../test/destinations";
+import { applyWorkspace, buildWorkspace } from "../../workspace/workspace";
+import { useProjectStore } from "../../workspace/projectStore";
+import { settleWorkspaceWrites } from "../../workspace/persist";
+import { usePoseStore } from "../poses/poseStore";
+import { writeCodeFiles } from "./codeProject";
 
 type Lang = "java" | "python" | "cpp";
 /** every file of both projects, by its folder and its path in it. */
@@ -57,6 +62,8 @@ beforeEach(() => {
   setWorkspaceActivity("workspace");
   useSettingsStore.setState({ ...useSettingsStore.getInitialState() }, true);
   useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT) });
+  useProjectStore.setState({ paths: {}, autos: {} });
+  usePoseStore.setState({ poses: {} });
   useBindingsStore.setState(useBindingsStore.getInitialState(), true);
   useCodeSyncStore.setState({ master: true, live: {}, status: {}, pending: {}, notices: [] });
 });
@@ -127,4 +134,45 @@ describe.each(["java", "python", "cpp"] as const)("%s projects opened in turn", 
     expect(disk.get(at(alpha.root, alpha.path))).toContain("tempo:begin config");
     expect(readTracking()[alpha.key]).toBeDefined();
   });
+});
+
+it("rejects an imported workspace while reading the same linked project's block holder", async () => {
+  open("java", "alpha");
+  setConfigFile(CONSTANTS.java.path);
+  const pending = workspaceRobotFiles().files.filter((file) => file.id === "poses");
+  let start!: () => void;
+  let finish!: (source: string) => void;
+  const reading = new Promise<void>((resolve) => { start = resolve; });
+  const source = new Promise<string>((resolve) => { finish = resolve; });
+  await settleWorkspaceWrites();
+  bridge.mockImplementationOnce(async () => { start(); return source; });
+  const batch = writeCodeFiles(pending);
+  await reading;
+  expect(bridge.mock.calls.at(-1)).toMatchObject(["read_code_file", { path: CONSTANTS.java.path }]);
+  const before = useProjectStore.getState().generation;
+  const activity = workspaceGeneration();
+  await applyWorkspace({ ...buildWorkspace(1), poses: {
+    shot: { id: "shot", name: "Shot", kind: "waypoint", x: 3, y: 4, headingRad: 0, createdAt: 1, updatedAt: 1 },
+  } });
+  expect(workspaceGeneration()).toBe(activity);
+  expect(useProjectStore.getState().generation).toBe(before + 1);
+  finish(CONSTANTS.java.source);
+  const report = await batch;
+  const after = workspaceRobotFiles().files.find((file) => file.id === "poses")!;
+  expect(after.destination.path).toBe(pending[0].destination.path);
+  expect(after.text).not.toBe(pending[0].text);
+  expect(writes).toEqual([]);
+  expect(report.written).toEqual([]);
+  expect(report.failed).toMatchObject([{ id: "poses", message: expect.stringContaining("changed") }]);
+});
+
+it("allows a batch when only the class holding a block was filled in", async () => {
+  open("java", "alpha");
+  setConfigFile(CONSTANTS.java.path);
+  const location = located("java", CONSTANTS.java.path);
+  disk.set(at(location.root, location.path), CONSTANTS.java.source);
+  const report = await writeCodeFiles(workspaceRobotFiles().files.filter((file) => file.id === "poses"));
+  expect(useSettingsStore.getState().robotCode.java.homes.setup).toMatchObject({ holder: { classes: ["Constants"] } });
+  expect(report.written).toEqual(["FieldPoses.java"]);
+  expect(writes).toEqual([at(location.root, "frc/robot/FieldPoses.java")]);
 });

@@ -1,21 +1,21 @@
 ---
 title: Composer
 description: Define a waypoint route, attach leg options, and run it directly or in a Setlist.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import YearTabs from '../../../../components/YearTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-A `Composer` holds one route's start pose, its waypoints in order and the options
-for each leg. A leg is the drive from one waypoint to the next. A
-[Setlist](/reference/api/setlist/) puts routes together with commands and waits.
+Use `Composer.named(...)` for a route on the chooser or `Composer.startAt(...)`
+for an unnamed route. A [Setlist](/reference/api/setlist/) combines routes
+with commands and waits.
 
 ## Define and run a route
 
-Call `Tempo.configure(...)` (`tempo::wpi::configure(...)` in C++) before you
-build a route. The example uses REEFSCAPE 2025 coordinates, so it needs the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack) loaded.
+Call `Tempo.configure(...)` (`tempo::wpi::configure(...)` in C++) first.
+The route below uses the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -74,15 +74,13 @@ in meters and radians. Java's `x, y` form always takes a bias,
 
 ## Option scope
 
-Route-level methods and avoid zones apply to the whole route. `speed` and
-`limits` go before the `to(...)` they apply to. Every other option follows the
-`to(...)` of its leg, except a sticky option written before the first `to(...)`.
+Route-level methods and avoid zones apply to the whole route. For leg options, placement matters:
 
 | Scope | Options | Applies to |
 |---|---|---|
-| Forward | `speed`, `limits` | The next `to(...)` onward, until changed |
-| Sticky | The other [Motion](#motion) options: `arrival`, `control`, `gains`, `replanning`, `curve`, `extension` | The leg they follow onward, until changed |
-| Leg only | Rotation, routing, completion, commands | The leg they follow. Two last longer than their leg: a Rotation Lock holds until its Key, and a `runWhile` command can run until the route ends. `finallyDo` is route-level |
+| Forward | `speed`, `limits` | From the next `to(...)` until changed |
+| Sticky | Other [motion options](#motion): `arrival`, `control`, `gains`, `replanning`, `curve`, `extension` | From the preceding `to(...)` until changed |
+| Leg only | Rotation, routing, completion, commands | The preceding `to(...)`. A Rotation Lock lasts until its Key, and `runWhile` can continue to the end of the route. `finallyDo` applies to the whole route |
 
 On a `Tempo.to(target)` route, `speed` and `limits` written right after it also
 apply to the leg to that target.
@@ -238,7 +236,7 @@ can start inside an avoid zone and drive out.
 `to(...)` takes `x, y`, `x, y, heading`, a `Translation2d`, a `Pose2d`, or in
 Python a tuple, and then an optional [`Bias`](/reference/api/bias/). The robot
 faces the heading when it arrives, and what it does at a target with no heading
-depends on the drivetrain ([Rotation](/robot-code/headings/#no-heading-default)).
+depends on the drivetrain ([Rotation targeting](/reference/api/rotation-targeting/#waypoint-heading)).
 Java takes the heading as a `Rotation2d`, Python takes radians or a `Rotation2d`
 and C++ takes radians.
 
@@ -287,9 +285,6 @@ A target equal to the previous one is allowed.
 
 ### Motion
 
-`limits` and `speed` are forward options and the rest of this table is sticky
-([Option scope](#option-scope)).
-
 | Method | Effect |
 |---|---|
 | `limits(v, a, c[, omega, alpha])`, `limits(constraints)` | [Caps](/reference/api/segment/#trajectoryconstraints) on velocity (m/s), acceleration and centripetal acceleration (m/s^2), and optionally turn rate (rad/s) and turn acceleration (rad/s^2) |
@@ -311,16 +306,16 @@ A target equal to the previous one is allowed.
 |---|---|
 | `rotationTarget(fraction, heading[, turnRate])` | Face `heading` by `fraction` of the leg. Several stack |
 | `aimTarget([window,] target[, turnRate])` | Point at a fixed or live target |
-| `facingTravel()` | Face the direction of travel along the path |
+| `facingTravel()` | Face the direction of travel along the path. It only applies to its own leg. A rotation target or waypoint heading on the leg takes priority. The leg faces along its path until it has to turn to reach the first one by its fraction. With neither, the leg ends facing along the path |
 | `rotationLock(position)`, `rotationKey(position)` | A Lock holds the robot's heading from `position` on, and a later Key releases it at its `position` |
 
 Positions are fractions of the leg's path distance. The details are on
 [Rotation targeting](/reference/api/rotation-targeting/).
 
-### Rotation Locks and Keys
+With `facingTravel()` a mecanum leg's heading follows the path through each curve
+([Waypoint heading](/reference/api/rotation-targeting/#waypoint-heading)).
 
-A Lock holds whatever heading the robot has when it reaches the Lock's
-position. The hold carries across waypoints until a Key releases it.
+### Rotation Locks and Keys
 
 <CodeTabs>
   <Fragment slot="java">
@@ -358,8 +353,6 @@ tempo::Composer::start_at(start)
 - A Lock takes priority, so inside a locked stretch a rotation target or waypoint
   heading is ignored and an aim doesn't turn the robot. A rotation target at the
   same position as a Lock is reached before the hold begins.
-- Inside the stretch the planner can use the footprint at the held heading, and
-  it plans through a gap too narrow to turn in when that's faster.
 - The turn after a Key runs at the angular limits. If the turn can't finish by the
   leg's end at the speed the leg would carry into the next one, the leg stops at its
   end.
@@ -433,11 +426,11 @@ are on [Regions, zones and terrain](/reference/api/regions/#terrain).
 | Method | Effect |
 |---|---|
 | `giveUpAfter(duration)` | End the leg after this long and move to the next. Java `Time`, Python and C++ seconds |
-| `endWhen(check)` | End the leg early |
+| `endWhen(check)` | End the leg early. `run(fraction, ...)` commands at fractions the robot didn't reach don't start |
 | `runOnFailure(recovery)` | Run on no route, a stall, the `giveUpAfter` time running out, a missed crossing, or a fault while this leg is driving |
 | `arriveWithin(translation, heading)` | Arrival tolerance for this leg. Java `Distance` and `Angle`, Python and C++ meters and radians |
 
-A [missed arrival](/robot-code/fail-cases/#missed-arrivals) on its own doesn't run
+A [missed arrival](/reference/api/tempo-auto/#missed-arrivals) on its own doesn't run
 a leg's recovery, but it does start the `runOnFailure` of
 [a run in a Setlist](/robot-code/fail-cases/#failure-handling-for-one-run-in-a-setlist).
 A recovery still running when the route ends keeps running
@@ -446,6 +439,22 @@ subsystems then ends it unless it was built with `kCancelIncoming`
 (`CANCEL_INCOMING` on 2027 alpha-7 and beyond), and disabling the robot ends it
 unless it was built with `ignoringDisable(true)`. Canceling the auto in
 `teleopInit` doesn't end a recovery that is already running on its own.
+
+To pick the recovery from a condition, build the command with WPILib's `Commands.either`
+(`commands2.cmd.either` in Python, `frc2::cmd::Either` in C++). The condition is then read
+when the recovery starts.
+
+#### Stalls
+
+- A leg stalls when the robot is commanded faster than 0.15 m/s, but for 0.75 s its distance
+  left along the path changes by no more than 5 cm and it gets no more than 5 cm closer to the
+  path.
+- A leg that ends stopped at a heading has a second check, the heading check. It starts once the
+  leg's planned motion is done and the robot is within the [replanning](/concepts/replanning/)
+  threshold of the target with only the heading outside its tolerance.
+- From then on the leg stalls when its heading error hasn't dropped by 1 degree for 2 s.
+  That leg has failed, so its `runOnFailure` runs, and it's also counted as a
+  [missed arrival](/reference/api/tempo-auto/#missed-arrivals).
 
 ### Commands (per leg)
 
@@ -458,8 +467,8 @@ unless it was built with `ignoringDisable(true)`. Canceling the auto in
 | `runWhile(condition, cmd)` | Each time a state holds, until the route ends |
 | `runAfter(cmd)` | After arrival or `endWhen`. Blocks, and is skipped when the leg [fails](/robot-code/fail-cases/) |
 | `waitUntil(check[, timeout])` | After arrival, in order with `runAfter` |
-| `arriveWith([fraction,] cmd)` | A drivetrain command performs the arrival |
-| `finallyDo(action)` | Once as the route ends, however it ends. It belongs to the whole route, wherever it is written |
+| `arriveWith([fraction,] cmd)` | A drivetrain command performs the arrival. A second `arriveWith` on a waypoint, a fraction outside 0 to 1 or a missing command throws at the call |
+| `finallyDo(action)` | Once as the route ends, however it ends. It belongs to the whole route, wherever it is written. Several `finallyDo` actions run in the order they're written |
 
 A hook is a command one of these methods attaches to a leg. A blocking hook
 holds the robot still until it finishes, and blocking hooks run in the order
@@ -475,10 +484,29 @@ subsystems. If the running one was built with `kCancelIncoming`
 (`CANCEL_INCOMING` on 2027 alpha-7 and beyond), the new hook doesn't start and
 Tempo prints a line naming both.
 
+If the new hook is an `arriveWith` command, Tempo drives the arrival itself.
+
 Hooks aren't scheduled on their own, so starting one never interrupts its auto.
 A hook can still end the auto by calling `cancel()` or `Tempo.stop()`.
 
+<LangOnly langs="java">
+
+A method or lambda that returns a command is called when the hook starts, and every hook
+except `runWhile` takes one. List the subsystems its command needs after it, as in
+`.run(0.8, superstructure::shootCommand, superstructure)`. If the command needs a subsystem
+that isn't listed, the auto ends and the `[Tempo]` line says which subsystem to declare.
+
+A lambda that returns some other value, like `() -> motor.setControl(request)`, runs once and
+the value is dropped.
+
+</LangOnly>
 <LangOnly langs="python">
+
+A callable that returns a command is called when the hook starts, and every hook except
+`run_while` takes one. List the subsystems its command needs, as in
+`.run(0.8, superstructure.shoot_command, requirements=[superstructure])`. If the command
+needs a subsystem that isn't listed, the auto ends and the `[Tempo]` line says which subsystem
+to declare.
 
 A command factory annotated `-> Command` needs `requirements=[...]`, or the
 route throws when it [freezes](#freeze-and-errors). A factory passed to
@@ -497,7 +525,7 @@ last one. Every method is safe to call before the first run.
 | `wedged()` | Commanded to move but not progressing |
 | `replans()`, `replanFailed()` | How many replans were installed, and whether one failed |
 | `skippedSegments()`, `skippedSegmentIndices()` | Legs with no route (a segment is a leg). The indices count from 0 |
-| `missedSegments()`, `missedSegmentIndices()` | Missed legs: [missed arrivals](/robot-code/fail-cases/#missed-arrivals) and legs that gave up or stalled short of the waypoint. The indices count from 0 |
+| `missedSegments()`, `missedSegmentIndices()` | Missed legs: [missed arrivals](/reference/api/tempo-auto/#missed-arrivals) and legs that gave up or stalled short of the waypoint. The indices count from 0 |
 | `droveEveryLeg()`, `arrivedEveryLeg()` | No leg skipped, and none skipped or missed |
 | `progress(nowS)` | The current leg (from 0), the leg count and the seconds since the auto started. `nowS` is WPILib's `Timer.getTimestamp()` |
 | `expectedPose(nowS)` | The planned pose at `nowS`, also from `Timer.getTimestamp()`. `null` when the route isn't driving |
@@ -505,7 +533,7 @@ last one. Every method is safe to call before the first run.
 For `droveEveryLeg()` and `arrivedEveryLeg()`:
 
 - A leg that settled outside its translation tolerance but within twice it, or that
-  `endWhen` ended outside it, [isn't a miss](/robot-code/fail-cases/#missed-arrivals),
+  `endWhen` ended outside it, [isn't a miss](/reference/api/tempo-auto/#missed-arrivals),
   though the `arrivals` logging item's `reached` is false for that leg.
 - Both are false before the first run.
 - Neither checks that the run finished. A run canceled part-way that skipped and
@@ -516,8 +544,7 @@ current leg and the planned pose in every language.
 
 <LangOnly langs="java">
 
-Read these after the route finishes. The index arrays count legs from 0, one
-lower than the leg numbers in console lines.
+Read these after the route finishes.
 
 ```java
 import com.tempo.RouteHandle;
@@ -556,6 +583,10 @@ A route freezes the first time it is used: `command()`, `schedule()`, `start()`,
 Setlist freezes when the Setlist does. Freezing checks the route and locks it,
 and later edits throw.
 
+A Setlist that drives can't be a hook. If you pass one, the route throws when it
+[freezes](#freeze-and-errors) on its first use. Make the driving Setlist its own step with
+`.then(...)`.
+
 | Cause | Message |
 |---|---|
 | Python and C++ only: a route made with the bare constructor `Composer()` and given no start pose. A route that begins with `Tempo.to(...)` or `named(...).to(...)` starts from the live pose and needs no start pose | Python `Composer requires start_at(pose) before first use`; C++ `Composer requires start_at(pose) before use` |
@@ -568,7 +599,3 @@ and later edits throw.
 Python and C++ word the no-leg and track-width messages for their own calls.
 
 </LangOnly>
-
-Differential-drive rotation refusals are on
-[Rotation targeting](/reference/api/rotation-targeting/#errors), and start bias
-on a differential drive is on [Bias](/reference/api/bias/#differential-drives).

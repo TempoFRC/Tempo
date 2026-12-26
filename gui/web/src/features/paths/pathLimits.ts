@@ -1,13 +1,11 @@
 import { quantizeDocument } from "../../units/documentPrecision";
 import type { Waypoint, ConstraintZone } from "./pathEditorStore";
 import { useRobotStore } from "../robot/robotStore";
-import type { RobotConfig } from "../robot/deriveConstraints";
-import { deriveConstraints } from "../robot/deriveConstraints";
-import { defaultPathLimits } from "../robot/defaultLimits";
+import { defaultPathLimits, type DefaultPathLimits } from "../robot/defaultLimits";
 import { useSettingsStore } from "../settings/settingsStore";
 import { chordFractions } from "./heading";
-import { configuredAngularLimits, type AngularLimits } from "../robot/angularLimits";
-import { SHARE_OF_FULL } from "./speedLevels";
+import type { AngularLimits } from "../robot/angularLimits";
+import { plannedAngularLimits, plannedPathLimits, runtimeLimits, type RuntimeLimits } from "../robot/runtimeLimits";
 
 export interface MotionLimits {
   maxV: number; maxA: number; maxC: number;
@@ -22,45 +20,31 @@ export interface PathLimits extends MotionLimits {
   robotLimits?: boolean;
 }
 
-/** fractions of the configured robot limits, matching the public Speed enum. */
+/** fractions of a limit set that carries no speed levels of its own, matching the public Speed enum. */
 export const LIMIT_PRESETS = {
   FULL: [1, 1, 1], CAREFUL: [0.8, 0.5, 0.71],
   HALF: [0.5, 0.5, 0.5], CRAWL: [0.25, 0.25, 0.25],
 } as const;
 
-/** rated velocity, current and grip budgets behind each budget level, matching the
- *  public Speed enum. HALF and CRAWL take shares of FULL instead (SHARE_OF_FULL). */
-export const HARDWARE_BUDGETS = { FULL: [1, 1, 1], CAREFUL: [0.95, 0.85, 0.90] } as const;
-
-/** a share of every one of FULL's limits. An angular limit left unset or at zero
- *  inherits the robot's angular cap, so the share applies to that cap; with no cap
- *  either, it stays unset. Matches the runtime's HALF and CRAWL. */
-export function shareOfFull<T extends MotionLimits>(full: T, share: number, robot: AngularLimits): T {
-  const inherited = (leg: number | undefined, cap: number) =>
-    leg !== undefined && leg > 0 ? leg : Number.isFinite(cap) && cap > 0 ? cap : 0;
-  const maxOmega = inherited(full.maxOmega, robot.maxAngularVelocityRadS) * share;
-  const maxAlpha = inherited(full.maxAlpha, robot.maxAngularAccelerationRadS2) * share;
-  return { ...full, maxV: full.maxV * share, maxA: full.maxA * share, maxC: full.maxC * share,
-    ...(maxOmega > 0 ? { maxOmega } : {}), ...(maxAlpha > 0 ? { maxAlpha } : {}) };
+/** the robot-wide angular limits robot code runs every route under (runtimeLimits.ts). */
+export function robotAngularLimits(config = useRobotStore.getState().config, settings: DefaultPathLimits = useSettingsStore.getState()): AngularLimits {
+  return plannedAngularLimits(config, settings);
 }
 
-// the robot store replaces its config object on every edit, so limits derived
-// from one config object stay valid for as long as that object is reachable.
-const robotLimitsByConfig = new WeakMap<RobotConfig, MotionLimits>();
+const robotLimitsByRuntime = new WeakMap<RuntimeLimits, MotionLimits>();
 
-export function configuredRobotLimits(config = useRobotStore.getState().config): MotionLimits {
-  const cached = robotLimitsByConfig.get(config);
+/**
+ * The limits robot code resolves from the robot config: its `Speed.FULL`, which every leg's
+ * own limits are lowered to, and each speed level. FULL holds the team's default path limits
+ * within the drivetrain's ceilings and any measured limits, and the levels follow it.
+ */
+export function configuredRobotLimits(config = useRobotStore.getState().config, settings: DefaultPathLimits = useSettingsStore.getState()): MotionLimits {
+  const runtime = runtimeLimits(config, settings);
+  const cached = robotLimitsByRuntime.get(runtime);
   if (cached) return cached;
-  const limits = deriveConstraints(config);
-  const maxV = limits.velocityLimitMps;
-  const budgets = Object.fromEntries(Object.entries(HARDWARE_BUDGETS).map(([name, [v, current, grip]]) => {
-    const derived = deriveConstraints(config, { current, grip });
-    return [name, { maxV: Math.min(maxV, limits.driveSpeedAt12VMps * v), maxA: derived.maxAccelerationMps2, maxC: derived.maxCentripetalMps2 }];
-  })) as Record<keyof typeof HARDWARE_BUDGETS, MotionLimits>;
-  const hardwarePresets = { ...budgets, ...Object.fromEntries(Object.entries(SHARE_OF_FULL)
-    .map(([name, share]) => [name, shareOfFull(budgets.FULL, share!, configuredAngularLimits(config))])) } as NonNullable<MotionLimits["hardwarePresets"]>;
-  const derived = quantizeDocument({ maxV, maxA: limits.maxAccelerationMps2, maxC: limits.maxCentripetalMps2, hardwarePresets });
-  robotLimitsByConfig.set(config, derived);
+  const { FULL } = runtime.levels;
+  const derived = quantizeDocument({ maxV: FULL.maxV, maxA: FULL.maxA, maxC: FULL.maxC, hardwarePresets: runtime.levels });
+  robotLimitsByRuntime.set(runtime, derived);
   return derived;
 }
 
@@ -70,6 +54,17 @@ export function presetLimits(preset: NonNullable<Waypoint["preset"]>, ceiling: M
   return quantizeDocument({ maxV: ceiling.maxV * v, maxA: ceiling.maxA * a, maxC: ceiling.maxC * c });
 }
 
+/**
+ * `limits` as the robot runs them: a velocity, acceleration or centripetal limit above the
+ * robot's Speed.FULL is lowered to it, as robot code lowers a leg's own limits
+ * (auto_runtime::resolve in the core). A FULL limit that is not a positive finite number
+ * lowers nothing.
+ */
+export function withinRobotLimits<T extends MotionLimits>(limits: T, robot: MotionLimits = configuredRobotLimits()): T {
+  const lowered = (value: number, full: number) => Number.isFinite(full) && full > 0 ? Math.min(value, full) : value;
+  return { ...limits, maxV: lowered(limits.maxV, robot.maxV), maxA: lowered(limits.maxA, robot.maxA), maxC: lowered(limits.maxC, robot.maxC) };
+}
+
 /** Zero selects the robot cap; a positive authored limit cannot exceed that cap. */
 export function cappedAngularLimit(value: number | null | undefined, cap: number): number {
   if (value == null || value === 0) return 0;
@@ -77,21 +72,39 @@ export function cappedAngularLimit(value: number | null | undefined, cap: number
 }
 
 export function effectiveAngularLimits(limits: Pick<MotionLimits, "maxOmega" | "maxAlpha">,
-  robot: AngularLimits = configuredAngularLimits(useRobotStore.getState().config)) {
+  robot: AngularLimits = robotAngularLimits()) {
   return {
     maxOmega: cappedAngularLimit(limits.maxOmega, robot.maxAngularVelocityRadS) || robot.maxAngularVelocityRadS,
     maxAlpha: cappedAngularLimit(limits.maxAlpha, robot.maxAngularAccelerationRadS2) || robot.maxAngularAccelerationRadS2,
   };
 }
 
+/**
+ * A path's default limits as planning and code take them: its own as authored, or for a
+ * path that follows the robot's defaults the robot's Speed.FULL, which is what a route with
+ * no limits of its own runs. A path document holds `storedPathLimits`.
+ */
 export function resolvedPathLimits(path: MotionLimits & { robotLimits?: boolean },
-  robot: AngularLimits = configuredAngularLimits(useRobotStore.getState().config),
+  robot: AngularLimits = robotAngularLimits(),
   config = useRobotStore.getState().config): MotionLimits {
-  const limits = path.robotLimits ? defaultPathLimits(useSettingsStore.getState(), config) : path;
+  const limits = path.robotLimits ? plannedPathLimits(useSettingsStore.getState(), config) : path;
   return quantizeDocument({ maxV: limits.maxV, maxA: limits.maxA, maxC: limits.maxC,
     ...(path.maxOmega === undefined ? {} : { maxOmega: path.robotLimits ? 0 : cappedAngularLimit(path.maxOmega, robot.maxAngularVelocityRadS) }),
     ...(path.maxAlpha === undefined ? {} : { maxAlpha: path.robotLimits ? 0 : cappedAngularLimit(path.maxAlpha, robot.maxAngularAccelerationRadS2) }),
   });
+}
+
+/**
+ * The default limits a path document holds: its own, or for a path that follows the robot's
+ * defaults the values Robot Configuration holds, entered or calculated. Those are what the
+ * path keeps when it takes limits of its own, so a robot whose limits rise later raises it
+ * too; what the robot lowers them to is resolved where they are planned and written.
+ */
+export function storedPathLimits(path: MotionLimits & { robotLimits?: boolean },
+  robot: AngularLimits = robotAngularLimits(),
+  config = useRobotStore.getState().config): MotionLimits {
+  const resolved = resolvedPathLimits(path, robot, config);
+  return path.robotLimits ? { ...resolved, ...defaultPathLimits(useSettingsStore.getState(), config) } : resolved;
 }
 
 /** zones constrain every intersected leg. This is the same span emitted as per-leg limits.
@@ -121,7 +134,7 @@ export function visibleZoneRanges(path: Pick<PathLimits, "waypoints" | "constrai
 
 /** motion limits before local zone caps; sourceIndex zero denotes path defaults. */
 export function authoredLegLimits(path: PathLimits, robot = configuredRobotLimits(),
-  angular: AngularLimits = configuredAngularLimits(useRobotStore.getState().config)) {
+  angular: AngularLimits = robotAngularLimits()) {
   const defaults = resolvedPathLimits(path, angular);
   let active: MotionLimits & { preset: Waypoint["preset"]; sourceIndex: number } = {
     ...defaults, preset: null, sourceIndex: 0,
@@ -139,8 +152,9 @@ export function authoredLegLimits(path: PathLimits, robot = configuredRobotLimit
   });
 }
 
+/** each leg's limits as authored, with the speed zones over it: the values code generation writes. */
 export function pathLegLimits(path: PathLimits, robot = configuredRobotLimits(),
-  angular: AngularLimits = configuredAngularLimits(useRobotStore.getState().config)) {
+  angular: AngularLimits = robotAngularLimits()) {
   const authored = authoredLegLimits(path, robot, angular);
   const zonesByLeg = path.waypoints.map(() => [] as ConstraintZone[]);
   const fractions = chordFractions(path.waypoints);
@@ -161,4 +175,14 @@ export function pathLegLimits(path: PathLimits, robot = configuredRobotLimits(),
       && (limits.maxOmega ?? 0) === (base.maxOmega ?? 0) && (limits.maxAlpha ?? 0) === (base.maxAlpha ?? 0) ? base.preset : null;
     return { ...limits, preset };
   });
+}
+
+/**
+ * Each leg's limits as the robot runs them: `pathLegLimits` within the robot's Speed.FULL.
+ * The preview plans with these, and the inspectors show them wherever they differ from the
+ * authored values.
+ */
+export function plannedLegLimits(path: PathLimits, robot = configuredRobotLimits(),
+  angular: AngularLimits = robotAngularLimits()) {
+  return pathLegLimits(path, robot, angular).map((leg) => withinRobotLimits(leg, robot));
 }

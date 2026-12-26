@@ -8,15 +8,13 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Some config settings take a supplier (a function that returns the current value) in place of a
-number, and Tempo uses a new value without a redeploy. PID gains change on the running route and
-everything else changes on the next route Tempo builds. The settings are listed under
-[What takes a supplier](#what-takes-a-supplier).
+Pass a supplier in place of a fixed value to tune from a dashboard. PID gains
+can change mid-route. New limits and tolerances apply to the next route.
 
 ## NetworkTables example
 
-This example tunes the follower's two proportional gains and the robot's top path speed from
-NetworkTables entries under `/Tempo/Tuning/`.
+Keep the entries in fields for the life of the robot program. This example
+publishes translation kP, rotation kP and maximum speed under `/Tempo/Tuning/`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -94,36 +92,49 @@ auto config = tempo::TempoConfig{}
   </Fragment>
 </CodeTabs>
 
-The three entries show up under `/Tempo/Tuning` in a dashboard such as Elastic or AdvantageScope.
-The entries have to last as long as the robot program, so keep them in fields. The gains start at
-8.0 and 6.0 because those are the values Tempo uses when the config has no `withPID`.
+Open `/Tempo/Tuning/` in Elastic or AdvantageScope to change the values.
 
 A [mecanum](/robot-code/mecanum-drive/#configure-the-drivetrain) config also needs
 `maxAcceleration` in the same `LimitsConfigs`.
 
 <LangOnly langs="java">
 
-Any `DoubleSupplier` that returns a plain SI number works. A `LoggedTunableNumber` goes in
-directly, like `.maxVelocity(kMaxV)`, and a WPILib `DoubleEntry` goes in as `entry::get`.
-For another unit, convert it in a lambda: `() -> Units.feetToMeters(kMaxV.get())`.
-`withTunablePID` takes two suppliers of `PIDConstants`, for tunable kP, kI and kD.
+Use a `DoubleSupplier` that returns SI units. Pass a `LoggedTunableNumber`
+directly, e.g. `.maxVelocity(kMaxV)`, or a WPILib `DoubleEntry` as `entry::get`.
+Convert other units in a lambda: `() -> Units.feetToMeters(kMaxV.get())`.
+To tune kP, kI and kD, pass two `PIDConstants` suppliers to `withTunablePID`.
 
 </LangOnly>
 
 <LangOnly langs="python">
 
-Python takes any callable that returns a float in SI units, so a bound method like
-`self.max_speed.get` works. `with_tunable_pid` takes two callables that return `PIDConstants`,
-for tunable kP, kI and kD.
+Pass a callable that returns a float in SI units, e.g. `self.max_speed.get`.
+To tune kP, kI and kD, pass two callables returning `PIDConstants` to
+`with_tunable_pid`.
 
 </LangOnly>
 
 <LangOnly langs="cpp">
 
-C++ takes any callable that returns a number in SI units. `with_tunable_pid` takes two
-`std::function<PidConstants()>`, for tunable kP, kI and kD.
+Pass a callable that returns a number in SI units. To tune kP, kI and kD,
+pass two `std::function<PidConstants()>` to `with_tunable_pid`.
 
 </LangOnly>
+
+## When a new value is used
+
+A new PID gain takes effect within 200 ms and overrides a leg's `gains(...)`
+for the rest of the run.
+
+Other changes apply the next time Tempo builds a route. A running route keeps
+its plan and arrival tolerance.
+
+While disabled, a change other than a gain triggers a replan of the selected
+auto after the value holds steady for about 400 ms. If you enable sooner, Tempo
+may replan at the start of auto and print a `[Tempo]` message.
+
+An invalid value, such as a negative tolerance, leaves the last valid value in
+place. Other settings still update.
 
 ## What takes a supplier
 
@@ -135,44 +146,16 @@ C++ takes any callable that returns a number in SI units. `with_tunable_pid` tak
 | `ReplanningConfigs` | `drift`, `rate`, `blend` |
 | `TerrainConfigs` | `defaultCap`, `cap` |
 
-A preset's arguments stay numbers or units, so a tunable current limit goes on the module, like
-`.statorCurrentLimit(kStator)`. Mass, frame, bumpers, module offsets, wheel radius, gear ratio,
-measured limits and `PlanningConfigs` aren't tunable.
-
-<LangOnly langs="python cpp">
-
-Python and C++ use the snake_case names, such as `max_velocity` and `with_obstacle_margin`. C++
-spells the gains type `PidConstants`.
-
-</LangOnly>
-
-## When a new value is used
-
-A new gain is used on the running route within 200 ms. Once a live gain changes, it replaces a
-leg's own `gains(...)` for the rest of that run.
-
-Every other new value is used on the next route Tempo builds, and a route that's already running
-keeps its plan and its arrival tolerance. A leg written with `speed(...)`, or with no speed, uses
-the new limit. A leg with its own `limits(...)` keeps its numbers, lowered to the new robot limit
-where one of them is above it.
-
-While the robot is disabled, a changed value other than a gain replans the selected auto once the
-value has stayed the same for about 400 ms. If the auto is enabled before that, it can be planned
-again as it starts, and the console prints a `[Tempo]` line saying so. A route start never waits
-for a rebuild, so a value changed right before enable can reach the next route instead.
-
-A bad value, such as a negative tolerance, keeps that setting's last good value and the other
-settings still apply. The console prints one `[Tempo] live config value ignored:` line with the
-setting and the reason. If values are only refused together, the whole config stays as it was and
-the console prints the reason.
+Presets take fixed numbers or units. To tune the current limit, set it on the
+module with `.statorCurrentLimit(kStator)`. Mass, frame, bumpers, module offsets,
+wheel radius, gear ratio, measured limits and `PlanningConfigs` aren't tunable.
 
 <LangOnly langs="java">
 
 ## AdvantageKit example
 
-A project's own `LoggedTunableNumber` class goes in directly, and so does AdvantageKit's
-`LoggedNetworkNumber`. You don't need to call `hasChanged(...)` because Tempo compares each
-value with the last one it read.
+Pass your project's `LoggedTunableNumber` or AdvantageKit's `LoggedNetworkNumber`
+directly. Tempo checks for changes without a call to `hasChanged(...)`.
 
 ```java
 import com.tempo.PIDConstants;
@@ -197,20 +180,18 @@ TempoConfig config = new TempoConfig()
 
 </LangOnly>
 
-The tuning process is in
-[Tune path following](/robot-code/followers/#tuning-against-a-repeatable-route).
-
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="A new value is ignored" message="[Tempo] live config value ignored: {reason}" href="#when-a-new-value-is-used">
 
-The value failed validation, such as a negative tolerance, and the previous value is kept. The rest of the line gives the reason.
+Check the setting and reason in the console. Tempo keeps the last valid value.
 
 </Fail>
 <Fail symptom="A new speed limit doesn't change the running route" href="#when-a-new-value-is-used">
 
-Limits, tolerances and margins are used on the next route Tempo builds. A leg with its own `limits(...)` keeps its numbers, lowered to the new robot limit where one of them is above it.
+The new limit applies on the next route. A leg's `limits(...)` can lower the
+robot's limit but can't raise it.
 
 </Fail>
 </IfItFails>

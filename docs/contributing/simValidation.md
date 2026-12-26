@@ -1,7 +1,9 @@
 # Simulation validation: scenarios and thresholds
 
-The maple-sim SIMBOT physics suite uses maple-sim 0.4.0-beta, a 50 Hz fixed timestep,
-and a fresh JVM per scenario. Run these commands from `tests/robot/java_sim/`:
+Use JDK 17 and [stage Tempo's 2026 artifact](testing.md#the-2026-java-sim-gate)
+before running the SIMBOT tests. The suite uses maple-sim 0.4.0-beta, a
+50 Hz fixed timestep and a fresh JVM per scenario. Run from
+`tests/robot/java_sim/`:
 
 ```bash
 ./gradlew test

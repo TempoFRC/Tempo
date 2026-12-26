@@ -169,7 +169,7 @@ pub enum WarningCode {
 
 impl WarningCode {
     /// The code a binding reads (`warningCodes` in the logging fixture).
-    pub fn code(self) -> u32 {
+    pub const fn code(self) -> u32 {
         match self {
             WarningCode::NarrowTurn => 0,
             WarningCode::PlanWait => 1,

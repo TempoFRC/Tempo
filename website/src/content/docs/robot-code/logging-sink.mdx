@@ -8,21 +8,21 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Tempo doesn't log anything until you install a consumer with `TempoLogging`. A consumer is a
-function you write that receives one item, such as the robot pose, the planned path or a replan,
-and logs it with whichever logging library your robot uses.
+Set up `TempoLogging` once after `Tempo.configure(...)`. Choose individual
+items or send [everything](#log-everything-under-one-prefix) to one of the
+[ready-made sinks](#ready-made-sinks).
 
 ## Log a few items
 
 <LangOnly langs="java">
 
-This example logs the pose and path with AdvantageKit and prints warnings.
+This logs pose and path to AdvantageKit and prints warnings.
 
 </LangOnly>
 
 <LangOnly langs="python cpp">
 
-This example logs the pose's x to SmartDashboard and prints warnings.
+This sends the robot's x coordinate to SmartDashboard and prints warnings.
 
 </LangOnly>
 
@@ -64,59 +64,14 @@ tempo::wpi::TempoLogging::pose([](const frc::Pose2d& pose) {
   </Fragment>
 </CodeTabs>
 
-Install consumers once, after `Tempo.configure(...)`. `apply()` only affects routes that start
-after it, and each `apply()` replaces what an earlier one installed, so put every consumer in one
-chain. `TempoLogging.off()` turns logging off for routes that start afterward.
-
-## Quiet the console
-
-Tempo prints its warnings to the console as `[Tempo]` lines. `TempoLogging.silence` stops the
-lines of one warning code, and `silenceConsole` (`silence_console`) stops nearly every `[Tempo]`
-line. Both take effect right away and last until you call them again with `false`. A silenced
-warning still reaches the `warnings` consumer and a sink.
-
-<CodeTabs>
-  <Fragment slot="java">
-```java
-import com.tempo.logging.TempoLogging;
-import com.tempo.logging.TempoWarning;
-
-TempoLogging.silence(TempoWarning.Code.CROSSING_FAILED, true);   // no crossingFailed lines
-TempoLogging.silenceConsole(true);                              // nearly every [Tempo] line
-```
-  </Fragment>
-  <Fragment slot="python">
-```python
-from tempo.logging import TempoLogging, TempoWarning
-
-TempoLogging.silence(TempoWarning.Code.CROSSING_FAILED, True)   # no crossingFailed lines
-TempoLogging.silence_console(True)                              # nearly every [Tempo] line
-```
-  </Fragment>
-  <Fragment slot="cpp">
-```cpp
-#include <tempo/wpi/TempoLogging.h>
-
-tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::CrossingFailed, true);
-tempo::wpi::TempoLogging::silence_console(true);
-```
-  </Fragment>
-</CodeTabs>
-
-The codes are listed under [TempoWarning](/reference/api/tempo-logging/#event-records).
-These lines still print with the console silenced:
-
-- an error that ends a route or the auto
-- the `workerFault` warning (`WORKER_FAULT` in the `Code` enum, `WorkerFault` in C++)
-- the message Tempo prints at startup when the robot runs a WPILib or RobotPy version the
-  Tempo build doesn't support
-- the report a calibration prints when it ends
+Put all callbacks in one chain. Each `apply()` replaces the last setup for
+routes that start afterward. `TempoLogging.off()` stops logging for future routes.
+A running route keeps its callbacks.
 
 ## Log everything under one prefix
 
-`everything(prefix, sink)` sends every item to one sink. The sink is your code that writes a
-value to the logging library under a key, and every key starts with the prefix.
-`NetworkTablesSink` in this example is one of the [ready-made sinks](#ready-made-sinks) below.
+Copy the [NetworkTables sink](#networktables) into your project. This example
+logs every item except timing under `Tempo/`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -142,83 +97,65 @@ tempo::wpi::TempoLogging::everything("Tempo", std::make_shared<NetworkTablesSink
   </Fragment>
 </CodeTabs>
 
-`except(...)` leaves items out of the sink. Consumers for single items go after
-`everything(...)` in the same chain.
-
-<LangOnly langs="python">
-
-It's `except_` in Python because `except` is a keyword.
-
-</LangOnly>
+Start with `everything(prefix, sink)`, then add any individual callbacks to
+the same chain. `except(...)` skips items in the sink only. Their callbacks
+still run.
 
 <LangOnly langs="java cpp">
 
-A sink implements `TempoLogSink`, which has one method for each kind of value:
-`pose`, `poses`, `number`, `text` and `flag`. Each one is given the full key.
+A `TempoLogSink` receives the full key and value through `pose`, `poses`,
+`number`, `text` or `flag`.
 
 </LangOnly>
 
 <LangOnly langs="python">
 
-In Python a sink is a single callable that takes `(key, value)`. The value is a WPILib `Pose2d`,
-a list of `Pose2d`, a `float`, a `str` or a `bool`.
+In Python, pass a callable that takes `(key, value)`. The value is a WPILib
+`Pose2d`, a list of `Pose2d`, a `float`, a `str` or a `bool`.
 
 </LangOnly>
 
 <span id="items"></span><span id="keys"></span>
 
-The items, their keys and the record fields are in
-[TempoLogging](/reference/api/tempo-logging/#items). Event items, such as replans and arrivals,
-only write their keys when an event happens, and the keys keep their last value until the next
-one. An event item also writes a `Count` key that goes up by one per event.
-
-<LangOnly langs="python cpp">
-
-Python and C++ spell the item methods in snake case (`planned_pose`, `give_ups`). Record fields there
-are snake case, with a unit suffix on measured values (`tracking_error_m`).
-
-</LangOnly>
+[Event keys](/reference/api/tempo-logging/#items) keep their last value between
+events. Check `Replans/Count` or `Arrivals/Count` to tell when a new event
+occurred. These counts start over at `apply()`.
 
 ## Get a log file for AdvantageScope
 
-Tempo doesn't write a log file. If your sink publishes to NetworkTables, like the one below, call
-`DataLogManager.start()` once at startup and it records NetworkTables into a `.wpilog`. On a
-roboRIO that file goes on a USB stick if one is plugged in, and in `/home/lvuser/logs` if not.
+For a NetworkTables sink, call `DataLogManager.start()` once at startup to
+record a `.wpilog`. The [DataLog sink](#datalog) writes to the log directly.
 
-AdvantageScope's **Download Logs** reads `/U/logs` (the USB stick) unless its preferences name
-another folder. Without a USB stick, set the roboRIO log folder in AdvantageScope's preferences
-to `/home/lvuser/logs`, or plug one in. The Tempo keys are under `NT:/` plus the prefix,
-such as `NT:/Tempo/Path`.
+In [AdvantageScope](/robot-code/advantagescope/), click **Download Logs**.
+The default roboRIO folder is `/U/logs` on a USB stick. Without a stick,
+set the folder to `/home/lvuser/logs` in preferences. NetworkTables keys
+appear under `NT:/`, e.g. `NT:/Tempo/Path`.
 
 ## Ready-made sinks
 
-Copy one of these into your robot project and pass it to `everything`.
+Copy the sink for your logging library and pass it to `everything`.
 
 <LangOnly langs="java cpp">
 
-They're written for WPILib 2026. On WPILib 2027 the imports and headers change as listed in
-[2026 vs 2027](/getting-started/wpilib-years/).
+For WPILib 2027, [update the 2026 imports and headers](/getting-started/wpilib-years/).
 
 </LangOnly>
 
 <LangOnly langs="python">
 
-They're written for RobotPy 2026. On RobotPy 2027 the imports change as listed in
-[2026 vs 2027](/getting-started/wpilib-years/#python).
+For RobotPy 2027, [update the 2026 imports](/getting-started/wpilib-years/#python).
 
 </LangOnly>
 
 <LangOnly langs="java">
 
-On 2027 alpha-7 and later, Java can use the WPILib Telemetry sink at the end of this section
-instead.
+On WPILib 2027 alpha-7 and later, Java also supports the [Telemetry sink](#wpilib-telemetry-2027-alpha-7-and-later).
 
 </LangOnly>
 
 ### NetworkTables
 
-This sink adds a `/` to the front of each key, because NetworkTables treats `Tempo/Pose` and
-`/Tempo/Pose` as two different topics.
+Keep the leading `/`. NetworkTables treats `Tempo/Pose` and `/Tempo/Pose` as different topics.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -362,8 +299,7 @@ private:
 
 ### SmartDashboard
 
-SmartDashboard has no pose type, so this sink writes each pose as an `[x, y, degrees]` number
-array. That is the format its field widgets read.
+SmartDashboard field widgets read each pose as `[x, y, degrees]`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -465,8 +401,7 @@ private:
 
 ### DataLog
 
-This sink writes to the robot's DataLog file without going through NetworkTables.
-`DataLogManager.getLog()` starts the log if `DataLogManager.start()` hasn't been called.
+This sink bypasses NetworkTables. `DataLogManager.getLog()` starts the log if needed.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -600,8 +535,7 @@ private:
 
 ### AdvantageKit
 
-`Logger.recordOutput` takes each kind of value directly, and the
-outputs are recorded again during replay.
+`Logger.recordOutput` records each value on the robot and again during replay.
 
 ```java
 import com.tempo.logging.TempoLogSink;
@@ -617,25 +551,19 @@ public final class AdvantageKitSink implements TempoLogSink {
 }
 ```
 
-Tempo times routes with `Timer.getTimestamp()`, which AdvantageKit sets to the log's timestamps
-during replay. With the pose, measured speeds and sensors replayed as AdvantageKit inputs, a
-replay runs the same route logic and fires the same hooks as the original run. Two things can
-still differ:
+For replay, log pose, measured speeds and sensor readings as AdvantageKit inputs.
+Tempo uses `Timer.getTimestamp()`, which reads the log's timestamps during replay.
+The same route and hooks run again, with two timing differences:
 
-- With background planning (the default), a plan can be ready a loop earlier or later in the
-  replay than it was on the robot.
-  [`PlanningConfigs.inBackground(false)`](/reference/api/planning/#inbackground) plans in
-  the robot loop, and each plan is then ready on the same loop in both runs. It has to be set
-  when the log is recorded too, and each plan then stalls the robot loop. For a log recorded in
-  simulation, setting the environment variable
-  [`TEMPO_PLANNING_MODE=replay`](/reference/api/planning/#tempo_planning_mode) on the simulation
-  and on the replay does the same.
-- The timing item measures the computer running the code.
+- A background plan can finish a loop earlier or later in replay. To finish on
+  the same loop, use [`inBackground(false)`](/reference/api/planning/#inbackground)
+  for both recording and replay. Planning then blocks the robot loop.
+- The `timing` item measures the computer running the replay.
 
 ### WPILib Telemetry (2027 alpha-7 and later)
 
-WPILib 2027 alpha-7 added `Telemetry`, which sends each value to the configured backends.
-Earlier 2027 alphas don't have it, so use the NetworkTables or DataLog sink on those.
+`Telemetry` writes to the configured WPILib backends. On earlier alphas, use
+the NetworkTables or DataLog sink.
 
 ```java
 import com.tempo.logging.TempoLogSink;
@@ -655,29 +583,73 @@ public final class TelemetrySink implements TempoLogSink {
 
 ## Write a custom sink
 
-- Create a publisher or log entry the first time a key shows up, and keep it.
-- Per-loop items arrive every robot loop while a route runs, so a sink that blocks (for example
-  by writing a file directly) stalls the loop.
-- Pick the method by the kind of value and not by the key. <LangOnly langs="python" inline>In
-  Python, check for `bool` before numbers, because a `bool` is also an `int`.</LangOnly>
-- Treat the values as read-only, because some are arrays or objects that other consumers
-  receive too.
+- Create a publisher or log entry once per key and reuse it.
+- Keep writes non-blocking. Route callbacks run on the robot loop. Calibration
+  results arrive on the calibration worker thread.
+- Choose how to write by value type. <LangOnly langs="python" inline>Check for
+  `bool` before numbers because a `bool` is also an `int`.</LangOnly>
+- Treat values as read-only. Other callbacks can receive the same objects.
 
-The pose is the first item each loop and timing is the last. If your sink writes one
-timestamp per loop, take it when the pose arrives. The full order is in
-[TempoLogging](/reference/api/tempo-logging/#items).
+For one timestamp per loop, take it when the pose arrives. Pose comes first,
+timing last.
+
+## Quiet the console
+
+Use `TempoLogging.silence` for one [warning code](/reference/api/tempo-logging/#event-records)
+or `silenceConsole` for most `[Tempo]` lines. Both take effect immediately.
+Pass `false` to turn printing back on. Silenced warnings still go to the
+`warnings` callback and sink.
+
+Plan-wait lines are off by default. In Java, the same `PLAN_WAIT` setting
+also controls the first-tick timing line.
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+import com.tempo.logging.TempoLogging;
+import com.tempo.logging.TempoWarning;
+
+TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, false);        // plan waits and first-tick timing
+TempoLogging.silence(TempoWarning.Code.CROSSING_FAILED, true);   // no crossingFailed lines
+```
+  </Fragment>
+  <Fragment slot="python">
+```python
+from tempo.logging import TempoLogging, TempoWarning
+
+TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, False)        # plan waits
+TempoLogging.silence(TempoWarning.Code.CROSSING_FAILED, True)   # no crossingFailed lines
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+#include <tempo/wpi/TempoLogging.h>
+
+tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::PlanWait, false);
+tempo::wpi::TempoLogging::silence(tempo::TempoWarning::Code::CrossingFailed, true);
+```
+  </Fragment>
+</CodeTabs>
+
+These messages still print:
+
+- Errors that end a route or auto
+- The `workerFault` warning (`WORKER_FAULT` in Java and Python, `WorkerFault` in C++)
+- Startup errors for unsupported WPILib or RobotPy versions
+- Calibration reports
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="Nothing is logged" href="#log-a-few-items">
 
-A route reads the consumers when it starts, so `apply()` only affects routes that start after it. Install the consumers once, after `Tempo.configure(...)`.
+Call `apply()` after `Tempo.configure(...)` and before the route starts.
+Check that another `apply()` hasn't replaced your callbacks.
 
 </Fail>
 <Fail symptom="AdvantageScope finds no logs on the roboRIO" href="#get-a-log-file-for-advantagescope">
 
-With no USB stick, `DataLogManager` writes to `/home/lvuser/logs`, and AdvantageScope looks in `/U/logs`. Point AdvantageScope at `/home/lvuser/logs` or plug in a USB stick.
+Without a USB stick, set the log folder to `/home/lvuser/logs` in AdvantageScope.
 
 </Fail>
 </IfItFails>

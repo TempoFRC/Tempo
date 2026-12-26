@@ -26,8 +26,9 @@ test("angular robot limits invalidate every path, including custom linear limits
     expect(velocity).not.toBe(baseline);
     useRobotStore.getState().setRobot({ maxAngularAccelerationRadS2: 4 });
     expect(planStampOf(BASE)).not.toBe(velocity);
+    // a custom limit left blank plans at the limit the robot calculates, as a calculated one does
     useRobotStore.getState().setRobot({ maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 });
-    expect(planStampOf(BASE)).not.toBe(baseline);
+    expect(planStampOf(BASE)).toBe(baseline);
     useRobotStore.getState().setRobot({ autoAngularLimits: { velocity: true, acceleration: true } });
     expect(planStampOf(BASE)).toBe(baseline);
   } finally { useRobotStore.setState({ config: original }); }

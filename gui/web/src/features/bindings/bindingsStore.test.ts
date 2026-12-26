@@ -77,7 +77,7 @@ describe("bindings persistence", () => {
     expect(before.version).toBe(1);
   });
 
-  it("uses browser fallback only for a missing desktop file", async () => {
+  it("uses the browser copy for a missing desktop file, and throws for one that cannot be read", async () => {
     localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(EMPTY_WORKSPACE_BINDINGS));
     desktop(async () => { throw "read bindings: No such file or directory (os error 2)"; });
     expect(await loadBindings()).toEqual(EMPTY_WORKSPACE_BINDINGS);
@@ -85,12 +85,72 @@ describe("bindings persistence", () => {
     await expect(loadBindings()).rejects.toBe("read bindings: Permission denied (os error 13)");
   });
 
-  it("does not replace an empty or corrupt desktop file with a stale browser registry", async () => {
-    localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(EMPTY_WORKSPACE_BINDINGS));
-    desktop(async () => "");
-    await expect(loadBindings()).rejects.toThrow();
-    desktop(async () => "{");
-    await expect(loadBindings()).rejects.toThrow();
+  describe("a desktop file a write left empty or damaged", () => {
+    const shoot = { id: "shoot", label: "Shoot", effect: { kind: "none" as const }, driveOwnership: "none" as const,
+      codeRefs: { java: "shoot", python: "shoot", cpp: "Shoot" } };
+    const saved = { ...EMPTY_WORKSPACE_BINDINGS, commands: [shoot] };
+    const newer = { ...EMPTY_WORKSPACE_BINDINGS, commands: [shoot, { ...shoot, id: "intake", label: "Intake" }] };
+    const FILE = "tempo-bindings-v1.json";
+
+    /** the app data folder; a write in `cut` writes the first 40 characters and then fails, as a full disk does. */
+    function folder(cut = new Set<string>()) {
+      const files = new Map<string, string>();
+      desktop(async (command, args) => {
+        const path = args!.path as string;
+        if (command === "read_file") {
+          if (!files.has(path)) throw `read ${path}: No such file or directory (os error 2)`;
+          return files.get(path);
+        }
+        if (cut.has(path)) { files.set(path, (args!.contents as string).slice(0, 40)); throw `write ${path}: No space left on device (os error 28)`; }
+        files.set(path, args!.contents as string);
+      });
+      return files;
+    }
+    const damagedCopies = (files: Map<string, string>) => [...files].filter(([name]) => name.startsWith("tempo-bindings-v1.damaged-")).map(([, text]) => text);
+
+    it("loads the last registry whose save finished, keeps the damaged text aside once and empties the file", async () => {
+      const cut = new Set<string>();
+      const files = folder(cut);
+      await persistBindings(saved);
+      // the browser copy is written only once the file write succeeds, so a failed save leaves it at the last one that finished.
+      cut.add(FILE);
+      await expect(persistBindings(newer)).rejects.toMatch(/No space left/);
+      cut.clear();
+      const torn = files.get(FILE)!;
+      expect(() => JSON.parse(torn)).toThrow();
+      expect(await loadBindings()).toEqual(saved);
+      expect(damagedCopies(files)).toEqual([torn]);
+      expect(files.get(FILE)).toBe("");
+      // an emptied file reads as none, so the next start keeps no second copy.
+      expect(await loadBindings()).toEqual(saved);
+      expect(damagedCopies(files)).toHaveLength(1);
+    });
+
+    it("loads no registry rather than an older one when the browser could not keep the copy of the last save", async () => {
+      const files = folder();
+      await persistBindings(saved);
+      const setItem = Storage.prototype.setItem;
+      vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === BINDINGS_STORAGE_KEY) throw new DOMException("quota", "QuotaExceededError");
+        setItem.call(this, key, value);
+      });
+      await persistBindings(newer);
+      vi.restoreAllMocks();
+      expect(localStorage.getItem(BINDINGS_STORAGE_KEY)).toBeNull();
+      files.set(FILE, "\0".repeat(64));
+      expect(await loadBindings()).toBeUndefined();
+    });
+
+    it("throws and leaves the file as it is when its damaged text cannot be kept aside", async () => {
+      localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(saved));
+      const files = new Map([[FILE, "{\"version\":1,"]]);
+      desktop(async (command, args) => {
+        if (command === "read_file") return files.get(args!.path as string);
+        throw `write ${String(args!.path)}: Permission denied (os error 13)`;
+      });
+      await expect(loadBindings()).rejects.toMatch(/Permission denied/);
+      expect(files.get(FILE)).toBe("{\"version\":1,");
+    });
   });
 
   it("does not publish the browser copy before desktop persistence completes", async () => {

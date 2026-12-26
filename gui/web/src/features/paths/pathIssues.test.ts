@@ -1,6 +1,13 @@
 import { formatQuantityText, SI_UNITS } from "../../units/measurements";
-import { describe, it, expect } from "vitest";
-import { pathIssues, START_HEADING_ISSUE, isFixedHeading } from "./pathIssues";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeAll, describe, it, expect } from "vitest";
+import { differentialDepartureIssues, pathIssues, START_HEADING_ISSUE, isFixedHeading } from "./pathIssues";
+import { wasmPackageDir } from "../../test/paths";
+import { buildRoutedPlanRequest } from "../../planner/buildRoutedPlanRequest";
+import { takePreview } from "../../planner/plannerWorker";
+import { toPlanResult, type PlanResult } from "../../planner/types";
+import { withJunctionHolds } from "../../planner/junctionHolds";
 import type { PathProject } from "../../workspace/projectStore";
 import type { Waypoint } from "./pathEditorStore";
 import { buildSensorLookup } from "../bindings/sensorLookup";
@@ -170,5 +177,81 @@ describe("pathIssues", () => {
     ]), NO_EFFECTS);
     expect(issues).toHaveLength(1);
     expect(issues[0].waypoint).toBe(1);
+  });
+});
+
+describe("differentialDepartureIssues", () => {
+  let wasm: typeof import("@pkg/wasm.js");
+  const OPEN_FIELD = '[meta]\nname = "Open"\nyear = 2026\nversion = 1\n[field]\nlengthM = 16\nwidthM = 8\norigin = "alwaysBlue"\nsymmetry = "none"\n';
+  const DEG = Math.PI / 180;
+  const DEGREES = { units: "m", angularUnit: "deg" } as const;
+
+  beforeAll(async () => {
+    wasm = await import("@pkg/wasm.js");
+    wasm.initSync({ module: readFileSync(resolve(wasmPackageDir, "wasm_bg.wasm")) });
+  });
+
+  /** the routed preview the Paths screen draws, planned by the real core. */
+  function plan(waypoints: Waypoint[], drivetrain: 0 | 1 = 1): PlanResult {
+    const handle = new wasm.PackHandle(OPEN_FIELD, 0.3);
+    try {
+      const request = buildRoutedPlanRequest({ waypoints, maxV: 3, maxA: 3, maxC: 5, drivetrain, trackM: 0.6, obstacleMarginM: 0.1 });
+      const result = takePreview(wasm.plan_preview_routed_with_waypoints(handle, JSON.stringify(request)));
+      return withJunctionHolds(toPlanResult(result.samples, undefined, result.waypointTimes, result.waypointHeadings), waypoints);
+    } finally {
+      handle.free();
+    }
+  }
+  const issues = (waypoints: Waypoint[], drivetrain: 0 | 1 = 1) => differentialDepartureIssues(waypoints, plan(waypoints, drivetrain));
+  const start = (heading = 0, more: Partial<Waypoint> = {}): Waypoint => ({ x: 2, y: 1.5, heading: { fixedRad: heading }, ...more });
+  const corner = (junction: Waypoint["junction"], more: Partial<Waypoint> = {}): Waypoint[] =>
+    [start(), { x: 4, y: 1.5, heading: "any", junction, ...more }, { x: 4, y: 3.5, heading: "any" }];
+
+  it("names the heading to start at when the path leaves the start off the robot's heading", () => {
+    const waypoints: Waypoint[] = [start(), { x: 3, y: 2.5, heading: "any" }, { x: 5, y: 2.5, heading: "any" }];
+    const found = issues(waypoints);
+    expect(found).toEqual([{ id: "differential-departure:0", waypoint: 0, soft: true, message: expect.anything() }]);
+    expect(formatQuantityText(found[0].message, DEGREES)).toBe("The robot starts 45° off its path. A differential drivetrain does not turn in place, "
+      + "so it swings off the line as it starts. Set the start heading to 45°.");
+    expect(formatQuantityText(found[0].message, SI_UNITS)).toMatch(/starts 0\.785 rad off .*start heading to 0\.785 rad\.$/);
+    // the heading it names starts the robot along its path.
+    expect(issues([start(45 * DEG), ...waypoints.slice(1)])).toEqual([]);
+  });
+
+  it("is quiet within 5 degrees, and for a leg the robot backs along its heading", () => {
+    expect(issues([start(), { x: 4, y: 1.5 + 2 * Math.tan(3 * DEG), heading: "any" }])).toEqual([]);
+    expect(issues([start(), { x: 4, y: 1.5 + 2 * Math.tan(8 * DEG), heading: "any" }])).toHaveLength(1);
+    expect(issues([start(), { x: 0.5, y: 1.5, heading: "any" }])).toEqual([]);
+    // backing out 30 degrees off the heading's reverse names the heading that backs straight out.
+    const backing = issues([start(), { x: 2 - 2 * Math.cos(30 * DEG), y: 1.5 - 2 * Math.sin(30 * DEG), heading: "any" }]);
+    expect(backing.map((issue) => formatQuantityText(issue.message, DEGREES))).toEqual([expect.stringMatching(/starts 30° off .*start heading to 30°\.$/)]);
+  });
+
+  it("is quiet where a start bias along the heading sets the way the path leaves", () => {
+    expect(issues([start(0, { bias: { dirRad: 0, reachM: 0.8 } }), { x: 3.5, y: 3, heading: "any" }])).toEqual([]);
+  });
+
+  it.each([
+    ["stops", { type: "stop" }],
+    ["waits", { type: "wait", seconds: 0.5 }],
+  ] as const)("names a waypoint the robot %s at facing off the path it leaves on", (_kind, junction) => {
+    const found = issues(corner(junction));
+    expect(found).toEqual([{ id: "differential-departure:1", waypoint: 1, soft: true, message: expect.anything() }]);
+    expect(formatQuantityText(found[0].message, DEGREES)).toBe("The robot stops at Waypoint 1 facing 90° off the path it leaves on. "
+      + "A differential drivetrain does not turn in place, so it swings off the line as it leaves. Add a Bias at Waypoint 1 so the path leaves the way it arrives.");
+  });
+
+  it("is quiet at a stop the path leaves the way it arrives, or straight back, and where the robot drives through", () => {
+    expect(issues(corner({ type: "stop" }, { bias: { dirRad: 0, reachM: 0.5 } }))).toEqual([]);
+    expect(issues([start(), { x: 4, y: 1.5, heading: "any", junction: { type: "stop" } }, { x: 2.5, y: 1.5, heading: "any" }])).toEqual([]);
+    expect(issues(corner(null))).toEqual([]);
+  });
+
+  it("is quiet for a swerve plan, and without a plan for these waypoints", () => {
+    const waypoints: Waypoint[] = [start(), { x: 3, y: 2.5, heading: "any", junction: { type: "stop" } }, { x: 5, y: 2.5, heading: "any" }];
+    expect(issues(waypoints)).toHaveLength(2);
+    expect(issues(waypoints, 0)).toEqual([]);
+    expect(differentialDepartureIssues(waypoints, null)).toEqual([]);
+    expect(differentialDepartureIssues([...waypoints, { x: 6, y: 3.5, heading: "any" }], plan(waypoints))).toEqual([]);
   });
 });

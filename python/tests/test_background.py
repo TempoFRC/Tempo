@@ -3,6 +3,7 @@ sees of them. Mirrors the Java ``BackgroundWorkTest``."""
 
 from __future__ import annotations
 
+import collections
 import os
 import subprocess
 import sys
@@ -94,6 +95,38 @@ def test_a_discarded_queued_task_never_runs():
     assert not queued.done()
 
 
+def test_join_reports_a_discard_without_waiting_for_work_that_cannot_run():
+    queued = _background.Task(lambda: None)
+    assert queued.discard()
+    errors = []
+
+    def join():
+        try:
+            queued.join()
+        except RuntimeError as error:
+            errors.append(str(error))
+
+    waiter = threading.Thread(target=join, daemon=True)
+    waiter.start()
+    waiter.join(5)
+    assert not waiter.is_alive(), "join waited for a discarded task"
+    assert errors == ["the task was discarded"]
+
+
+def test_discarding_a_running_task_twice_preserves_its_cleanup():
+    cleaned = []
+
+    def work():
+        task.discard(cleaned.append)
+        task.discard()
+        return "built"
+
+    task = _background.Task(work)
+    with pytest.raises(RuntimeError, match="the task was discarded"):
+        task.join()
+    assert cleaned == ["built"]
+
+
 def test_a_task_discarded_while_it_runs_hands_its_result_to_the_cleanup_on_its_own_thread():
     started = threading.Event()
     release = threading.Event()
@@ -113,8 +146,12 @@ def test_a_task_discarded_while_it_runs_hands_its_result_to_the_cleanup_on_its_o
         cleaned_up.set()
 
     running.discard(cleanup)
-    assert cleaned == [], "the cleanup ran before the work ended"
-    release.set()
+    try:
+        with pytest.raises(RuntimeError, match="the task was discarded"):
+            running.join()
+        assert cleaned == [], "the cleanup ran before the work ended"
+    finally:
+        release.set()
     assert cleaned_up.wait(10)
     assert cleaned == [("built", "TempoBuild")]
 
@@ -346,7 +383,6 @@ class _Loop:
 def keeps_room(monkeypatch):
     """the background helper keeps held builds clear of a loop, as on a
     robot, with no loop timed yet."""
-    import collections
     monkeypatch.setattr(_background, "_keeps_room", True)
     monkeypatch.setattr(_background, "_loop_start", None)
     monkeypatch.setattr(_background, "_loop_ident", None)
@@ -429,7 +465,9 @@ def test_a_held_build_starts_at_once_off_a_robot_or_with_no_loop(monkeypatch):
     monkeypatch.setattr(_background, "_keeps_room", True)
     monkeypatch.setattr(_background, "_loop_start", None)
     assert _background._wait_for_room(task) == 0.0
-    # a loop that last started ten periods ago has stopped
+    # a loop that last started ten periods ago has stopped. The period comes from
+    # recent loops, so leave out those an earlier test ran.
+    monkeypatch.setattr(_background, "_loop_gaps", collections.deque(maxlen=9))
     monkeypatch.setattr(_background, "_loop_start", time.perf_counter() - 1.0)
     monkeypatch.setattr(_background, "_loop_clock", 0)
     assert _background._wait_for_room(task) == 0.0

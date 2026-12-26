@@ -123,9 +123,13 @@ function resolve(fields: readonly Field[], separator: string,
   return { values, problems };
 }
 
-/** the catalog of resolved fields; `owner` names the file in a constant's expression. */
+/**
+ * The catalog of resolved fields; `owner` names the file in a constant's
+ * expression. `stated`: the fields whose unit only annotates the number code
+ * holds, by the factor from that number to the SI value.
+ */
 function catalogOf(fields: readonly Field[], values: Map<Field, number>, problems: Map<Field, string>, owner: string,
-  className: string): RobotConstantCatalog {
+  className: string, stated = false): RobotConstantCatalog {
   // a reference needs a qualified name: a C++ constant outside any namespace or class takes a reserved prefix no C++ name can use.
   const expression = (field: Field) => [...(owner ? [owner] : field.path.length === 1 ? ["__global__"] : []), ...field.path].join(".");
   const listed = fields.filter((field) => values.has(field) || field.numeric);
@@ -133,6 +137,7 @@ function catalogOf(fields: readonly Field[], values: Map<Field, number>, problem
     name: field.path.join("."), type: field.scale ? field.scale.unit : "number", initializer: field.initializer, expression: expression(field),
     ...(field.scale ? { unit: field.scale.unit } : {}),
     ...(values.has(field) ? { value: values.get(field)! } : { problem: problems.get(field) ?? "The constant cannot be resolved." }),
+    ...(stated && field.scale && field.scale.factor !== 1 ? { statedFactor: field.scale.factor } : {}),
   }));
   const privateConstants = listed.filter((field) => !field.public && values.has(field)).map((field) => ({
     name: field.path.join("."), type: field.scale ? field.scale.unit : "number", value: values.get(field)!,
@@ -212,7 +217,7 @@ export function catalogPythonConstants(source: string, path: string): RobotConst
   });
   const values = new Map([...written].map(([field, value]) => [field, field.scale ? value * field.scale.factor : value]));
   const module = pythonModule(path);
-  return catalogOf(fields, values, problems, module, module.split(".").at(-1) ?? module);
+  return catalogOf(fields, values, problems, module, module.split(".").at(-1) ?? module, true);
 }
 
 /** a factor spelled as a floating-point literal, so `3_m / 2` divides as the units library does, not as integers. */

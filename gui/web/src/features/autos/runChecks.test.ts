@@ -54,16 +54,26 @@ describe("a run's commands", () => {
     ])), context())).toEqual([]);
   });
 
-  it("flag a window that stops before it starts or leaves the drive, and a missing command to run as it stops", () => {
+  it("flag a window that stops before it starts or leaves the drive", () => {
     expect(codes(root(drive([
-      { id: "ok", phase: "during", commandId: "safe", from: 0.2, to: 0.8, onEnd: "safe" },
+      { id: "ok", phase: "during", commandId: "safe", from: 0.2, to: 0.8 },
       { id: "flat", leg: "w2", phase: "during", commandId: "safe", from: 0.5, to: 0.5 },
     ])))).toEqual([]);
     expect(codes(root(drive([{ id: "w", phase: "during", commandId: "safe", from: 0.8, to: 0.2 }])))).toEqual(["invalid_run_window"]);
     expect(codes(root(drive([{ id: "w", phase: "during", commandId: "safe", to: 1.5 }])))).toEqual(["invalid_run_window"]);
     expect(codes(root(drive([{ id: "w", phase: "during", commandId: "safe", from: -0.1 }])))).toEqual(["invalid_run_window"]);
-    expect(codes(root(drive([{ id: "w", phase: "during", commandId: "safe", onEnd: "gone" }])))).toEqual(["missing_run_command"]);
-    expect(codes(root(drive([{ id: "w", phase: "during", commandId: "safe", onEnd: "noJava" }])))).toEqual(["invalid_command_ref"]);
+  });
+
+  it("stop export at a command stored to run as a window stops, which no binding's run takes, and say what to add instead", () => {
+    for (const onEnd of ["safe", "gone", "noJava", ""]) {
+      expect(codes(root(drive([{ id: "w", phase: "during", commandId: "safe", from: 0.2, to: 0.8, onEnd }])))).toEqual(["stop_command"]);
+    }
+    const [whole] = validateAuto(root(drive([{ id: "w", phase: "during", commandId: "safe", from: 0.2, to: 0.8, onEnd: "safe" }])), context());
+    expect(whole).toMatchObject({ nodeId: "d", code: "stop_command", runCommand: "w", path: "nodes.d.commands.w" });
+    expect(whole.language).toBeUndefined();
+    expect(whole.message).toBe("Code can't run safe as the command that runs while driving stops. Clear When it stops, then add safe as its own command with When set to At, 80% of the way.");
+    const [leg] = validateAuto(root(drive([{ id: "w", leg: "w2", phase: "during", commandId: "safe", onEnd: "gone" }])), context());
+    expect(leg.message).toBe("Code can't run that command as the command that runs on the way to waypoint 2 stops. Clear When it stops, then add that command as its own command with When set to At, 100% of the way.");
   });
 
   it("name the run command each issue is about", () => {

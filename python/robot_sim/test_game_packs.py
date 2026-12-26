@@ -14,6 +14,7 @@ import shutil
 import pytest
 
 from _year import Pose2d, Rotation2d, call, cmd, with_name
+from field import pose, red
 from harness import distance
 from swerve import SwerveDrive, SwerveRobot, robot_config
 
@@ -77,13 +78,22 @@ def mirrored(length_m: float, width_m: float) -> Pose2d:
     return Pose2d(length_m - 3.0, width_m - 1.5, Rotation2d(math.pi))
 
 
+class BundledPackRobot(PackRobot):
+    """runs the same short route, written in the bundled pack's frame."""
+
+    def build_autos(self) -> None:
+        route = (Composer.start_at(pose(2.0, 1.0))
+                 .origin_alliance(Alliance.BLUE).reset_odometry(True).to(pose(3.0, 1.5)))
+        self.routine = Setlist.named("Short").drive(route)
+
+
 def test_the_bundled_pack_loads_without_a_deploy_file(sim_factory, project):
-    sim = sim_factory(PackRobot, station="Red1").start()
+    sim = sim_factory(BundledPackRobot, station="Red1").start()
     pack = Tempo.pack()
     assert pack.field_length_m() == pytest.approx(16.541)
     assert pack.has_element("hub")
     end = run_short_on_red(sim)
-    assert distance(end, mirrored(16.541, 8.0693)) < 0.06
+    assert distance(end, red(pose(3.0, 1.5))) < 0.06
 
 
 def test_deploy_tempo_game_toml_replaces_the_bundled_pack(sim_factory, project, repository):

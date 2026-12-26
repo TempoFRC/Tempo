@@ -136,6 +136,19 @@ test.each([false, true])("language, WPILib year and the robot folder live only o
   }
 });
 
+test("the Commands choice shows for Java on WPILib 2027 alone, starts on v2 and sets the framework the autos use", () => {
+  render(<SettingsModal onClose={() => {}} />);
+  openTab("Robot code");
+  expect(screen.queryByRole("radiogroup", { name: "Command framework" })).toBeNull();
+  act(() => useSettingsStore.getState().update({ wpilibYear: "2027" }));
+  const framework = screen.getByRole("radiogroup", { name: "Command framework" });
+  expect(within(framework).getByRole("radio", { name: "v2" })).toBeChecked();
+  fireEvent.click(within(framework).getByRole("radio", { name: "v3" }));
+  expect(useSettingsStore.getState().commandsVersion).toBe("v3");
+  act(() => useSettingsStore.getState().update({ defaultLang: "python" }));
+  expect(screen.queryByRole("radiogroup", { name: "Command framework" })).toBeNull();
+});
+
 test("workspace export stays available and reports completion", () => {
   render(<SettingsModal onClose={() => {}} />);
   openTab("Workspace");

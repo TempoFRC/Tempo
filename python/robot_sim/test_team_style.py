@@ -10,22 +10,17 @@ import math
 
 import pytest
 
-from _year import Pose2d, Rotation2d, Translation2d, rotation_deg
+from field import on, point, pose
 from harness import distance, heading_error
 from mechanisms import Mechanism, Timeline
-from test_alliance import red
 
 import team_style
 from team_style import Drive, RobotContainer
 
 from tempo import Alliance, Arrival, Composer, Condition, Setlist, Tempo
 
-START = Pose2d(6.0, 1.5, Rotation2d(math.pi))
-END = Pose2d(9.5, 5.5, rotation_deg(90.0))
-
-
-def on(station: str, pose: Pose2d) -> Pose2d:
-    return red(pose) if station.startswith("Red") else pose
+START = pose(6.0, 1.5, 180.0)
+END = pose(9.5, 5.5, 90.0)
 
 
 class Robot(RobotContainer):
@@ -39,7 +34,7 @@ class Robot(RobotContainer):
         self.timeline = Timeline(lambda: Drive.instance.drivetrain.true_pose)
         self.shooter = Mechanism("Shooter", self.timeline)
         route = (Composer.start_at(START).origin_alliance(Alliance.BLUE).reset_odometry(True)
-                 .to(8.0, 2.5).run(0.5, self.shooter.timed("spin up", 0.4))
+                 .to(point(8.0, 2.5)).run(0.5, self.shooter.timed("spin up", 0.4))
                  .to(END).arrival(Arrival.STOP)
                  .run(Condition.match_time(1.5), self.shooter.action("matchTime"))
                  .run_after(self.shooter.timed("shoot", 0.3)))
@@ -101,7 +96,7 @@ class RaisingHook(Robot):
             raise RuntimeError("sensor unplugged")
 
         route = (Composer.start_at(START).origin_alliance(Alliance.BLUE).reset_odometry(True)
-                 .to(8.0, 2.5).run(0.3, broken).to(9.0, 4.0))
+                 .to(point(8.0, 2.5)).run(0.3, broken).to(point(9.0, 4.0)))
         self.match = Setlist.named("Raising").drive(route)
 
 
@@ -133,15 +128,15 @@ def test_a_progress_hook_waits_for_its_fraction_after_a_delayed_reset(sim_factor
     spin_up = robot.timeline.first("spin up", "start").pose
     assert distance(first_plan[0], START) < 0.05, first_plan[0]
     # halfway along the 2.24 m first leg from (6.0, 1.5) to (8.0, 2.5).
-    assert distance(spin_up, Translation2d(7.0, 2.0)) < 0.3, spin_up
+    assert distance(spin_up, point(7.0, 2.0)) < 0.3, spin_up
 
 
 class TwoRoutes(Robot):
     def build_autos(self) -> None:
         super().build_autos()
         first = (Composer.start_at(START).origin_alliance(Alliance.BLUE).reset_odometry(True)
-                 .to(8.0, 2.5).arrival(Arrival.STOP))
-        second = (Composer.start_at(Pose2d(8.0, 2.5, Rotation2d(math.pi)))
+                 .to(point(8.0, 2.5)).arrival(Arrival.STOP))
+        second = (Composer.start_at(pose(8.0, 2.5, 180.0))
                   .origin_alliance(Alliance.BLUE).to(END))
         self.match = Setlist.named("Two Routes").drive(first).drive(second)
 

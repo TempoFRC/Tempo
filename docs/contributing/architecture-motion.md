@@ -403,6 +403,8 @@ Trajectory construction shares its timing with translation and evaluates
 heading and angular velocity continuously. See [angular constraints](angularConstraints.md)
 for the profile equations, runtime bounds, and physical-model limitations.
 
+### Reactive point aims
+
 Reactive point aims use `aim::AimState`. Activation goes in authoring order and
 the most recently armed aim steers. Its optional turn-rate cap slews the
 heading after the first active tick. An aim with a window end

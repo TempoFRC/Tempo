@@ -1,24 +1,36 @@
 ---
 title: Test an auto
-description: Run a route in a unit test with SimRun, bound it with SimAssert, and test red runs and cancellation under the scheduler.
+description: Test route timing and accuracy with SimRun and SimAssert. Use the scheduler to test red runs and cancellation.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
+import YearTabs from '../../../components/YearTabs.astro';
 import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-`SimRun` drives a route on a simple robot model in a unit test, with no HAL or WPILib simulation
-running. `SimAssert` fails the test when the route gets slower or less accurate.
-[Red-alliance runs](#test-the-red-run) and [cancellation](#under-the-scheduler) need the real
-command and the WPILib scheduler.
+Use `SimRun` to test a route without HAL or WPILib simulation. To test commands,
+[alliance flipping](#test-the-red-run) or cancellation, run the auto
+[under the scheduler](#under-the-scheduler).
 
 ## Run a route headless
 
-This test configures Tempo for a blue robot and drives a route with one waypoint.
+Use `CONFIG` (`kConfig` in C++) from [robot setup](/getting-started/robot-setup/).
 
-<CodeTabs>
+Save the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack) in
+the test project as <LangOnly langs="java cpp" inline>`src/main/deploy/tempo/game.toml`.</LangOnly><LangOnly langs="python" inline>`deploy/tempo/game.toml`, with `deploy` next to `robot.py`.</LangOnly>
+Without it, the examples run on the default field. On 2027 beta 1,
+[select the bundled pack](/concepts/game-packs/#how-the-robot-finds-it) instead,
+because that file measures from the blue corner.
+
+This test drives to one waypoint. The alliance check in `Tempo.configure(...)`
+keeps the test on blue regardless of the Driver Station setting.
+
+<CodeTabs prose>
   <Fragment slot="java">
+<YearTabs>
+  <Fragment slot="y2026">
+
 ```java
 import com.tempo.Alliance;
 import com.tempo.Composer;
@@ -44,6 +56,38 @@ void drivesOneLeg() {
     SimRun run = SimRun.of(route).go();
 }
 ```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+```java
+import com.tempo.Alliance;
+import com.tempo.Composer;
+import com.tempo.Tempo;
+import com.tempo.sim.SimRun;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+@BeforeEach
+void setUp() {
+    Tempo.resetForTesting();
+    Tempo.configure(CONFIG, () -> false);
+}
+
+@Test
+void drivesOneLeg() {
+    Composer route = Composer.startAt(new Pose2d(1.5, 6.5, new Rotation2d(0.0)))
+        .originAlliance(Alliance.BLUE)
+        .to(3.0, 6.0);
+
+    SimRun run = SimRun.of(route).go();
+}
+```
+
+  </Fragment>
+</YearTabs>
   </Fragment>
   <Fragment slot="python">
 ```python
@@ -92,8 +136,6 @@ TEST_F(AutoTest, DrivesOneLeg) {
   </Fragment>
 </CodeTabs>
 
-`CONFIG` (`kConfig` in C++) is the config from [robot setup](/getting-started/robot-setup/).
-
 <LangOnly langs="python">
 
 Save the tests in a `tests` folder next to `robot.py` and run them with
@@ -101,39 +143,29 @@ Save the tests in a `tests` folder next to `robot.py` and run them with
 
 </LangOnly>
 
-The alliance check after the config keeps the test on blue whatever the simulated Driver Station
-reports. The examples on this page use the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack). Save it in the test project
-as <LangOnly langs="java cpp" inline>`src/main/deploy/tempo/game.toml`.</LangOnly><LangOnly langs="python" inline>`deploy/tempo/game.toml`, with `deploy` next to `robot.py`.</LangOnly> Without
-it Tempo loads its default pack.
+Call `resetForTesting()` before each test to clear the config, pack, registered
+autos and logging. Tests in the same process share this state. Run them one at a time.
 
-`resetForTesting()` (`reset_for_testing()` in Python and C++) clears Tempo's configuration,
-pack, registered autos and logging before each test
-([what it clears](/reference/api/tempo/#registries-and-tests)). Tempo's configuration is global to the process, so
-don't run these tests in parallel in one process.
+`SimRun` records hooks without running the commands. Waits on commands such as
+`runBefore` finish immediately. For [`arriveWith`](/robot-code/arrive-with/),
+the simulation places the robot at the waypoint and continues.
 
-`SimRun` doesn't run your commands. A command the robot waits on, such as a `runBefore`,
-finishes immediately. Where an [`arriveWith`](/robot-code/arrive-with/) command would take over,
-the robot is placed at the waypoint and the route continues from there.
-
-`go()` returns when the route finishes or after 60 s of simulated time, and it doesn't throw
-if it hits that limit. A route built with `Tempo.to(...)` has no start pose, so give it one with
-`startingAt(pose)` (`starting_at`).
+`go()` stops when the route finishes or after 60 s of simulated time. A timeout
+doesn't throw. For a route built with `Tempo.to(...)`, set the missing start pose
+with `startingAt(pose)`.
 
 <LangOnly langs="cpp">
 
-`route` is moved into `SimRun` and can't be used afterward, so the later C++ examples on this
-page each start from a newly built `route`.
+`SimRun` takes ownership of `route`. Build a new route for each C++ example.
 
 </LangOnly>
 
-The run has the final pose, the simulated time, the largest tracking error and one `Frame` per
-tick, and `writeCsv(path)` (`write_csv`) writes the frames to a CSV file
-([Simulation](/reference/api/simulation/#running-a-route)).
+The run includes the final pose, elapsed time, peak tracking error and a `Frame`
+per tick. Use `writeCsv(path)` to save the frames.
 
 <span id="which-hooks-fired"></span>
 
-The run also records each command the route would have scheduled, in order:
+Check which hooks fired and in what order:
 
 <LangOnly langs="java">
 
@@ -159,13 +191,20 @@ double at   = run.firstFiredAt("spinUp");    // NaN if it never fired
 
 </LangOnly>
 
-A `Fired` shows that the route scheduled the command, but not that the command finished. Its
-phase tells a `runBefore` apart from a `runAfter` on the same waypoint.
+Each `Fired` records when the command would start, not whether it finished.
+Its phase distinguishes a `runBefore` from a `runAfter` at the same waypoint.
 
 ## Assert on it
 
-<CodeTabs>
+Check the final pose against the waypoint you asked for. `endsWithin` measures
+from the last target the robot drove toward, which can be an earlier waypoint
+if the planner skipped the last leg. On longer routes, check each required stop.
+
+<CodeTabs prose>
   <Fragment slot="java">
+<YearTabs>
+  <Fragment slot="y2026">
+
 ```java
 import com.tempo.sim.SimAssert;
 import static edu.wpi.first.units.Units.Meters;
@@ -181,6 +220,28 @@ SimRun run = SimAssert.that(route)
 var end = run.finalPose();          // compared with the authored end, (3.0, 6.0)
 assertTrue(Math.hypot(end.getX() - 3.0, end.getY() - 6.0) <= 0.05);
 ```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+```java
+import com.tempo.sim.SimAssert;
+import static org.wpilib.units.Units.Meters;
+import static org.wpilib.units.Units.Seconds;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+SimRun run = SimAssert.that(route)
+    .finishesWithin(Seconds.of(5))  // simulated duration at most 5 s
+    .staysWithin(Meters.of(0.15))   // tracking error at most 15 cm
+    .endsWithin(Meters.of(0.05))    // within 5 cm of the last target driven to
+    .check();
+
+var end = run.finalPose();          // compared with the authored end, (3.0, 6.0)
+assertTrue(Math.hypot(end.getX() - 3.0, end.getY() - 6.0) <= 0.05);
+```
+
+  </Fragment>
+</YearTabs>
   </Fragment>
   <Fragment slot="python">
 ```python
@@ -220,32 +281,23 @@ The bounds are plain numbers, in seconds for `finishes_within` and meters for th
 
 </LangOnly>
 
-`check()` runs one simulation and returns the `SimRun`. It throws on the first bound that's
-broken, with a message like `tracking error peaked at 0.182 m, bound was 0.150 m`. Bounds
-you don't set aren't checked.
+`check()` runs the simulation once and returns the `SimRun`. It throws on the
+first failed check, e.g. `tracking error peaked at 0.182 m, bound was 0.150 m`.
 
-`endsWithin` measures from the last target the simulation drove toward. A waypoint the planner
-can't find a route to is skipped, so `endsWithin` can pass on the wrong endpoint, and the
-example checks the authored end separately. For a longer auto, also check each point it has to
-visit on the way.
-
-`SimAssert` can also check the commands [`fired()` lists](#which-hooks-fired). These go in the
-same chain as the bounds, before `check()`:
+To check [hooks](#which-hooks-fired), add these calls before `check()`:
 
 - `fires(name)` fails if no command with that name fired.
 - `neverFires(name)` fails if one did.
 - `firesInOrder(names...)` checks the relative order and lets other commands fire in between.
 
-<LangOnly langs="python cpp">
+<LangOnly langs="cpp">
 
-Python and C++ spell them `fires`, `never_fires` and `fires_in_order`. C++ takes the names as
-a list, `fires_in_order({"intake", "shoot"})`.
+C++ takes the names as a list, `fires_in_order({"intake", "shoot"})`.
 
 </LangOnly>
 
-The names are the commands' own (`getName()`), so give each command you assert on a fixed
-name. A [hook](/robot-code/hooks-and-triggers/) made from a plain function is named `runOnce`,
-`waitUntil` or `startEnd`.
+Give each command a fixed name (`getName()`). A [hook](/robot-code/hooks-and-triggers/)
+made from a plain function is named `runOnce`, `waitUntil` or `startEnd`.
 
 ## Realism
 
@@ -293,18 +345,17 @@ auto custom = tempo::Realism::none()
   </Fragment>
 </CodeTabs>
 
-`Realism.none()` is the default, with no lag, acceleration limit, noise or jitter.
-`Realism.typical()` adds all four, with the values listed in
-[Simulation](/reference/api/simulation/#realism).
+The default, `Realism.none()`, has no lag, acceleration limit, noise or jitter.
+`Realism.typical()` adds [all four](/reference/api/simulation/#realism).
 
-On one machine the same seed and inputs give the same frames in Java, Python and C++. Another
-machine can give slightly different numbers, so assert that values stay inside a range. Keep
-one test on `none()` and one seeded test with noise.
+Keep one test on `none()` and one with a fixed noise seed. On the same machine,
+the same seed and inputs produce identical frames across languages. Allow for
+small differences between machines by checking a range.
 
 ### Check for obstacles
 
-`SimRun` records only the robot's center. This check tests that center against the pack's
-obstacles in each frame, and it doesn't cover the bumpers.
+This checks the robot's center against the field obstacles in each frame.
+It doesn't check bumper clearance.
 
 <LangOnly langs="java">
 
@@ -339,13 +390,17 @@ on each frame.
 
 ## Test the red run
 
-`SimRun` always starts the robot at the authored start and never mirrors it, so it can't test a
-red run. A red test runs the route command through the scheduler with HAL simulation, the
-drivetrain methods given to `Tempo.configure(...)` and no alliance check. Before it schedules
-the command, the test sets the simulated Driver Station to red and places the simulated robot
-at the mirrored start.
+`SimRun` starts at the authored pose and doesn't mirror the route. To test red:
+
+1. Run the scheduler in HAL simulation. Pass the drivetrain methods to
+   `Tempo.configure(...)` and omit the alliance check.
+2. Set the simulated Driver Station to red.
+3. Place the simulated robot at the mirrored start, then schedule the route command.
 
 <LangOnly langs="java">
+
+<YearTabs>
+  <Fragment slot="y2026">
 
 ```java
 import edu.wpi.first.hal.AllianceStationID;
@@ -355,6 +410,21 @@ DriverStationSim.setAllianceStationId(AllianceStationID.Red1);
 DriverStationSim.notifyNewData();
 // place the simulated robot at Field.mirror(authoredStart) before scheduling
 ```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+```java
+import org.wpilib.hardware.hal.AllianceStationID;
+import org.wpilib.simulation.DriverStationSim;
+
+DriverStationSim.setAllianceStationId(AllianceStationID.RED_1);
+DriverStationSim.notifyNewData();
+// place the simulated robot at Field.mirror(authoredStart) before scheduling
+```
+
+  </Fragment>
+</YearTabs>
 
 </LangOnly>
 
@@ -379,32 +449,27 @@ then `frc::sim::DriverStationSim::NotifyNewData()`. Place the simulated robot at
 
 </LangOnly>
 
-After the command initializes, the first pose Tempo logs (the `pose` item of
-[`TempoLogging`](/robot-code/logging-sink/)) should be the mirrored start. With
-`resetOdometry(true)` the pose setter should also have received it. Moving the pose estimator
-doesn't move the simulated robot, so place both.
+The first [`pose` log entry](/robot-code/logging-sink/) after initialization
+should match the mirrored start. With `resetOdometry(true)`, check that the
+pose setter received it too. Resetting the estimator doesn't move the simulated robot.
 
 <LangOnly langs="java">
 
-To check whether the robot drove to and arrived at every waypoint, read
-[`Composer.handle()`](/reference/api/composer/#reading-a-route-back).
+Check [`Composer.handle()`](/reference/api/composer/#reading-a-route-back) for each waypoint's arrival.
 
 </LangOnly>
 
 <LangOnly langs="python cpp">
 
-To check whether the robot drove to and arrived at every waypoint, log the `arrivals` and
-`giveUps` items (`give_ups`) and read them in the test
-([Log Tempo state](/robot-code/logging-sink/)).
+Check each waypoint using the [`arrivals` and `giveUps` logs](/robot-code/logging-sink/)
+(`give_ups`).
 
 </LangOnly>
 
 ## Under the scheduler
 
-These tests run the real WPILib command after the
-[`Tempo.configure(...)` setup](/getting-started/wpilib-wiring/), with the pose, time and sensor
-inputs controlled by the test. `endWhen`, `giveUpAfter`, `runOnFailure` and stalls are explained
-on [Failure handling](/robot-code/fail-cases/).
+Run the WPILib command with the [robot's drivetrain callbacks](/getting-started/wpilib-wiring/).
+Control pose, time and sensor inputs from the test.
 
 | Scenario | Expected result |
 |---|---|
@@ -412,8 +477,7 @@ on [Failure handling](/robot-code/fail-cases/).
 | The sensor a leg's `endWhen` reads changes | The `endWhen` ends the drive to that waypoint once, and the route moves on through its `runAfter` commands. |
 | A leg can't be planned | The leg is skipped, the skipped-leg counts go up and the leg's `runOnFailure` command starts. |
 | The robot stops making progress | The drive ends by its `giveUpAfter` or a stall, and its `runAfter` scoring command doesn't run. |
-| Teleop interrupts the auto | The command, its running hooks and any running `runOnFailure` command stop, and the drive gets zero output. A `runOnFailure` command that already outlived the auto ends when the robot is disabled between modes, unless it was built with `ignoringDisable(true)`. |
-| A `runOnFailure` command outlives its route | Under the Commands v2 scheduler it keeps running after the auto's steps finish, in a command of its own that holds only its subsystems. A [Commands v3](/getting-started/commands-v3/) auto [waits for it](/robot-code/fail-cases/#runonfailure-advance-with-recovery) instead. |
+| Teleop interrupts the auto | The command, its running hooks and any running `runOnFailure` command stop, and the drive gets zero output. |
 | The auto is scheduled again | Elapsed time and route state start over. Tempo doesn't reset state your own code keeps, such as a latched sensor reading. |
 
 ## If it fails...
@@ -421,17 +485,17 @@ on [Failure handling](/robot-code/fail-cases/).
 <IfItFails>
 <Fail symptom="Routes plan on the field that comes with Tempo" href="#run-a-route-headless">
 
-The test project has no `src/main/deploy/tempo/game.toml` (`deploy/tempo/game.toml` in Python), so save the pack there.
+Save the pack as `src/main/deploy/tempo/game.toml` (`deploy/tempo/game.toml` in Python).
 
 </Fail>
 <Fail symptom="Tests pass alone and fail together" href="#run-a-route-headless">
 
-Tempo's configuration is global to the process. Call `resetForTesting()` before each test and don't run these tests in parallel in one process.
+Call `resetForTesting()` before each test. Run tests in the same process one at a time.
 
 </Fail>
 <Fail symptom="endsWithin passes but the robot stopped short" href="#assert-on-it">
 
-A waypoint that couldn't be planned to was skipped, and `endsWithin` measured from the last target driven toward. Check the authored end separately.
+The planner may have skipped the last waypoint. Check the final pose against the authored end.
 
 </Fail>
 </IfItFails>

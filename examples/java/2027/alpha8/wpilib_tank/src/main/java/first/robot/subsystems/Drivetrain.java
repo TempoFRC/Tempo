@@ -334,8 +334,8 @@ public class Drivetrain extends SubsystemBase {
     // simulation, and write the simulated positions and velocities to our
     // simulated encoder and gyro.
     drivetrainSimulator.setInputs(
-        leftLeader.getThrottle() * RobotController.getInputVoltage(),
-        rightLeader.getThrottle() * RobotController.getInputVoltage());
+        leftLeader.getThrottle() * RobotController.getBatteryVoltage(),
+        rightLeader.getThrottle() * RobotController.getBatteryVoltage());
     drivetrainSimulator.update(0.02);
 
     leftEncoderSim.setDistance(drivetrainSimulator.getLeftPosition());

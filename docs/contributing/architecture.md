@@ -11,11 +11,8 @@ field -> visibility_graph -> pathfinding -> spline -> trajectory -> follower -> 
            trajectory and replanner respectively)
 ```
 
-The diagram follows one plan. Module dependencies differ from it. The auto
-runtime owns replanners.
-
-Game pack parsing, the geometry helpers and the C ABI are
-on this page. Each remaining module has its own page:
+This is data flow, not a dependency graph. The auto runtime owns the
+replanners. For the other stages, see:
 
 | Page | Modules |
 | --- | --- |
@@ -136,10 +133,10 @@ See: [Rust Arc documentation](https://doc.rust-lang.org/std/sync/struct.Arc.html
 Every Java bundle uses the canonical neutral lifecycle in
 `com.tempo.internal.commands`. Core authoring and runtime classes reference
 neither command framework. `CommandResults` supplies concrete v2
-return types for 2026 and alpha-6 and generic results for alpha-7 and alpha-8.
+return types for 2026 and alpha-6 and generic results from alpha-7.
 `RouteCommand` owns route execution. The small public `TempoCommand`
 facade remains a v2 command on 2026 and alpha-6. The alpha-7 overlay (applied
-to alpha-8 too) contains
+to alpha-8 and beta 1 too) contains
 the v3 adapter and these signature facades, with no copy of a core class.
 `PoseResults` preserves the 2026 `Pose2d` subtype and the 2027 builder
 signatures while the pose registry remains shared. `Frameworks` probes
@@ -164,8 +161,8 @@ active coroutine. Route cleanup owns ordinary hooks and AutoRun owns
 recoveries across route boundaries. This keeps failures inside the hook's
 subtree. Cancellation calls the bridge's guarded cleanup through `onCancel`,
 because v3 drops suspended continuations without running Java `finally`
-blocks. Recoveries continue into subsequent routes until they finish or
-another command claims their requirements. After the last step the auto
-retains its requirements until those recoveries end. Scheduler-free runs poll
-a private v3 scheduler from Tempo.update(). Stopping the auto cancels its
-commands.
+blocks. Recoveries can continue across routes until they finish or another
+command claims their requirements. With Commands v3, the root retains
+its requirements until those recoveries end. See [Recoveries and interruption](sequencing.md#recoveries-and-interruption)
+for the v2 handoff rules. Scheduler-free runs poll a private v3 scheduler
+from `Tempo.update()`. Stopping the auto cancels its commands.

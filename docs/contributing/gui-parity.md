@@ -1,11 +1,9 @@
 # GUI authoring coverage
 
-This is the current source inventory for `gui/web/`, the React
-application that `gui/scripts/build.mjs` assembles for both browser and
-Tauri desktop use. [GUI app and design](gui-app.md) describes the current screen
-and workflow contract. The inventory identifies implementations and tests; a
-merge still needs review and passing CI
-([Working on Tempo](workingOnTempo.md#branches-and-pull-requests)).
+Both the browser and Tauri desktop builds use the React app in
+`gui/web/`, assembled by `gui/scripts/build.mjs`. Use the table to find
+a feature's implementation and tests. Compare changes with the
+[screen behavior](gui-app.md) and follow the [review requirements](workingOnTempo.md#branches-and-pull-requests).
 
 ## Current surfaces
 
@@ -24,7 +22,7 @@ merge still needs review and passing CI
 | Game packs | TOML editing, grouped/searchable reference with insertable examples, element selection, and field preview | `features/packs/PackCreator.tsx`, `PackCreator.test.tsx`, `PackReference.test.tsx` |
 | App Settings | Tabbed dialog (General, Units, Appearance, Shortcuts, Robot code on desktop, Workspace), one row shape with explanations behind "?" and only Done in the footer; General holds team number, field focus, Simple names and the Home screen switches; Units holds the paths and field units beside Robot Configuration's; Appearance holds zoom and colors; Robot code links the Robot Code page and holds Live update for its destinations; Workspace holds backup and replacement | `features/settings/SettingsModal.tsx`, `features/settings/GeneralSettings.tsx`, `features/settings/UnitSettings.tsx`, `features/settings/AppearanceSettings.tsx`, `features/settings/RobotCodeSettings.tsx`, `features/settings/WorkspaceSettings.tsx`, `features/settings/SettingsLayout.tsx`, `SettingsModal.test.tsx`, `SettingsModal.tabs.test.tsx`, `SettingsModal.migration.test.tsx`, `UnitSettings.test.tsx`, `settingsStore.test.ts`, `vocabulary/names.test.ts`, `vocabulary/surfaces.test.tsx` |
 | Keybinds | Searchable command registry by context; two shortcuts per command, modifiers, conflict checks, and resets; saved as `tempo.keybinds.v1` | `features/keybinds/commands.ts`, `keybindStore.ts`, `chord.ts`, `KeybindSettings.tsx`, `chord.test.ts`, `keybindStore.test.ts`, `KeybindSettings.test.tsx`, `legacyParity.test.ts`, `rebinding.test.tsx`, `rebinding.lists.test.tsx` |
-| Visual system | Fixed Inter/10219 style; shared SVG branding; canvas element/DPR sizing | `styles/fonts.ts`, `styles/themes.ts`, `components/TempoIcon.test.tsx`, `canvas/view/observeCanvasSize.test.ts` |
+| Visual system | Inter font and selectable color themes; shared SVG branding; canvas element/DPR sizing | `styles/fonts.ts`, `styles/themes.ts`, `components/TempoIcon.test.tsx`, `canvas/view/observeCanvasSize.test.ts` |
 | Colors | Five presets (Default, Deuteranopia, Protanopia, Tritanopia, High contrast) and custom themes with a preview, look-alike warnings, and JSON import/export; every canvas and token reads the active theme | `features/colors/palette.ts`, `theme.ts`, `css.ts`, `colorStore.ts`, `ColorSettings.tsx`, `ThemePreview.tsx`, `warnings.ts`, `presetRules.test.ts`, `theme.test.ts`, `colorStore.test.ts`, `ColorSettings.test.tsx` |
 | Code | Highlighted blocks, inline fragments, and inputs; structured edits and language-specific diagnostics | `components/code/`, `code/useCodeBuffer.test.ts`, `code/closestRemoved.test.ts`, `code/` |
 
@@ -39,7 +37,7 @@ the revision being reviewed.
   (desktop only) reads Java's annotation-processor list from the build output and
   scans Python and C++ sources under the codebase folder for the marker names, but it
   does not parse general source or follow imports.
-- Desktop [code sync](../../gui/README.md#sync-robot-code) writes Robot
+- Desktop [code sync](../../website/src/content/docs/gui/export.mdx) writes Robot
   Code's destinations and reads back supported Composer, Setlist and robot
   configuration edits. Unsupported source, concurrent edits, and ambiguous
   placement block the affected update, and the editor does not parse or merge

@@ -154,8 +154,20 @@ pub async fn pick_codebase_path(
     .map_err(|e| format!("The file selector failed: {e}"))?
 }
 
+/// The folder a save dialog opens in: `start` when it is an absolute path to
+/// a folder inside `root`, else `root`, which is canonical.
+fn dialog_directory(root: &Path, start: Option<&str>) -> PathBuf {
+    start
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+        .and_then(|path| path.canonicalize().ok())
+        .filter(|path| path.is_dir() && path.starts_with(root))
+        .unwrap_or_else(|| root.to_path_buf())
+}
+
 /// Asks where a new source file goes, in a save dialog that opens in
-/// `codebase_dir` with `suggested` as the name. Returns the chosen path
+/// `start_dir` when it is a folder inside `codebase_dir`, else in
+/// `codebase_dir`, with `suggested` as the name. Returns the chosen path
 /// relative to `codebase_dir` with whether the file existed when the dialog
 /// returned, or `None` when the dialog was cancelled. Nothing is written.
 #[tauri::command]
@@ -163,6 +175,7 @@ pub async fn pick_new_code_file(
     app: tauri::AppHandle,
     codebase_dir: String,
     suggested: String,
+    start_dir: Option<String>,
 ) -> Result<Option<NewCodeFile>, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let root = source_root(&codebase_dir)?;
@@ -170,7 +183,7 @@ pub async fn pick_new_code_file(
             .dialog()
             .file()
             .set_title("Create source file")
-            .set_directory(&root)
+            .set_directory(dialog_directory(&root, start_dir.as_deref()))
             .set_file_name(&suggested)
             .blocking_save_file()
         else {
@@ -201,6 +214,26 @@ mod tests {
             relative_source_file(&root, &file).unwrap(),
             "src/命令/Autos.java"
         );
+    }
+
+    #[test]
+    fn save_dialog_opens_in_a_start_folder_inside_the_root_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::create_dir_all(tmp.path().join("robot/frc/robot")).unwrap();
+        fs::create_dir(tmp.path().join("robot-other")).unwrap();
+        let root = tmp.path().join("robot").canonicalize().unwrap();
+        let package = root.join("frc/robot");
+        let text = |path: &Path| path.to_str().unwrap().to_owned();
+        assert_eq!(dialog_directory(&root, Some(&text(&package))), package);
+        assert_eq!(dialog_directory(&root, None), root);
+        for start in [
+            text(tmp.path()),
+            text(&tmp.path().join("robot-other")),
+            text(&root.join("missing")),
+            "frc/robot".to_owned(),
+        ] {
+            assert_eq!(dialog_directory(&root, Some(&start)), root, "{start}");
+        }
     }
 
     #[test]

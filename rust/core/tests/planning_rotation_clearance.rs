@@ -115,6 +115,7 @@ fn config(pack: Arc<GamePack>, end: Point2d) -> ReplannerConfig {
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     }
 }
@@ -450,6 +451,7 @@ fn drive_clear(fp: &RobotFootprint, mut segments: Vec<AutoSegment>, kind: AimKin
         plan_wait_s: tempo_core::auto_runtime::PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,

@@ -107,6 +107,25 @@ describe.each(["java", "python", "cpp"] as const)("%s autos class read-back", (l
     expect(useProjectStore.getState().paths[DEPOT_RUN.id].waypoints[2].x).toBe(4.7);
   });
 
+  it("writes a run's bound footprints, reads the file back unchanged, imports a path edit beside them, and holds an edit to them", async () => {
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [{ id: "intake", label: "Intake",
+      effect: { kind: "set", target: { inline: { frontM: 0.5, backM: 0, leftM: 0, rightM: 0 } } }, driveOwnership: "none",
+      codeRefs: { java: "intakeCommand", python: "intake_command", cpp: "makeIntake" } }] } });
+    useProjectStore.setState({ autos: { [DEPOT_SWEEP.id]: { ...structuredClone(DEPOT_SWEEP), root: { kind: "group", id: "root", type: "sequence", children: [
+      { kind: "composer", id: "drive", composerId: DEPOT_RUN.id, commands: [{ id: "c", phase: "before", commandId: "intake" }] }] } } } });
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    const written = disk.get(path)!;
+    expect(written).toMatch(/commands\(\)\.bind\("Intake", \w+, (?:tempo::)?CommandEffect(?:\.|::)set\((?:tempo::)?RobotExtension(?:\.|::)rect\(0\.5, 0, 0, 0\)\)\)/);
+    expect(await readBackAutosFile()).toBeNull();
+    disk.set(path, written.replace("4.7, 5.05", "4.9, 5.05"));
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported" }); }
+    await writeAutos(lang);
+    expect(disk.get(path)).toBe(written.replace("4.7, 5.05", "4.9, 5.05"));
+    disk.set(path, disk.get(path)!.replace("rect(0.5, 0, 0, 0)", "rect(0.7, 0, 0, 0)"));
+    expect(await readBackAutosFile()).toMatchObject({ state: "blocked" });
+  });
+
   it("leaves edits outside the definitions to the team", async () => {
     await writeAutos(lang);
     const path = autosFile(lang);
@@ -115,6 +134,144 @@ describe.each(["java", "python", "cpp"] as const)("%s autos class read-back", (l
     expect(await readBackAutosFile()).toMatchObject({ state: "blocked" });
     await expect(writeAutos(lang)).rejects.toThrow("changed outside Tempo");
   });
+
+  it("imports an auto renamed in the file through its Setlist's name alone, and writes the name again", async () => {
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    const edited = disk.get(path)!.replace('named("Depot Sweep")', 'named("Student auto")');
+    expect(edited).not.toBe(disk.get(path));
+    disk.set(path, edited);
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported", message: expect.stringContaining("Imported 1 edit") }); }
+    expect(useProjectStore.getState().autos[DEPOT_SWEEP.id].name).toBe("Student auto");
+    await writeAutos(lang);
+    expect(disk.get(path)).toBe(edited);
+  });
+
+  it("imports a terrain crossing whose id alone changed in the file, and writes it again", async () => {
+    const route = structuredClone(DEPOT_RUN);
+    route.waypoints[1] = { ...route.waypoints[1], crossings: [{ terrainId: "bumpLeft", allowanceM: 0.2 }] };
+    useProjectStore.setState({ paths: { [DEPOT_RUN.id]: route } });
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    const edited = disk.get(path)!.replace('named("bumpLeft")', 'named("depot")');
+    expect(edited).not.toBe(disk.get(path));
+    disk.set(path, edited);
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported", message: expect.stringContaining("Imported 1 edit") }); }
+    expect(useProjectStore.getState().paths[DEPOT_RUN.id].waypoints[1].crossings).toEqual([{ terrainId: "depot", allowanceM: 0.2 }]);
+    await writeAutos(lang);
+    expect(disk.get(path)).toBe(edited);
+  });
+
+  it("imports a change of the spaces inside a name or an id, and writes it again", async () => {
+    const route = structuredClone(DEPOT_RUN);
+    route.waypoints[1] = { ...route.waypoints[1], crossings: [{ terrainId: "bump left", allowanceM: 0.2 }] };
+    useProjectStore.setState({ paths: { [DEPOT_RUN.id]: route } });
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    const edited = disk.get(path)!.replace('named("Depot Sweep")', 'named("DepotSweep")').replace('named("bump left")', 'named("bumpleft")');
+    expect(edited.length).toBe(disk.get(path)!.length - 2);
+    disk.set(path, edited);
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported", message: expect.stringContaining("Imported 2 edits") }); }
+    expect(useProjectStore.getState().autos[DEPOT_SWEEP.id].name).toBe("DepotSweep");
+    expect(useProjectStore.getState().paths[DEPOT_RUN.id].waypoints[1].crossings).toEqual([{ terrainId: "bumpleft", allowanceM: 0.2 }]);
+    await writeAutos(lang);
+    expect(disk.get(path)).toBe(edited);
+  });
+
+  it("calls an id whose spaces Tempo changed, with the file's definition edited too, a change in both", async () => {
+    const route = structuredClone(DEPOT_RUN);
+    route.waypoints[1] = { ...route.waypoints[1], crossings: [{ terrainId: "bump left", allowanceM: 0.2 }] };
+    useProjectStore.setState({ paths: { [DEPOT_RUN.id]: route } });
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    const waypoints = structuredClone(route.waypoints);
+    waypoints[1] = { ...waypoints[1], crossings: [{ terrainId: "bumpleft", allowanceM: 0.2 }] };
+    useProjectStore.getState().updatePath(DEPOT_RUN.id, { waypoints });
+    disk.set(path, disk.get(path)!.replace("4.7, 5.05", "4.9, 5.05"));
+    expect(await readBackAutosFile()).toMatchObject({ state: "conflict", message: expect.stringContaining("changed in both") });
+    expect(useProjectStore.getState().paths[DEPOT_RUN.id].waypoints[1].crossings).toEqual([{ terrainId: "bumpleft", allowanceM: 0.2 }]);
+  });
+
+  it("leaves a leg written with two keep-in regions as the file has it", async () => {
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    const to = lang === "java" ? ".to(4.7, 5.05, new Rotation2d(-0.7))" : ".to(4.7, 5.05, -0.7)";
+    const stay = lang === "java" ? ".stayWithin" : ".stay_within", region = lang === "cpp" ? "tempo::Region::" : "Region.";
+    const edited = disk.get(path)!.replace(to, `${to}\n        ${stay}(${region}rectangle(0, 0, 8, 8))\n        ${stay}(${region}circle(4, 5, 2))`);
+    expect(edited).not.toBe(disk.get(path));
+    disk.set(path, edited);
+    // the line is counted within the definition, from 1.
+    const definition = definitionSources(edited, lang).get(lang === "python" ? "depot_run" : "depotRun")!.text;
+    const line = definition.slice(0, definition.indexOf("circle(4, 5, 2)")).split("\n").length;
+    expect(await readBackAutosFile()).toMatchObject({ state: "blocked",
+      message: expect.stringContaining(`line ${line}: The path editor keeps one \`${stay}\` region per waypoint`) });
+    expect(useProjectStore.getState().paths[DEPOT_RUN.id].waypoints[2].keepIn).toBeUndefined();
+    await expect(writeAutos(lang)).rejects.toThrow("changed outside Tempo");
+    expect(disk.get(path)).toBe(edited);
+  });
+
+  it.each([
+    ["a narrowed window", ".run(0, 1, rev)", { java: ".run(0.2, 0.8, rev)", python: ".run(0.2, 0.8, rev)", cpp: ".run(0.2, 0.8, rev)" }],
+    ["a match time in place of a fraction", ".run(0.25, ping)", { java: ".run(Condition.matchTime(Seconds.of(5)), ping)",
+      python: ".run(Condition.match_time(5), ping)", cpp: ".run(tempo::Condition::match_time(5), ping)" }],
+  ] as const)("imports %s edited on a leg's command and writes it again", async (_what, from, to) => {
+    const route = structuredClone(DEPOT_RUN);
+    route.waypoints[2] = { ...route.waypoints[2], events: [
+      { id: "ev-1", name: "rev", phase: "during" },
+      { id: "ev-2", name: "ping", phase: "at", fraction: 0.25 },
+    ] };
+    useProjectStore.setState({ paths: { [DEPOT_RUN.id]: route } });
+    await writeAutos(lang);
+    const path = autosFile(lang);
+    expect(disk.get(path)).toContain(from);
+    const edited = disk.get(path)!.replace(from, to[lang]);
+    disk.set(path, edited);
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported" }); }
+    await writeAutos(lang);
+    expect(disk.get(path)).toBe(edited);
+  });
+});
+
+it("reads a Python autos file a formatter rewrote as unchanged", async () => {
+  autosInTeamFile("python", "team");
+  const root = structuredClone(DEPOT_SWEEP.root);
+  root.children.push({ kind: "group", id: "pair", type: "parallel", children: [
+    { kind: "composer", id: "again", composerId: DEPOT_RUN.id }, { kind: "wait", id: "pause", seconds: 0.25 }] });
+  useProjectStore.setState({ autos: { [DEPOT_SWEEP.id]: { ...structuredClone(DEPOT_SWEEP), root } } });
+  await writeAutos("python");
+  const path = autosFile("python"), written = disk.get(path)!;
+  // as black and ruff format leave the file: a short chain on one line without its parentheses, a long one with the
+  // parentheses on lines of their own and its arguments one to a line, and a long assignment wrapped in parentheses.
+  const rewrites: [RegExp, string][] = [
+    [/wait_1 = \(Setlist\(\)\s*\.wait\(0\.25\)\)/, "wait_1 = Setlist().wait(0.25)"],
+    [/depot_run = \(Composer\s*\.start_at\(/, "depot_run = (\n            Composer.start_at("],
+    [/\.to\(4\.7, 5\.05, -0\.7\)\)/, ".to(\n                4.7,\n                5.05,\n                -0.7,\n            )\n        )"],
+    [/self\.depot_run = depot_run\b/, "self.depot_run = (\n            depot_run\n        )"],
+  ];
+  let formatted = written;
+  for (const [from, to] of rewrites) {
+    expect(formatted).toMatch(from);
+    formatted = formatted.replace(from, to);
+  }
+  disk.set(path, formatted);
+  expect(await readBackAutosFile()).toMatchObject({ state: "imported", message: expect.stringContaining("matches Tempo") });
+  expect(useProjectStore.getState().autos[DEPOT_SWEEP.id].root).toEqual(root);
+  await writeAutos("python");
+  expect(disk.get(path)).toBe(written);
+});
+
+it("leaves a C++ declaration written among a Setlist's steps, which no step uses, as the file has it", async () => {
+  autosInTeamFile("cpp", "team");
+  await writeAutos("cpp");
+  const path = autosFile("cpp");
+  const drive = /^([ \t]*)(\w+\.drive\(depotRun\);)/m;
+  expect(disk.get(path)).toMatch(drive);
+  const edited = disk.get(path)!.replace(drive, '$1auto teamTelemetry = std::puts("Auto starting");\n$1$2');
+  disk.set(path, edited);
+  expect(await readBackAutosFile()).toMatchObject({ state: "blocked", message: expect.stringContaining("No step uses the local `teamTelemetry`.") });
+  expect(useProjectStore.getState().autos[DEPOT_SWEEP.id]).toEqual(DEPOT_SWEEP);
+  await expect(writeAutos("cpp")).rejects.toThrow("changed outside Tempo");
+  expect(disk.get(path)).toBe(edited);
 });
 
 it("imports an auto edited in the file", async () => {
@@ -127,6 +284,34 @@ it("imports an auto edited in the file", async () => {
   expect(children.map((child) => child.kind)).toEqual(["composer", "wait"]);
 });
 
+it.each(["2026", "2027"] as const)("imports a step added beside a method command and sensor whose field shares their name, on WPILib %s", async (year) => {
+  const entry = (id: string, java: string) => ({ id, label: id, codeRefs: { java, python: id, cpp: id }, effect: { kind: "none" as const }, driveOwnership: "none" as const });
+  useBindingsStore.setState({ bindings: { version: 1, commands: [entry("intake", "intake"), entry("intakeLater", "intake()"), entry("ready", "ready")],
+    sensors: [{ id: "readySensor", label: "Ready", codeRefs: { java: "ready()", python: "is_ready", cpp: "isReady" } }] } });
+  const steps = { ...structuredClone(DEPOT_SWEEP), root: { kind: "group" as const, id: "root", type: "sequence" as const, children: [
+    { kind: "composer" as const, id: "drive", composerId: DEPOT_RUN.id },
+    { kind: "command" as const, id: "a", commandId: "intake" }, { kind: "command" as const, id: "b", commandId: "intakeLater" },
+    { kind: "check" as const, id: "k", condition: { kind: "sensor" as const, sensorId: "readySensor" }, yes: { kind: "command" as const, id: "y", commandId: "ready" }, no: null },
+  ] } };
+  useProjectStore.setState({ autos: { [DEPOT_SWEEP.id]: steps } });
+  useSettingsStore.getState().update({ wpilibYear: year });
+  autosInTeamFile("java");
+  const settings = useSettingsStore.getState();
+  const robot = useRobotStore.getState().config;
+  await writeRobotProject(robotProjectFiles(robot, "java", year, settings.robotCode.java, autosFileCode("java"), [], defaultPathLimits(settings, robot))
+    .filter((file) => file.id === "autos"));
+  const path = autosFile("java");
+  const written = disk.get(path)!;
+  expect(written).toContain(".then(intakeSupplier.get())");
+  expect(written).toContain("() -> readySupplier.getAsBoolean()");
+  disk.set(path, written.replace(".then(intake)", ".then(intake)\n            .wait(Seconds.of(1.5))"));
+  { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported" }); }
+  const children = useProjectStore.getState().autos[DEPOT_SWEEP.id].root.children;
+  expect(children.map((child) => child.kind === "command" ? child.commandId : child.kind)).toEqual(["composer", "intake", "wait", "intakeLater", "check"]);
+  const check = children[4];
+  expect(check.kind === "check" && check.condition).toEqual({ kind: "sensor", sensorId: "readySensor" });
+});
+
 it("clears a conflict once the file is reverted", async () => {
   autosInTeamFile("java");
   await writeAutos("java");
@@ -137,6 +322,48 @@ it("clears a conflict once the file is reverted", async () => {
   disk.set(path, original);
   await checkReadBack();
   expect(useReadBackStore.getState().status.autos ?? null).toBeNull();
+});
+
+it.each(["path", "auto"] as const)("imports a removal from the file once the %s it asked to close is closed", async (kind) => {
+  autosInTeamFile("java");
+  await writeAutos("java");
+  const path = autosFile("java"), written = disk.get(path)!;
+  // the auto goes from the file in both cases, since it drives the path; the path goes too when it is the one open.
+  let edited = written;
+  for (const symbol of kind === "path" ? ["depotSweep", "depotRun"] : ["depotSweep"]) {
+    const range = definitionSources(edited, "java").get(symbol)!;
+    edited = (edited.slice(0, range.start) + edited.slice(range.end))
+      .replace(new RegExp(`\\s*public final (?:Composer|Setlist) ${symbol};`), "").replace(new RegExp(`\\s*this\\.${symbol} = ${symbol};`), "");
+  }
+  disk.set(path, edited);
+  if (kind === "path") {
+    useEditorStore.getState().loadProject(useProjectStore.getState().paths[DEPOT_RUN.id]);
+    useEditorStore.getState().setOpenPath(DEPOT_RUN.id);
+  } else {
+    useAutoEditorStore.getState().loadAuto(DEPOT_SWEEP.id);
+    useEditorStore.setState({ screen: { view: "auto", id: DEPOT_SWEEP.id } });
+  }
+  const name = kind === "path" ? "Depot Run" : "Depot Sweep";
+  expect(await readBackAutosFile()).toMatchObject({ state: "conflict", message: `${name} is open in an editor. Close it to import its removal from TeamAutos.java.` });
+  if (kind === "path") useEditorStore.getState().setOpenPath(null);
+  else useEditorStore.setState({ screen: { view: "home" } });
+  expect(await readBackAutosFile()).toMatchObject({ state: "imported", message: expect.stringContaining(`Removed `) });
+  expect(useProjectStore.getState().autos[DEPOT_SWEEP.id]).toBeUndefined();
+  expect(useProjectStore.getState().paths[DEPOT_RUN.id] === undefined).toBe(kind === "path");
+});
+
+it("imports file edits into a path and an auto that are open in editors with nothing unsaved", async () => {
+  autosInTeamFile("java");
+  await writeAutos("java");
+  const path = autosFile("java");
+  useEditorStore.getState().loadProject(useProjectStore.getState().paths[DEPOT_RUN.id]);
+  useEditorStore.getState().setOpenPath(DEPOT_RUN.id);
+  useAutoEditorStore.getState().loadAuto(DEPOT_SWEEP.id);
+  useEditorStore.setState({ screen: { view: "auto", id: DEPOT_SWEEP.id } });
+  disk.set(path, disk.get(path)!.replace("4.7, 5.05", "4.9, 5.05").replace(".drive(depotRun);", ".drive(depotRun)\n            .wait(Seconds.of(1.5));"));
+  { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported", message: expect.stringContaining("Imported 2 edits") }); }
+  expect(useProjectStore.getState().paths[DEPOT_RUN.id].waypoints[2].x).toBe(4.9);
+  expect(useAutoEditorStore.getState().auto?.root.children.map((child) => child.kind)).toEqual(["composer", "wait"]);
 });
 
 it("reads an unchanged edited file without planning again or reporting again", async () => {
@@ -279,6 +506,32 @@ describe.each(["java", "python", "cpp"] as const)("%s definitions added, removed
     expect(pathNamed(extra)).toMatchObject({ name: "Center route", codeName: extra });
   });
 
+  it("keeps a path's symbol when the file names the path through Composer.named(...)", async () => {
+    const start = lang === "cpp" ? "::start_at(" : lang === "python" ? ".start_at(" : ".startAt(";
+    const written = disk.get(path())!;
+    const at = written.indexOf(start, written.search(new RegExp(`\\b${run}\\s*=`)));
+    const separator = lang === "cpp" ? "::" : ".";
+    disk.set(path(), `${written.slice(0, at)}${separator}named("Depot Taxi")\n      .${written.slice(at + separator.length)}`);
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported" }); }
+    expect(useProjectStore.getState().paths[DEPOT_RUN.id]).toMatchObject({ name: "Depot Taxi", codeName: run });
+    // the definition, the field robot code reads it by and the auto's drive keep the symbol.
+    await writeAutos(lang);
+    expect(disk.get(path())).toBe(written);
+  });
+
+  it("keeps an auto's symbol when the file renames the auto through Setlist.named(...) and edits its steps", async () => {
+    const step = lang === "java" ? ".wait(Seconds.of(1.5))" : lang === "python" ? ".wait(1.5)" : ".wait(units::second_t{1.5})";
+    const drive = lang === "cpp" ? `${sweep}.drive(${run});` : `.drive(${run})`;
+    const written = disk.get(path())!;
+    disk.set(path(), written.replace('named("Depot Sweep")', 'named("Student auto")')
+      .replace(drive, lang === "cpp" ? `${drive}\n        ${sweep}${step};` : `${drive}\n            ${step}`));
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported" }); }
+    expect(useProjectStore.getState().autos[DEPOT_SWEEP.id]).toMatchObject({ name: "Student auto", codeName: sweep });
+    await writeAutos(lang);
+    expect(disk.get(path())).toContain('named("Student auto")');
+    expect(disk.get(path())).toContain(`${sweep} =`);
+  });
+
   it("follows a path renamed in Tempo since the write when the file edits it", async () => {
     useProjectStore.getState().renamePath(DEPOT_RUN.id, "Depot Run Two");
     disk.set(path(), disk.get(path())!.replace("4.7, 5.05", "4.9, 5.05"));
@@ -398,6 +651,23 @@ describe.each(["java", "python", "cpp"] as const)("%s definitions added, removed
     expect(updated.codeName).toBe(renamed);
     expect(updated.root.children.map((child) => child.kind)).toEqual(["composer", "wait"]);
     expect(Object.keys(useProjectStore.getState().autos)).toEqual([DEPOT_SWEEP.id]);
+  });
+
+  it("keeps a Tempo change through renaming a Setlist whose name spells its symbol", async () => {
+    // the auto's name is its symbol, so the Setlist's string spells it too and stays as written.
+    useProjectStore.getState().renameAuto(DEPOT_SWEEP.id, sweep);
+    await writeAutos(lang);
+    expect(disk.get(path())).toContain(`named("${sweep}")`);
+    const renamed = name("mainSweep");
+    const root = structuredClone(useProjectStore.getState().autos[DEPOT_SWEEP.id].root);
+    root.children.push({ kind: "wait", id: "tempo-wait", seconds: 1 });
+    useProjectStore.getState().updateAuto(DEPOT_SWEEP.id, { root });
+    disk.set(path(), disk.get(path())!.replace(new RegExp(`(?<!")\\b${sweep}\\b(?!")`, "g"), renamed));
+    expect(disk.get(path())).toContain(`named("${sweep}")`);
+    { const result = await readBackAutosFile(); expect(result, JSON.stringify(result)).toMatchObject({ state: "imported" }); }
+    const updated = useProjectStore.getState().autos[DEPOT_SWEEP.id];
+    expect(updated).toMatchObject({ name: sweep, codeName: renamed });
+    expect(updated.root.children.map((child) => child.kind)).toEqual(["composer", "wait"]);
   });
 
   it("takes a path renamed and edited at once as one removed and one added", async () => {

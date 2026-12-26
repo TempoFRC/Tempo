@@ -1,11 +1,12 @@
 # Contributing
 
-Bug reports and feature requests go on the
-[issues page](https://github.com/TempoFRC/Tempo/issues). For a bug, include the
-Tempo version, the WPILib or RobotPy version, the language, and the console
-output.
+Report bugs and request features on [GitHub](https://github.com/TempoFRC/Tempo/issues).
+For a bug, include the language, Tempo version, WPILib or RobotPy version and
+console output.
 
-The guides for working on Tempo itself are in [docs/contributing](docs/contributing/README.md),
-also published at [docs.tempofrc.com/contributing](https://docs.tempofrc.com/contributing/).
-Start with [Working on Tempo](docs/contributing/workingOnTempo.md), then
-[Building and testing](docs/contributing/testing.md).
+For a code or docs change, start with
+[Working on Tempo](docs/contributing/workingOnTempo.md) and run the checks
+for that component in [Building and testing](docs/contributing/testing.md).
+
+Browse the [contributor guides](docs/contributing/README.md) here or at
+[docs.tempofrc.com/contributing](https://docs.tempofrc.com/contributing/).

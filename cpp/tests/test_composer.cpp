@@ -216,9 +216,12 @@ TEST_F(ComposerTest, ExitHeadingsFollowTheCoresLockResolution) {
 
 namespace {
 
-nlohmann::json bias_fixture() {
-    std::ifstream input(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/bias.json");
-    return nlohmann::json::parse(input);
+const nlohmann::json& bias_fixture() {
+    static const auto parsed = [] {
+        std::ifstream input(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/bias.json");
+        return nlohmann::json::parse(input);
+    }();
+    return parsed;
 }
 
 /// a fixture number; the non-finite values are spelled as strings.

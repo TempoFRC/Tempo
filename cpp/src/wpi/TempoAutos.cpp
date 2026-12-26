@@ -31,7 +31,7 @@ std::shared_ptr<AutoChooser> make(tempo::Auto* default_auto, const TempoAutos::F
     port.alive = [weak] { return !weak.expired(); };
     const void* identity = made.get();
     detail::AutoRegistry::chooser(identity, std::move(port), default_auto, filter);
-    made->OnChange([identity](tempo::Auto*) { detail::AutoRegistry::picked(identity); });
+    made->OnChange([identity](auto&&...) { detail::AutoRegistry::picked(identity); });
     return made;
 }
 

@@ -284,58 +284,54 @@ function looseRange(source: string, slice: PlainSlice, safe: (offset: number) =>
 export function importOffset(source: string, language: SourceLanguage): number {
   const line = defaultImportLine(source, language);
   const breaks = [...source.matchAll(/\r\n|\n|\r/g)].map((match) => match.index + match[0].length);
-  return line === 0 ? 0 : breaks[line - 1] ?? source.length;
-}
-
-/**
- * An imports block whose lines all still stand among the file's own lines,
- * as after the imports were sorted: those lines are the file's now, and
- * Tempo's imports block starts again, empty, at the default import line.
- */
-function dissolvedImports(source: string, language: SourceLanguage, slice: PlainSlice, safe: (offset: number) => boolean): number | null {
-  if (!slice.id.endsWith("imports")) return null;
-  const lines = new Set(sourceLines(source).filter((line) => safe(line.start))
-    .map((line) => source.slice(line.start, line.end - line.newline.length).trim()));
-  return trimmedLines(slice.text).filter(Boolean).every((line) => lines.has(line)) ? importOffset(source, language) : null;
+  // a byte order mark stays the file's first character.
+  return line === 0 ? source.startsWith("\uFEFF") ? 1 : 0 : breaks[line - 1] ?? source.length;
 }
 
 /**
  * Finds each tracked block in a file. A record whose blocks carry anchors
  * finds a block by, in order: its text and context; its text alone where it
  * occurs once; its lines where they occur once with blank lines and
- * indentation ignored. An empty imports block, or one whose lines now stand
- * among the file's own, starts at the default import line, and an empty
- * legacy declaration at the setup block. `moved` lists the blocks found only
- * after the code around them changed. A block found none of these ways
- * throws `LostBlockError`.
+ * indentation ignored. A record without anchors finds its blocks by text and
+ * context only, but for its imports blocks, which it looks for in the same
+ * order. An imports block none of these ways finds, as after a formatter
+ * sorted, merged or removed its lines, starts again, empty, at the default
+ * import line: the lines it held are the file's now, wherever they stand,
+ * and the next write adds only the imports the file lacks. One whose text
+ * the file holds more than once is not found. An empty legacy
+ * declaration starts at the setup block. `moved` lists the blocks found only
+ * after the code around them changed. Another block found none of these ways
+ * throws `LostBlockError`, or without anchors the error of its context.
  */
 export function locatePlainSource(source: string, language: SourceLanguage, slices: readonly PlainSlice[]): { regions: PlainRegion[]; moved: BlockId[] } {
   if (!validPlainSlices(slices)) throw new Error("The saved source connection is invalid. Reconnect the file.");
   const lex = lexed(source, language);
-  if (!slices.some((slice) => slice.anchor)) {
-    return { regions: sortedRanges(slices.map((slice) => {
-      const { start, end } = contextRange(source, language, slice, lex);
-      return plainRegion(source, slice, start, end);
-    })), moved: [] };
-  }
+  const anchored = slices.some((slice) => slice.anchor);
   const moved: BlockId[] = [];
   const regions: PlainRegion[] = [];
   const declarations: PlainSlice[] = [];
   for (const slice of slices) {
+    const imports = slice.id.endsWith("imports");
     try {
       const { start, end } = contextRange(source, language, slice, lex);
       regions.push(plainRegion(source, slice, start, end));
       continue;
-    } catch { /* the code around the block changed; its text finds it. */ }
+    } catch (cause) {
+      // the code around the block changed; its text finds it.
+      if (!anchored && !imports) throw cause;
+      // a block whose text the file holds more than once can't be told from its copies.
+      if (imports && occurrences(source, slice.text, 0, slice.text.length, lex.safe).length > 1) {
+        if (anchored) throw new LostBlockError(slice.id);
+        throw cause;
+      }
+    }
     if (!slice.text && slice.id === "config-declaration") { declarations.push(slice); continue; }
     const exact = slice.text ? textRange(source, slice, lex.safe) : null;
     const loose = exact ? null : looseRange(source, slice, lex.safe);
-    const empty = exact || loose || slice.text || !slice.id.endsWith("imports") ? null : importOffset(source, language);
-    const dissolved = exact || loose || empty !== null ? null : dissolvedImports(source, language, slice, lex.safe);
     if (exact) regions.push(plainRegion(source, slice, exact.start, exact.end));
     else if (loose) regions.push(plainRegion(source, slice, loose.start, loose.end, loose.indent));
-    else if (empty !== null || dissolved !== null) {
-      const offset = (empty ?? dissolved)!;
+    else if (imports) {
+      const offset = importOffset(source, language);
       regions.push(plainRegion(source, slice, offset, offset));
     } else throw new LostBlockError(slice.id);
     moved.push(slice.id);

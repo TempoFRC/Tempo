@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adaptBlockSections, adaptSyncImports, plainBlockNames } from "./sourceImports";
+import { adaptBlockSections, adaptSyncImports, declaresName, plainBlockNames, usesName } from "./sourceImports";
 import { initializeManagedSource, type ManagedSection } from "./managedSource";
 
 const autos = (body: string, imports = "import com.tempo.*;"): ManagedSection[] => [
@@ -132,6 +132,15 @@ describe("Java sync import adaptation", () => {
     expect(result[1].text).toBe("new com.tempo.FutureType();");
   });
 
+  it("leaves out a generated type nothing names, and keeps one the file's own code names", () => {
+    const imports = "import com.tempo.*;\nimport com.tempo.wpi.Setlist;\nimport edu.wpi.first.math.geometry.Translation2d;\nimport java.util.List;";
+    const body = "Composer route = Composer.startAt(new Pose2d(1, 2, new Rotation2d(0)));";
+    expect(adaptSyncImports("class Autos {}\n", "java", autos(body, imports))[0].text).toBe("import com.tempo.*;");
+    const team = "class Autos {\n  List<Translation2d> points;\n}\n";
+    expect(adaptSyncImports(team, "java", autos(body, imports))[0].text)
+      .toBe("import com.tempo.*;\nimport edu.wpi.first.math.geometry.Translation2d;\nimport java.util.List;");
+  });
+
   it.each(["python", "cpp"] as const)("leaves %s imports unchanged", (language) => {
     const sections = autos("new Bias(1, 2, 0);");
     expect(adaptSyncImports("import robot.Bias;", language, sections)).toBe(sections);
@@ -163,12 +172,68 @@ describe("names a team file takes for itself", () => {
     // 2027 names read back the same way.
     expect(plainBlockNames("new org.wpilib.math.geometry.Translation2d(1, 2); org.wpilib.units.Units.Meters.of(1); org.wpilib.math.system.DCMotor.getNEO(1);", "java"))
       .toBe("new Translation2d(1, 2); Meters.of(1); DCMotor.getNEO(1);");
+    expect(plainBlockNames("org.wpilib.math.system.DCMotor.getNeo(1);", "java")).toBe("DCMotor.getNeo(1);");
   });
 
   it("leaves Java sections as they are in a file that uses none of the names, and drops an import the file makes", () => {
     const [imports, body] = adaptBlockSections("import edu.wpi.first.math.geometry.Translation2d;\nclass Constants {\n  Translation2d origin;\n}\n", "java", javaConfig);
     expect(body.text).toBe(javaConfig[1].text);
     expect(imports.text).toBe(javaConfig[0].text.replace("import edu.wpi.first.math.geometry.Translation2d;\n", ""));
+  });
+
+  it("keeps a name's short form and import where Tempo's imports already give the file's own code that meaning", () => {
+    const sections = config("HUB = new Pose2d(1, 2, new Rotation2d(0));", "import edu.wpi.first.math.geometry.Pose2d;\nimport edu.wpi.first.math.geometry.Rotation2d;");
+    const outside = "class RobotContainer {\n  Pose2d start() { return new Pose2d(); }\n}\n";
+    expect(adaptBlockSections(outside, "java", sections)[1].text).toContain("new edu.wpi.first.math.geometry.Pose2d(1, 2");
+    const held = adaptBlockSections(outside, "java", sections, "import edu.wpi.first.math.geometry.Pose2d;");
+    expect(held).toEqual(sections);
+    // a name the file's own code imports or declares otherwise keeps its own meaning there.
+    expect(adaptBlockSections(`import team.Pose2d;\n${outside}`, "java", sections, "import edu.wpi.first.math.geometry.Pose2d;")[1].text)
+      .toContain("new edu.wpi.first.math.geometry.Pose2d(1, 2");
+    const python: ManagedSection[] = [{ id: "poses-imports", text: "from wpimath.geometry import Pose2d" }, { id: "poses", text: "HUB = Pose2d(1, 2)" }];
+    expect(adaptBlockSections("def start():\n    return Pose2d()\n", "python", python, "from wpimath.geometry import Pose2d")).toEqual(python);
+    expect(adaptBlockSections("from team import Pose2d\n", "python", python, "from wpimath.geometry import Pose2d")[0].text)
+      .toBe("from wpimath.geometry import Pose2d as _tempo_Pose2d");
+  });
+
+  it.each([
+    ["a field", "  private final double Rotation2d = 0;"],
+    ["a parameter", "  void turn(Rotation2d heading, double Rotation2d) {}"],
+    ["a local", "  void turn() { var Rotation2d = 1; }"],
+    ["a loop variable", "  void turn(double[] all) { for (double Rotation2d : all) {} }"],
+  ])("writes a name in full where Tempo's imports give it but the Java file declares %s of that name", (_name, member) => {
+    const sections = config("HUB = new Pose2d(1, 2, Rotation2d.fromDegrees(0));", "import edu.wpi.first.math.geometry.Rotation2d;");
+    const held = "import edu.wpi.first.math.geometry.Rotation2d;";
+    expect(adaptBlockSections(`class RobotContainer {\n${member}\n}\n`, "java", sections, held)[1].text)
+      .toBe("HUB = new Pose2d(1, 2, edu.wpi.first.math.geometry.Rotation2d.fromDegrees(0));");
+    // a use of the type is no declaration of the name.
+    expect(adaptBlockSections("class RobotContainer {\n  Object start() { return new Rotation2d(0); }\n}\n", "java", sections, held)).toEqual(sections);
+  });
+
+  it.each([
+    ["an assignment", "Rotation2d = None"], ["an annotated assignment", "Rotation2d: object = None"], ["a tuple assignment", "x, Rotation2d = 1, 2"],
+    ["a function", "def Rotation2d():\n    pass"], ["a class", "class Rotation2d:\n    pass"], ["a parameter", "def turn(self, Rotation2d):\n    pass"],
+    ["a loop variable", "for Rotation2d in []:\n    pass"], ["a with target", "with open('f') as Rotation2d:\n    pass"],
+  ])("imports a name under an alias where Tempo's imports give it but the Python module binds it with %s", (_name, binding) => {
+    const sections: ManagedSection[] = [{ id: "poses-imports", text: "from wpimath.geometry import Rotation2d" }, { id: "poses", text: "HUB = Rotation2d.fromDegrees(0)" }];
+    const [imports, body] = adaptBlockSections(`${binding}\n`, "python", sections, "from wpimath.geometry import Rotation2d");
+    expect(imports.text).toBe("from wpimath.geometry import Rotation2d as _tempo_Rotation2d");
+    expect(body.text).toBe("HUB = _tempo_Rotation2d.fromDegrees(0)");
+    expect(adaptBlockSections("def turn():\n    return Rotation2d.fromDegrees(90)\n", "python", sections, "from wpimath.geometry import Rotation2d")).toEqual(sections);
+  });
+
+  it.each([
+    ["java", "class C {\n  void turn(Rotation2d heading, double Rotation2d) {}\n}\n", true, true],
+    ["java", "class C {\n  private final double Rotation2d = 0;\n}\n", true, false],
+    ["java", "class C {\n  Object start() { return new Rotation2d(0); }\n}\n", false, true],
+    ["python", "def reset(pose=Rotation2d()):\n    return pose\n", false, true],
+    ["python", "turn = lambda heading=Rotation2d(): heading\n", false, true],
+    ["python", "def turn(heading: Rotation2d, Rotation2d=None):\n    pass\n", true, true],
+    ["python", "def turn(Rotation2d=None):\n    pass\n", true, false],
+    ["python", "Rotation2d = None\n", true, false],
+  ] as const)("tells a %s declaration of a name from a use of it in %j", (language, outside, declares, uses) => {
+    expect(declaresName(outside, language, "Rotation2d")).toBe(declares);
+    expect(usesName(outside, language, "Rotation2d")).toBe(uses);
   });
 
   it("aliases the Python names a module binds itself, except a name it imports the same way", () => {

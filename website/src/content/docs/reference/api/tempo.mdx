@@ -1,14 +1,15 @@
 ---
-title: Tempo
+title: Tempo API
 description: Configure Tempo, connect the drivetrain, run autos without the command scheduler and start point-to-point drives.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`Tempo` is static. It's `com.tempo.Tempo` in Java, `tempo.Tempo` in Python and
-`tempo::Tempo` in C++ (`<tempo/Tempo.h>`). Call `configure` once at
-startup, before you build any route.
+Call `configure` once at startup, before building any route. It installs
+the config, loads the game pack and connects the drivetrain. These methods
+are static.
 
 ## Configuration
 
@@ -46,20 +47,25 @@ tempo::GamePack& field = tempo::Tempo::pack();
   </Fragment>
 </CodeTabs>
 
-`configure` installs the config, loads the game pack and connects the drivetrain.
-The arguments are `pose`, `reset`, `speeds` and `run` ([Drivetrain](#drivetrain)),
-then the config and the drive subsystem. C++ takes the subsystem as a list, `{this}`,
-which the table calls `requirements`.
+Use `com.tempo.Tempo` in Java and `tempo.Tempo` in Python. C++ uses
+`tempo::wpi::configure` for the WPILib adapter and `tempo::Tempo`
+(`<tempo/Tempo.h>`) for the core.
 
-| Form | Java | Python | C++ |
-|---|---|---|---|
-| Command-based robot | `configure(pose, reset, speeds, run, config, subsystem)` | `configure(pose, reset, speeds, run, config, subsystem)` | `tempo::wpi::configure(pose, reset, speeds, run, config, requirements)` |
-| Without the command scheduler | `configure(pose, reset, speeds, run, config)` | `configure(pose, reset, speeds, run, config)` | `tempo::wpi::configure(pose, reset, speeds, run, config)`, or the core `Tempo::configure(pose, reset, speeds, run, config)` |
-| With an alliance check | `configure(pose, reset, speeds, run, config, isRedAlliance, subsystem)` | `configure(pose, reset, speeds, run, config, is_red_alliance, subsystem)` | `tempo::wpi::configure(pose, reset, speeds, run, config, is_red_alliance, {this})` |
-| Config only | `configure(config)`, `configure(config, isRedAlliance)` | `configure(config)`, `configure(config, is_red_alliance)` | `Tempo::configure(config)`, `Tempo::configure(config, is_red_alliance)` |
+| Form | Arguments to `configure`, in order |
+|---|---|
+| Command-based | `pose, reset, speeds, run, config, subsystem` |
+| Without a scheduler | `pose, reset, speeds, run, config` |
+| With an alliance check | Insert `isRedAlliance` (`is_red_alliance` in Python and C++) after `config`, before the subsystem if present |
+| [Tests and planning tools](#registries-and-tests) | `config` and an optional alliance check. No drivetrain |
 
-The config-only form connects no drivetrain. It's for tests and tools that plan
-without driving, as in [Registries and tests](#registries-and-tests).
+<LangOnly langs="cpp">
+
+C++ takes a list of requirements such as `{this}` for the subsystem.
+Without a scheduler, the core also accepts
+`Tempo::configure(pose, reset, speeds, run, config)`. Use `Tempo::configure`
+for config-only calls.
+
+</LangOnly>
 
 `configure` throws if an argument is missing, and nothing is installed:
 
@@ -71,8 +77,9 @@ without driving, as in [Registries and tests](#registries-and-tests).
 
 <LangOnly langs="python">
 
-In Python the arguments can also be passed by name: `get_pose`, `reset_pose`,
-`get_robot_relative_speeds`, `drive_robot_relative`, `config` and `drive_subsystem`.
+Python also accepts keyword arguments: `get_pose`, `reset_pose`,
+`get_robot_relative_speeds`, `drive_robot_relative`, `config`,
+`is_red_alliance` and `drive_subsystem`.
 
 </LangOnly>
 <LangOnly langs="cpp">
@@ -85,12 +92,12 @@ so the drivetrain must outlive them.
 
 </LangOnly>
 
-| Java | Python | C++ | Behavior |
-|---|---|---|---|
-| `config()` | `config()` | `config()` | The installed config |
-| `pack()` | `pack()` | `pack()` | The active `GamePack`. Don't close it |
-| `isReady()` | `is_ready()` | `is_ready()` | True once `configure` succeeded |
-| `bundledGamePack()` | `bundled_game_pack()` | `bundled_game_pack()` | A fresh copy of the artifact's default pack, ignoring deploy files |
+| Java | Python / C++ | Returns |
+|---|---|---|
+| `config()` | `config()` | The installed config |
+| `pack()` | `pack()` | The active `GamePack`. Don't close it |
+| `isReady()` | `is_ready()` | True once `configure` succeeds |
+| `bundledGamePack()` | `bundled_game_pack()` | A fresh copy of the bundled default, ignoring deploy files |
 
 The pack comes from `withGamePack(...)`, then
 `tempo/game.toml` in the deploy folder, then the bundled default. A pack that fails to
@@ -109,7 +116,10 @@ Before `configure`, `config()` and `pack()` throw:
 
 ## Drivetrain
 
-The first four arguments of `configure` are methods of the drivetrain:
+The table uses WPILib 2026 types. On [2027](/getting-started/wpilib-years/),
+use `ChassisVelocities` instead of `ChassisSpeeds`. In C++, `frc::Pose2d`
+becomes `wpi::math::Pose2d` and `frc::ChassisSpeeds` becomes
+`wpi::math::ChassisVelocities`.
 
 | Argument | Java | Python | C++ |
 |---|---|---|---|
@@ -118,9 +128,9 @@ The first four arguments of `configure` are methods of the drivetrain:
 | `speeds` | `Supplier<ChassisSpeeds>` | returns `ChassisSpeeds` | `std::function<std::optional<frc::ChassisSpeeds>()>` |
 | `run` | `Consumer<ChassisSpeeds>` | takes `ChassisSpeeds` | `std::function<void(const frc::ChassisSpeeds&)>` |
 
-`pose` returns the robot's pose on the field. `reset` resets the pose estimator for routes
-that reset odometry. `speeds` returns the measured robot-relative speeds. `run`
-applies robot-relative `ChassisSpeeds`, and zero speeds must stop the robot.
+`pose` returns the field pose. `reset` sets the pose estimator on routes
+that reset odometry. `speeds` returns measured robot-relative velocities.
+`run` applies robot-relative velocities. Zero speeds must stop the robot.
 
 Tempo reads `pose` and `speeds` every loop while a route runs. `run` receives speeds
 every loop while a route drives, and zero speeds when the route ends or is canceled.
@@ -153,14 +163,20 @@ on its own thread or `pose` returns a snapshot refreshed in `periodic`.
 
 ## Running without the scheduler
 
-| Java | Python | C++ | Behavior |
-|---|---|---|---|
-| `update()` | `update()` | `update()` | Runs one loop of the auto that `start()` began (starting an auto ends the one already running), and pre-plans the chooser's pick while disabled |
-| `stop()` | `stop()` | `stop()` | Ends the started auto as interrupted, and the route stops the robot |
+| Method | Behavior |
+|---|---|
+| `update()` | Runs one loop of the auto started with `start()`. While disabled, pre-plans the chooser's selection |
+| `stop()` | Interrupts the started auto and stops the robot |
 
-Call `update()` from `robotPeriodic()` and `stop()` from `disabledInit()`. A hook can
-call `cancel()`, `start()` or `Tempo.stop()`, and the call takes effect after that loop.
-The guide is [Schedule and cancel](/robot-code/scheduling/).
+Starting another auto ends the current one. If a hook calls `cancel()`,
+`start()` or `Tempo.stop()`, the change takes effect after that loop.
+See [Schedule and cancel](/robot-code/scheduling/) for the robot callbacks.
+
+- An auto's `isFinished()` is false before the first run and becomes true once the run has ended.
+- If the robot is disabled while an auto is running, the next `Tempo.update()` ends it, as the
+  scheduler would.
+- If `Tempo.configure(...)` was given the drive subsystem, `start()` schedules the auto's command
+  and `Tempo.update()` has nothing to run.
 
 <LangOnly langs="java">
 
@@ -173,16 +189,13 @@ Tempo.warmup();                           // in simulation, or to warm again lat
 Command warm = Tempo.warmupCommand();     // the same work as a command to schedule
 ```
 
-On the robot, Tempo starts the warm-up once it's configured and the drivetrain is
-connected, and stops it when the robot is enabled. It runs temporary routes on a
-background thread while disabled, so the JIT has compiled the code the first auto
-runs. It requires no subsystems and sends no output. With `warmWhileDisabled(false)` on
-the [`PlanningConfigs`](/reference/api/planning/#warmwhiledisabled), Tempo doesn't
-start it.
+On hardware, warm-up starts after configuration and drivetrain setup unless
+[`warmWhileDisabled(false)`](/reference/api/planning/#warmwhiledisabled)
+is set. It stops on enable, requires no subsystems and sends no output.
+Keep the scheduler running while disabled on a command-based robot.
 
-`warmup()` returns at once, and a call made while the boot warm-up runs doesn't do the
-work twice. On a command-based robot the scheduler runs the warm-up, so the scheduler
-must keep running while disabled.
+`warmup()` returns immediately. Calling it during boot warm-up doesn't
+repeat the work.
 
 </LangOnly>
 
@@ -196,10 +209,8 @@ must keep running while disabled.
 Tempo.warmup()  # robotInit, after configuration
 ```
 
-Python doesn't start the warm-up on its own, so call it once. It runs temporary
-routes on a background thread, and the imports, native calls and planner setup happen
-while the robot is disabled instead of when the first auto starts. It returns at once,
-requires no subsystems and sends no output.
+Call `Tempo.warmup()` once after configuration. Python doesn't start it
+automatically. It returns immediately, requires no subsystems and sends no output.
 
 </LangOnly>
 
@@ -236,8 +247,8 @@ driver.A().WhileTrue(tempo::wpi::command(tempo::Tempo::to(REEF_G)));
   </Fragment>
 </CodeTabs>
 
-`to` starts a Composer with no start pose, and each run plans from the robot's pose as
-it starts.
+[`Tempo.to(...)`](/robot-code/point-to-point/) starts a Composer without a
+start pose. Each run plans from the robot's current pose.
 
 <LangOnly langs="python">
 
@@ -256,18 +267,14 @@ RobotPy 2027 alpha-7 and beyond spell the binding `while_true`.
 - `resetOdometry(true)` on such a route throws when the route
   [freezes](/reference/api/composer/#freeze-and-errors).
 
-The guide is [Point to point](/robot-code/point-to-point/).
-
 ## Registries and tests
 
-`extensions()` holds the named [extensions](/robot-code/extensions/), and `commands()`
-holds the footprint effect bound to each command. An empty cell means the language has
-no such method.
+An empty cell means the method is unavailable in that language.
 
 | Java | Python | C++ | Returns or does |
 |---|---|---|---|
-| `extensions()` | `extensions()` | `extensions()` | The named-extension registry |
-| `commands()` | `commands()` | `commands()` | The command-effect registry |
+| `extensions()` | `extensions()` | `extensions()` | The [named-extension registry](/robot-code/extensions/) |
+| `commands()` | `commands()` | `commands()` | The footprint effect bound to each command |
 | `composer(Pose2d)` | `composer(pose)`, `composer(x, y, heading_rad)` | `composer(pose)` | `Composer.startAt(pose)` |
 | `coroutine(body, requirements...)` | | | Java only. A Commands v3 body for any hook or step ([Commands v3](/getting-started/commands-v3/)) |
 | `configureForTesting(config, path)` | | | Java only. Installs the config with the pack file at `path`, no discovery and no drivetrain |
@@ -298,11 +305,24 @@ tempo::Tempo::configure(tempo::TempoConfig{kConfig}.with_game_pack(tempo::GamePa
   </Fragment>
 </CodeTabs>
 
-Only Java has `configureForTesting`. Python and C++ pass the loaded pack to
-`with_game_pack(...)` and call the config-only `configure`.
-
 The reset clears logging too, so a test that reads Tempo's logging builds its
 `TempoLogging` chain and calls `apply()` again after it.
 
 `resetForTesting()` (`reset_for_testing()` in Python and C++) and Java's
 `configureForTesting()` are for tests. Don't call them from robot code.
+
+An action can be bound to a [robot extension](/robot-code/extensions/#inferring-it-from-commands)
+with `Tempo.commands().bind(...)`. The binding matches that exact object, so store the action
+in a field and pass the same one to the route.
+
+<LangOnly langs="java">
+
+In Java, writing a method reference such as `arm::deploy` twice isn't guaranteed to give the
+same object.
+
+</LangOnly>
+<LangOnly langs="cpp">
+
+In C++, make a reusable handle with `tempo::hooks::once(f)`.
+
+</LangOnly>

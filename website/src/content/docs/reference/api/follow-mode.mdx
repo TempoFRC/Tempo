@@ -5,12 +5,9 @@ description: Standard path tracking, custom controllers, and output filters.
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`Control` picks the controller that tracks the planned path.
-`Composer.control(...)` applies to the leg it follows and every later leg until
-another `control(...)` replaces it. In this example the leg to `pickup` runs
-`follower`, your own [PathFollower](/reference/api/path-follower/), and
-`Control.standard()` puts the leg to `score` back on the built-in follower, which
-is the default. Tuning is on [Tune path following](/robot-code/followers/).
+Call `Composer.control(...)` after a `to(...)` to set the follower for that
+leg and later legs. A later `control(...)` replaces it. See
+[Tune path following](/robot-code/followers/) for gain settings.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -60,7 +57,7 @@ auto route = tempo::Composer::start_at(start)
 | `thenFilter(op)` | `then_filter(op)` | Changes the controller's output |
 
 A filter takes and returns WPILib `ChassisSpeeds` (`ChassisVelocities` on
-2027). Filters run in the order they're added and keep the controller under them.
+2027). Filters run in the order added, after the controller.
 Each method returns a new `Control`. A null or empty argument throws
 (`NullPointerException` in Java, `TypeError` in Python, `std::invalid_argument` in C++).
 

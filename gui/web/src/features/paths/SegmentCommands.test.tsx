@@ -34,3 +34,24 @@ test("arrival tolerance: Custom adds the starting values, edits write through, D
   fireEvent.click(group.getByRole("radio", { name: "Default" }));
   expect(useEditorStore.getState().waypoints[1].tolerance).toBeNull();
 });
+
+test("the default tolerance reads to each unit's decimals, so radians do not round to zero", () => {
+  seed();
+  const { unmount } = render(<SegmentTolerance index={1} />);
+  expect(screen.getByTestId("tolerance-default")).toHaveTextContent("0.05 m · 3°");
+  unmount();
+  useSettingsStore.setState({ angularUnit: "rad" });
+  render(<SegmentTolerance index={1} />);
+  expect(screen.getByTestId("tolerance-default")).toHaveTextContent("0.05 m · 0.052 rad");
+});
+
+test("the custom errors size to their boxes and units, outside the fixed-width X and Y pair", () => {
+  seed();
+  useEditorStore.getState().updateWaypoint(1, { tolerance: { transM: 0.05, rotRad: 0.035 } });
+  render(<SegmentTolerance index={1} />);
+  const position = screen.getByLabelText("Arrive within position error");
+  const rotation = screen.getByLabelText("Arrive within rotation error");
+  expect(position.closest(".waypoint-panel__tolerance")).toBe(rotation.closest(".waypoint-panel__tolerance"));
+  expect(position.closest(".waypoint-panel__tolerance")).not.toBeNull();
+  expect(position.closest(".waypoint-panel__pair")).toBeNull();
+});

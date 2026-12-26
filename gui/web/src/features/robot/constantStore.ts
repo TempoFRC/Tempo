@@ -9,8 +9,8 @@ import { evaluateConfigNumber } from "../sync/configSource";
 import { catalogRobotConstants, type RobotConstant, type RobotConstantCatalog } from "./constantCatalog";
 import { catalogCppConstants, catalogPythonConstants, constantsLanguage } from "./constantSources";
 import { bindRobotConstant } from "./constantBindings";
+import { sourceConstants, type SourceConstants } from "./constantScope";
 import { useRobotStore } from "./robotStore";
-import { sourceMask } from "../../code/existing";
 import { draftHeld, onDraftReleased } from "../sync/draftHold";
 import { useWorkspaceActivity, workspaceCurrent, workspaceGeneration } from "../../workspace/activity";
 
@@ -143,92 +143,30 @@ export function constantValues(catalog: Pick<RobotConstantsCatalog, "constants">
     .map((entry) => [entry.expression, entry.value!]));
 }
 
-/** names a Java source can use for a Java file's constants, by its package and imports. */
-function javaNames(code: string, catalog: RobotConstantCatalog, result: Record<string, number>): void {
-  const packageName = /\bpackage\s+([\w.]+)\s*;/.exec(code)?.[1] ?? "";
-  const imported = new Set([...code.matchAll(/\bimport\s+([\w.*]+)\s*;/g)].map((match) => match[1]));
-  const staticImports = new Set([...code.matchAll(/\bimport\s+static\s+([\w.*]+)\s*;/g)].map((match) => match[1]));
-  const owner = [catalog.packageName, catalog.className].filter(Boolean).join(".");
-  for (const entry of catalog.constants) {
-    if (entry.value === undefined) continue;
-    const suffix = entry.expression.slice(owner.length + 1);
-    if (packageName === catalog.packageName || imported.has(owner) || imported.has(`${catalog.packageName}.*`)) {
-      result[`${catalog.className}.${suffix}`] = entry.value;
-    }
-    if (staticImports.has(`${owner}.${entry.name}`) || staticImports.has(`${owner}.*`)) result[suffix] = entry.value;
-  }
-}
-
 /**
- * Whether a Python import of `imported` names the module `module`. A
- * relative import, or an absolute one that names no connected module
- * exactly (the project's code may sit under a folder such as `src/`), matches
- * by its trailing names.
+ * The constants a robot source can name from where its config sits, keyed as
+ * the source spells them, each with the value its language computes and the
+ * expression of the one connected declaration it means (`sourceConstants`).
+ * Only the files of `lang` count; without it, each file is read in its own.
  */
-const sameModule = (imported: string, module: string, modules: ReadonlySet<string>) => {
-  const name = imported.replace(/^\.+/, "");
-  if (!name) return false;
-  if (name === module) return true;
-  return (imported.startsWith(".") || !modules.has(name)) && module.endsWith(`.${name}`);
-};
-
-/** names a Python source can use for a module's constants, by its imports. */
-function pythonNames(code: string, catalog: RobotConstantCatalog, result: Record<string, number>, modules: ReadonlySet<string>): void {
-  const module = catalog.packageName;
-  const prefixes: { prefix: string; as: string }[] = [];
-  for (const match of code.matchAll(/^[ \t]*import[ \t]+([^\n]+)/gm)) {
-    for (const part of match[1].split(",")) {
-      const named = /^\s*([\w.]+)(?:\s+as\s+(\w+))?\s*$/.exec(part);
-      if (named && sameModule(named[1], module, modules)) prefixes.push({ prefix: "", as: named[2] ?? named[1] });
-    }
+export function sourceConstantScope(source: string, catalog: Pick<RobotConstantsCatalog, "files">, lang?: Lang): SourceConstants {
+  const files = catalog.files ?? [];
+  const languages = lang ? [lang] : [...new Set(files.map((file) => file.lang))];
+  const scope: SourceConstants = { values: {}, references: {}, catalog: {} };
+  for (const language of languages) {
+    const found = sourceConstants(source, files, language);
+    Object.assign(scope.values, found.values);
+    Object.assign(scope.references, found.references);
+    Object.assign(scope.catalog, found.catalog);
   }
-  for (const match of code.matchAll(/^[ \t]*from[ \t]+([\w.]+)[ \t]+import[ \t]+\(?([^\n)]+)\)?/gm)) {
-    if (!sameModule(match[1], module, modules)) continue;
-    for (const part of match[2].split(",")) {
-      const named = /^\s*(\*|\w+)(?:\s+as\s+(\w+))?\s*$/.exec(part);
-      if (named) prefixes.push({ prefix: named[1] === "*" ? "*" : named[1], as: named[2] ?? named[1] });
-    }
-  }
-  for (const entry of catalog.constants) {
-    if (entry.value === undefined) continue;
-    for (const { prefix, as } of prefixes) {
-      if (prefix === "") result[`${as}.${entry.name}`] = entry.value;
-      else if (prefix === "*") result[entry.name] = entry.value;
-      else if (entry.name === prefix) result[as] = entry.value;
-      else if (entry.name.startsWith(`${prefix}.`)) result[`${as}${entry.name.slice(prefix.length)}`] = entry.value;
-    }
-  }
+  return scope;
 }
 
-/** names a C++ source can use for a header's constants: the qualified name, less any namespace it uses. */
-function cppNames(code: string, catalog: RobotConstantCatalog, result: Record<string, number>): void {
-  const used = [...code.matchAll(/\busing\s+namespace\s+([\w:]+)\s*;/g)].map((match) => match[1].replace(/\s/g, ""));
-  for (const entry of catalog.constants) {
-    if (entry.value === undefined) continue;
-    const qualified = entry.name.split(".").join("::");
-    result[qualified] = entry.value;
-    for (const namespace of used) {
-      if (qualified.startsWith(`${namespace}::`)) result[qualified.slice(namespace.length + 2)] = entry.value;
-    }
-  }
+/** The values of the constants a robot source can name, keyed as it spells them (`sourceConstantScope`). */
+export function sourceConstantValues(source: string, catalog: Pick<RobotConstantsCatalog, "files">, lang?: Lang): Record<string, number> {
+  return sourceConstantScope(source, catalog, lang).values;
 }
 
-/**
- * The constants a robot source can name, keyed as the source spells them:
- * each file's constants by their expression, and by the names the source's
- * package, imports or `using namespace` make visible.
- */
-export function sourceConstantValues(source: string, catalog: RobotConstantsCatalog): Record<string, number> {
-  const result = constantValues(catalog);
-  const modules = new Set(catalog.files.filter((file) => file.lang === "python").map((file) => file.catalog.packageName));
-  for (const file of catalog.files) {
-    const code = sourceMask(source, file.lang).code;
-    if (file.lang === "java") javaNames(code, file.catalog, result);
-    else if (file.lang === "python") pythonNames(code, file.catalog, result, modules);
-    else cppNames(code, file.catalog, result);
-  }
-  return result;
-}
 
 /** reads every file of a connection; a file that can't be read or understood fails the read, named. */
 async function readFiles(connection: ConstantsConnection): Promise<ConstantsFileCatalog[]> {
@@ -249,9 +187,15 @@ async function readFiles(connection: ConstantsConnection): Promise<ConstantsFile
   return files;
 }
 
+/**
+ * The connected files' catalog, for a file of the project whose folder is
+ * `root`: the code folder, or for a C++ header the folder above `cpp` and
+ * `include`, which the constants paths are relative to. Null with no
+ * connection in that project.
+ */
 export async function readConnectedConstants(root: string): Promise<RobotConstantsCatalog | null> {
   const connection = useConstantStore.getState().connection;
-  if (!connection || connection.root !== root) return null;
+  if (!connection || constantsBase(connection.root) !== constantsBase(root)) return null;
   const files = await readFiles(connection);
   if (useConstantStore.getState().connection !== connection) throw new Error("The constants connection changed while reading the file.");
   return mergeCatalogs(files);

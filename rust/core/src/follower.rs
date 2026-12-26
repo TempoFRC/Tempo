@@ -34,7 +34,7 @@ use crate::field::wrap_pi;
 // `crate::follower::Pose2d` keeps resolving for downstream modules.
 pub use crate::field::Pose2d;
 use crate::portable_math::PortableMath;
-use crate::trajectory::{Trajectory, TrajectoryState};
+use crate::trajectory::{Trajectory, TrajectoryState, DEFAULT_CENTRIPETAL_MPS2};
 // public types
 
 /// Chassis velocity command in the robot frame.
@@ -247,6 +247,8 @@ pub struct TrajectoryFollower {
     fed_forward: Option<(f64, [f64; 3])>,
     /// whether the trajectory starts with zero speed ([`Self::rest_lead_s`])
     starts_still: bool,
+    /// how long the clock has waited for a robot behind its reference (s)
+    waited_s: f64,
     /// the trajectory's speed at its end, which the braking ceiling on the
     /// command slows to
     end_speed_mps: f64,
@@ -277,6 +279,24 @@ const SENT_HISTORY: usize = 8;
 /// comparison certifies, so the limiter keeps the command's bits and skips
 /// its `hypot`. The inset is 3.6e-15 of the ceiling.
 const SPEED_CAP_INSET: f64 = 1.0 - 16.0 * f64::EPSILON;
+
+/// how far behind its reference a robot is held to the plan's speed before a
+/// tight bend (m). Tracking a plan with a healthy drivetrain stays about this
+/// close.
+const BEHIND_M: f64 = 0.02;
+/// how far behind its reference the path clock starts to wait for a robot
+/// before a tight bend (m)
+const WAIT_BEHIND_M: f64 = 0.10;
+/// a robot further behind its reference than this drives freely (m): the
+/// route replans about here, and a drivetrain that never reaches the plan's
+/// acceleration needs its full command to be measured
+const LOST_M: f64 = 0.5;
+/// the longest a plan's clock waits in all (s), so a robot that never closes
+/// the gap still reaches the plan's end
+const MOST_WAIT_S: f64 = 0.2;
+/// a bend is tight where the plan takes it at this share of its acceleration
+/// limit sideways
+const TIGHT_BEND_SHARE: f64 = 0.8;
 
 /// The last few commands sent to the drivetrain, oldest first, the motion
 /// they still carry, and the pose they and the measurements agree on
@@ -912,6 +932,7 @@ impl TrajectoryFollower {
         Self {
             output_bounded: false,
             starts_still,
+            waited_s: 0.0,
             end_speed_mps,
             trajectory,
             gains,
@@ -1261,14 +1282,6 @@ impl TrajectoryFollower {
             field_vx *= scale;
             field_vy *= scale;
         }
-        // and to the speed the trajectory's acceleration can still bring down
-        // to its end speed over the path the robot has left: a correction that
-        // pushes a robot behind its reference past that speed carries the
-        // surplus into the end, which the bounded command cannot shed in time
-        // (`output_limit`). The robot stands `e_along` behind the reference
-        // along its direction, so it has that much more path left. On its
-        // reference the plan's own speed is within this ceiling, which its
-        // backward pass keeps.
         let braking = self.trajectory.artifact_max_acceleration_mps2();
         if self.output_bounded && braking.is_finite() && braking > 0.0 {
             let reference_speed = target_state.velocity.magnitude();
@@ -1278,7 +1291,58 @@ impl TrajectoryFollower {
             } else {
                 error.dx_m.hypot_p(error.dy_m)
             };
-            // a drivetrain lagging its commands by more than the latency leads
+            // a robot behind its reference takes a tight bend at the speed the
+            // plan takes it. A correction free to close the distance at full
+            // speed meets the bend while the plan already brakes for it, and
+            // runs past it. So where the path bends hard within the distance
+            // the command needs to stop, the command stays within the speeds
+            // of the stretch between the robot and its reference, or what the
+            // trajectory's acceleration sheds over that stretch where it is
+            // more, and the path clock waits a little for a robot further
+            // back. On a straight the correction is free. So is a robot that
+            // has not reached the plan's start, or is too far back for this
+            // plan.
+            let reached_m = target_state.arc_length_m - behind;
+            let speed = field_vx.hypot_p(field_vy);
+            if reference_speed > 1e-9
+                && (BEHIND_M..=LOST_M).contains(&behind)
+                && reached_m >= 0.0
+                && self.trajectory.bends_harder_than(
+                    TIGHT_BEND_SHARE * braking.min(DEFAULT_CENTRIPETAL_MPS2),
+                    reached_m,
+                    reached_m + 0.5 * speed * speed / braking,
+                )
+            {
+                if advancing_sample && self.pause_started_s.is_none() {
+                    // at most this loop's time, so the clock never runs back
+                    let wait = ((behind - WAIT_BEHIND_M) / reference_speed)
+                        .min(dt_eff)
+                        .min(MOST_WAIT_S - self.waited_s)
+                        .max(0.0);
+                    self.waited_s += wait;
+                    self.start_time_s += wait;
+                }
+                let here = self.trajectory.state_at_arc(reached_m).velocity;
+                let ceiling = here
+                    .magnitude()
+                    .max(reference_speed)
+                    .max(ff_vx.hypot_p(ff_vy))
+                    .max((2.0 * braking * behind).sqrt());
+                if speed > ceiling {
+                    field_vx *= ceiling / speed;
+                    field_vy *= ceiling / speed;
+                }
+            }
+            // and within the speed the trajectory's acceleration can still
+            // bring down to its end speed over the path the robot has left: a
+            // correction that pushes a robot behind its reference past that
+            // speed carries the surplus into the end, which the bounded
+            // command cannot shed in time (`output_limit`). The robot stands
+            // `behind` the reference along its direction, so it has that much
+            // more path left. On its reference the plan's own speed is within
+            // this ceiling, which its backward pass keeps.
+            //
+            // A drivetrain lagging its commands by more than the latency leads
             // runs on at its speed for the difference before a slowing
             // command reaches its wheels
             let speed = field_vx.hypot_p(field_vy);
@@ -1723,6 +1787,7 @@ impl PathFollower for TrajectoryFollower {
         self.pause_started_s = None;
         self.last_tick_time_s = None;
         self.clock_set_back = false;
+        self.waited_s = 0.0;
         self.integrator_x_m_s = 0.0;
         self.integrator_y_m_s = 0.0;
         self.integrator_theta_rad_s = 0.0;
@@ -3987,6 +4052,89 @@ mod tests {
             "follower tracking floor regressed: mean={mean:.4} m max={max_err:.4} m \
              (expected mean<0.005, max<0.02)"
         );
+    }
+
+    /// a plan 4 m along a straight, round a sharp corner and 3 m on, and its
+    /// follower with a bounded output
+    fn round_a_corner() -> (Trajectory, TrajectoryFollower) {
+        let points = [(0.0, 0.0), (4.0, 0.0), (4.4, 0.4), (4.4, 3.4)];
+        let spline = Spline::fit_catmull_rom(&points.map(|(x, y)| Point2d::new(x, y))).unwrap();
+        let constraints = TrajectoryConstraints {
+            max_velocity_mps: 4.5,
+            max_acceleration_mps2: 6.0,
+            max_centripetal_mps2: 6.0,
+            start_velocity_mps: 0.0,
+            end_velocity_mps: 0.0,
+            max_steer_rate_radps: 0.0,
+            mecanum: None,
+            drive: None,
+        };
+        let hold = crate::rotation::HeadingSpec::hold(0.0);
+        let plan = Trajectory::build(&spline, constraints, 80, &hold);
+        let mut follower = TrajectoryFollower::new(plan.clone(), FollowerGains::defaults(), 0.0);
+        follower.bound_output();
+        (plan, follower)
+    }
+
+    /// A robot held back on the straight takes the corner after it at the
+    /// plan's speed. It does not sprint to close the gap and run past the
+    /// corner: it stays on its path, the clock waits a little for it without
+    /// ever running back, and it reaches the end.
+    #[test]
+    fn a_robot_held_back_takes_the_next_corner_on_its_path() {
+        let (plan, mut follower) = round_a_corner();
+        let off_path = |at: Point2d| {
+            (0..=2000)
+                .map(|i| {
+                    plan.sample(plan.duration_s() * f64::from(i) / 2000.0)
+                        .position
+                })
+                .map(|on| crate::geometry::distance(on, at))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let (mut at, mut v) = (Point2d::new(0.0, 0.0), (0.0, 0.0));
+        let (mut worst, mut reference, mut waited) = (0.0_f64, 0.0_f64, 0);
+        for i in 0..250 {
+            let t = 0.02 * f64::from(i);
+            let command = follower.tick(Pose2d::new(at.x_m, at.y_m, 0.0), t);
+            // the wheels change speed by 6 m/s^2 at most, and something
+            // shoves the robot 0.3 m back on the straight
+            let (dx, dy) = (command.vx_mps - v.0, command.vy_mps - v.1);
+            let share = (0.12 / dx.hypot_p(dy).max(1e-9)).min(1.0);
+            v = (v.0 + dx * share, v.1 + dy * share);
+            if (35..40).contains(&i) {
+                at.x_m -= 0.06;
+            }
+            at = Point2d::new(at.x_m + 0.02 * v.0, at.y_m + 0.02 * v.1);
+            worst = worst.max(off_path(at));
+            let now = TrajectoryFollower::target_state(&follower, t).arc_length_m;
+            assert!(now >= reference - 1e-9, "the reference ran back at {t} s");
+            waited += u32::from(now - reference < 1e-9 && i > 0 && now < plan.arc_length_m());
+            reference = now;
+        }
+        assert!(waited > 0, "the clock waited");
+        assert!(worst < 0.05, "{worst} m off its path");
+        let left = crate::geometry::distance(at, Point2d::new(4.4, 3.4));
+        assert!(left < 0.01, "{left} m short of the end");
+    }
+
+    /// A robot at its reference or ahead of it is sent what an unbounded
+    /// follower sends, and its clock keeps the plan's time.
+    #[test]
+    fn a_robot_on_its_reference_is_not_held_back() {
+        let (plan, mut bounded) = round_a_corner();
+        let mut free = TrajectoryFollower::new(plan.clone(), FollowerGains::defaults(), 0.0);
+        let mut t = 0.0;
+        while t < plan.duration_s() - 0.3 {
+            let on = plan.sample(t);
+            let pose = Pose2d::new(on.position.x_m, on.position.y_m, 0.0);
+            let (sent, asked) = (bounded.tick(pose, t), free.tick(pose, t));
+            assert_eq!(sent.vx_mps.to_bits(), asked.vx_mps.to_bits(), "at {t} s");
+            assert_eq!(sent.vy_mps.to_bits(), asked.vy_mps.to_bits(), "at {t} s");
+            t += 0.02;
+        }
+        let clock = TrajectoryFollower::target_state(&bounded, t).arc_length_m;
+        assert_eq!(clock.to_bits(), plan.sample(t).arc_length_m.to_bits());
     }
 
     /// A plan from rest waits the latency it started under before its clock

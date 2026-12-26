@@ -34,6 +34,18 @@ test("defaults match the kit constants", () => {
   expect(s.maxV).toBe(4.5);
 });
 
+test("a new install starts with no robot folder, and one saved with the old placeholder loads as none", async () => {
+  expect(useSettingsStore.getState().codebaseDir).toBe("");
+  await useSettingsStore.getState().hydrate();
+  expect(useSettingsStore.getState().codebaseDir).toBe("");
+  for (const [saved, loaded] of [["~/FRC/RobotCode-2026/src/main/java", ""], ["/home/team/Robot2026", "/home/team/Robot2026"]]) {
+    reset();
+    localStorage.setItem("tempo.settings.v2", JSON.stringify({ codebaseDir: saved }));
+    await useSettingsStore.getState().hydrate();
+    expect(useSettingsStore.getState().codebaseDir).toBe(loaded);
+  }
+});
+
 test.each(UNIT_PAIRS)(
   "robot unit choice persists independently under %j", async (preferences) => {
     const config = useRobotStore.getState().config;

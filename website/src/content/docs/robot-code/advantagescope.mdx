@@ -9,13 +9,13 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-[AdvantageScope](https://github.com/Mechanical-Advantage/AdvantageScope) can draw Tempo's
-planned path over the robot's pose on its 2D field.
+If your log already has `Tempo/Path` and `Tempo/Pose`, open the
+[2D Field](#field-view) in [AdvantageScope](https://github.com/Mechanical-Advantage/AdvantageScope).
 
 <LangOnly langs="java">
 
-Copy the [AdvantageKit sink](/robot-code/logging-sink/#advantagekit) into your project and add
-this line once, after `Tempo.configure(...)`:
+To log both with AdvantageKit, copy the [AdvantageKit sink](/robot-code/logging-sink/#advantagekit)
+into your project. Call `everything` once after `Tempo.configure(...)`:
 
 ```java
 import com.tempo.logging.TempoLogging;
@@ -23,17 +23,16 @@ import com.tempo.logging.TempoLogging;
 TempoLogging.everything("Tempo", new AdvantageKitSink()).apply();
 ```
 
-AdvantageKit records the keys under `RealOutputs/Tempo/` (`ReplayOutputs/Tempo/` in a replay).
-Without AdvantageKit, pass the
-[NetworkTables sink](/robot-code/logging-sink/#networktables) the same way. Its keys are under
-`NT:/Tempo/`, as in the figure.
+Look under `RealOutputs/Tempo/` on the robot or `ReplayOutputs/Tempo/` in replay.
+Without AdvantageKit, use the [NetworkTables sink](/robot-code/logging-sink/#networktables)
+in the same call. Its keys appear under `NT:/Tempo/`, as shown below.
 
 </LangOnly>
 
 <LangOnly langs="python cpp">
 
-Copy the [NetworkTables sink](/robot-code/logging-sink/#networktables) into your project and
-pass it to `everything` with the `Tempo` prefix once, after `Tempo.configure(...)`.
+Copy the [NetworkTables sink](/robot-code/logging-sink/#networktables) into
+your project. Call `everything` once after `Tempo.configure(...)`.
 
 </LangOnly>
 
@@ -61,64 +60,57 @@ The keys are under `NT:/Tempo/` in AdvantageScope.
 
 </LangOnly>
 
-<GuideFigure image={fieldView} alt="AdvantageScope's 2D Field tab on the 2025 field, with NT:/Tempo/Path shown as a trajectory and NT:/Tempo/Pose as the robot" caption="Tempo/Path as a trajectory and Tempo/Pose as the robot, read from NetworkTables." />
+## Field view
+
+1. Connect to the robot or simulator, or open a
+   [log file](/robot-code/logging-sink/#get-a-log-file-for-advantagescope).
+2. Open **2D Field** and select the field image that matches your game pack.
+3. Drag `Tempo/Path` onto the field as a trajectory.
+4. Add `Tempo/Pose` as a robot. To keep watching after the route ends, use your
+   drivetrain's odometry key if it logs continuously.
+
+<GuideFigure image={fieldView} alt="AdvantageScope's 2D Field tab on the 2025 field, with NT:/Tempo/Path shown as a trajectory and NT:/Tempo/Pose as the robot" />
 
 ## Keys
 
-The full list is in [TempoLogging](/reference/api/tempo-logging/#items).
-
-- `Tempo/Path` (`Pose2d[]`) is the planned trajectory, sent on the first loop of a run and
-  again each time the plan changes.
-- `Tempo/Pose` (`Pose2d`) is the pose Tempo read this loop, and it's only logged while a
-  route runs.
-- `Tempo/PlannedPose` (`Pose2d`) is where the plan expects the robot to be this loop.
-- `Tempo/Target` (`Pose2d`) is the target of the current leg.
-- `Tempo/Zones/0`, `Tempo/Zones/1` and so on (`Pose2d[]`) are closed outlines of what the
-  current leg plans around.
-
-## Field view
-
-1. Connect AdvantageScope to the robot or the simulator, or open a
-   [log file](/robot-code/logging-sink/#get-a-log-file-for-advantagescope).
-2. Open the **2D Field** tab and pick the field image for the game pack you're using.
-3. Drag `Tempo/Path` onto the field and show it as a trajectory.
-4. Drag `Tempo/Pose` onto the field as a robot. You can use the drivetrain's own odometry key
-   instead, and that one keeps logging after the route ends.
-
-`Tempo/Path` keeps its last value until the next plan, so the field still shows the last route
-after an auto ends.
+- `Tempo/Path` (`Pose2d[]`): the trajectory at startup and after each plan change.
+- `Tempo/Pose` (`Pose2d`): the measured pose each loop the route runs.
+- `Tempo/PlannedPose` (`Pose2d`): the expected pose each loop the leg drives.
+- `Tempo/Target` (`Pose2d`): the current leg's target.
+- `Tempo/Zones/0`, `Tempo/Zones/1`, ... (`Pose2d[]`): the current leg's zone outlines.
 
 ## Planned and actual pose
 
-Add `Tempo/PlannedPose` as a ghost robot. The distance between it and `Tempo/Pose` is the
-tracking error, and it's also logged as `Tempo/Error/X` and `Tempo/Error/Y`, in meters, in
-the robot frame.
+Add `Tempo/PlannedPose` as a ghost robot. To see how far `Tempo/Pose` trails
+or drifts sideways, graph `Tempo/Error/X` and `Tempo/Error/Y`. Both are in
+meters relative to the robot.
 
-To compare commanded and planned speed, plot `Tempo/Speeds/Vx` and `Tempo/PlannedSpeeds/Vx` on
-a line graph.
+Compare `Tempo/PlannedSpeeds/Vx` with `Tempo/Speeds/Vx` for planned and
+commanded forward speed. For measured speed, add your drivetrain's own log.
 
 ## Zones
 
-Add `Tempo/Zones/0` and the keys after it as trajectories. They draw the obstacles (the pack's
-and the route's own), avoid zones, keep-in regions and terrain that the current leg plans around.
-`Tempo/Zones/Names` lists them in the same order, each as `kind:name`.
+Add `Tempo/Zones/0`, `Tempo/Zones/1` and the remaining outlines as trajectories.
+`Tempo/Zones/Count` gives the number on this leg. `Tempo/Zones/Names` identifies
+obstacles, avoid zones, keep-in regions and terrain in the same order as `kind:name`.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="Tempo/Path never fills" href="/robot-code/fail-cases/#a-leg-the-planner-cannot-solve">
 
-No leg could be planned, so no path was sent. Check `Tempo/GiveUps/Cause`.
+Check `Tempo/GiveUps/Cause`. If the planner couldn't find a route for any leg,
+there's no path to display.
 
 </Fail>
 <Fail symptom="No Tempo keys show up" href="/robot-code/logging-sink/#log-a-few-items">
 
-No sink was installed, or it was installed after the route started. `apply()` only affects routes that start after it.
+Check the prefix and confirm that `apply()` ran before the route started.
 
 </Fail>
 <Fail symptom="Download Logs finds nothing on the roboRIO" href="/robot-code/logging-sink/#get-a-log-file-for-advantagescope">
 
-Without a USB stick, `DataLogManager` writes to `/home/lvuser/logs`. Set AdvantageScope's roboRIO log folder to that, or plug in a USB stick.
+Without a USB stick, set the roboRIO log folder to `/home/lvuser/logs` in AdvantageScope.
 
 </Fail>
 </IfItFails>

@@ -1,0 +1,55 @@
+[meta]
+name = "REBUILT 2026"
+year = 2026
+version = 1
+
+[field]
+lengthM = 16.541
+widthM = 8.0693
+origin = "fieldCenter"
+symmetry = "rotational"
+
+[[obstacles]]
+id = "hub"
+shape = "rectangle"
+minM = [3.0455, -0.59835]
+maxM = [4.2405, 0.59865]
+
+[[obstacles]]
+id = "tower"
+shape = "rectangle"
+minM = [7.1455, -0.36535]
+maxM = [7.2705, 0.93465]
+
+[[obstacles]]
+id = "trenchLeft"
+shape = "rectangle"
+minM = [3.0455, -2.75535]
+maxM = [4.2405, -2.45035]
+mirrorH = "trenchRight"
+
+[[terrain]]
+id = "depot"
+shape = "rectangle"
+minM = [7.5885, -2.46535]
+maxM = [8.2705, -1.39535]
+
+[[terrain]]
+id = "bumpLeft"
+shape = "rectangle"
+minM = [3.0805, -2.45035]
+maxM = [4.2095, -0.59835]
+mirrorH = "bumpRight"
+
+[[regions]]
+id = "neutralZone"
+shape = "rectangle"
+minM = [-3.0414, -4.03465]
+maxM = [3.0414, 4.03465]
+alliance = "neutral"
+
+[[regions]]
+id = "allianceZone"
+shape = "rectangle"
+minM = [4.2487, -4.03465]
+maxM = [8.2705, 4.03465]

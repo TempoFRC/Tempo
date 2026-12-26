@@ -1185,7 +1185,8 @@ TEST_F(TunableSettingTest, LegsOfOneCallReadTheirSupplierOnceAcrossBuildsAndFree
     const auto runtime = ComposerAccess::new_runtime(definition, Policy::Authored);
     const auto text = ComposerAccess::route_json(*runtime);
     ASSERT_TRUE(text.has_value());
-    for (const auto& leg : nlohmann::json::parse(*text).at("segments")) {
+    const auto parsed = nlohmann::json::parse(*text);
+    for (const auto& leg : parsed.at("segments")) {
         EXPECT_DOUBLE_EQ(leg.at("replan").at("trackingErrorThresholdM").get<double>(), 0.4);
     }
     EXPECT_EQ(reads, 1);

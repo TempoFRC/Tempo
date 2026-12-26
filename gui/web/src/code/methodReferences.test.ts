@@ -9,6 +9,7 @@ import { authoredRegion, emitDocumentCode } from "./emit";
 import { parsePathCode } from "./lowerComposer";
 import { parseAutoCode } from "./lowerSetlist";
 import { AUTO_LOOKUP, AUTOS, DEPOT_RUN, PATHS, ROBOT } from "./testFixtures";
+import { normalizeFactoryReferences, supplierParameter } from "./factoryReferences";
 
 const METHOD_LANGS = ["java", "python"] as const;
 
@@ -138,5 +139,19 @@ describe("generated Python names", () => {
     if (!emitted.ok) return;
     expect(emitted.full).not.toMatch(/^intake = /m);
     expect(emitted.full).toContain(".then(intake())");
+  });
+});
+
+describe("a Java method's supplier", () => {
+  it("names a method whose field is in the body too apart, and reads any of its suppliers back as the method", () => {
+    expect(supplierParameter("intake", () => false)).toBe("intakeSupplier");
+    expect(supplierParameter("intake", (name) => name === "intakeSupplier")).toBe("intakeSupplier2");
+    const text = ".then(intake).then(intakeSupplier.get()).then(intakeSupplier2.get()).when(() -> readySupplier.getAsBoolean(), ready)";
+    expect(normalizeFactoryReferences(text, "java", ["intake()", "ready"], ["ready()"]))
+      .toBe(".then(intake).then(intake()).then(intake()).when(() -> ready(), ready)");
+    // a method registered under the supplier's own name keeps it.
+    expect(normalizeFactoryReferences(".then(intakeSupplier.get())", "java", ["intake()", "intakeSupplier()"], []))
+      .toBe(".then(intakeSupplier())");
+    expect(normalizeFactoryReferences(".then(intakeSupplier.get())", "python", ["intake()"], [])).toBe(".then(intakeSupplier.get())");
   });
 });

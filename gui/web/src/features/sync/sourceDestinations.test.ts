@@ -96,10 +96,17 @@ describe("Java source destinations", () => {
     "@interface TempoPaths {}",
     "enum TempoPaths {}",
     "record TempoPaths() {}",
-    "class TempoPaths extends Parent {}",
-    "class TempoPaths implements Runnable {}",
   ])("does not offer fields in an unsupported class: %s", (source) => {
     expect(findSourceDestinations(source, "java", "autos").filter((destination) => destination.kind === "class")).toEqual([]);
+  });
+
+  it.each([
+    "public class TempoPaths extends Parent {}",
+    "class TempoPaths implements Runnable, Serializable {}",
+    "public final class TempoPaths<T extends Comparable<T>> extends Base<T> implements Runnable {}",
+    "public class TempoPaths\n    extends TimedRobot {}",
+  ])("offers fields in a top-level class with type parameters or supertypes: %j", (source) => {
+    expect(findSourceDestinations(source, "java", "autos").filter((destination) => destination.kind === "class").map((destination) => destination.className)).toEqual(["TempoPaths"]);
   });
 
   it.each(["class Outer { class TempoPaths {} }", "class Outer { static class TempoPaths {} }"])("excludes the nested class from field destinations: %s", (source) => {

@@ -1,18 +1,24 @@
 import manifest from "@assets/fields/manifest.tsv?raw";
 import defaults from "@assets/fields/DEFAULT?raw";
 
-import { PACK_SOURCES } from "./bundledData";
+import { CENTER_PACK_SOURCES, PACK_SOURCES } from "./bundledData";
 
-export interface BundledPack { id: string; gameName: string; year: number; toml: string; }
+export interface BundledPack {
+  id: string; gameName: string; year: number;
+  /** the field from the blue corner, which WPILib 2026 and the 2027 alphas measure from. */
+  toml: string;
+  /** the same field from its center with +x toward the blue wall, which WPILib measures from since 2027 beta 1. */
+  centerToml: string;
+}
 
 export const BUNDLED_PACKS: BundledPack[] = manifest.trim().split(/\r?\n/).filter((line) => line && !line.startsWith("#")).map((line) => {
   const [id, gameName, yearText] = line.split("\t");
   const year = Number(yearText);
-  const toml = PACK_SOURCES[id];
-  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id) || !gameName || !Number.isInteger(year) || !toml) {
+  const toml = PACK_SOURCES[id], centerToml = CENTER_PACK_SOURCES[id];
+  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id) || !gameName || !Number.isInteger(year) || !toml || !centerToml) {
     throw new Error(`Invalid bundled pack manifest entry: ${line}`);
   }
-  return { id, gameName, year, toml };
+  return { id, gameName, year, toml, centerToml };
 });
 if (new Set(BUNDLED_PACKS.map((pack) => pack.id)).size !== BUNDLED_PACKS.length) throw new Error("Duplicate bundled pack id");
 

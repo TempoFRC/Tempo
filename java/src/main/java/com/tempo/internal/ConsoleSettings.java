@@ -13,7 +13,7 @@ import java.util.Set;
  */
 public final class ConsoleSettings {
     private static volatile boolean quiet;
-    private static final Set<TempoWarning.Code> SILENCED = EnumSet.noneOf(TempoWarning.Code.class);
+    private static volatile Set<TempoWarning.Code> silenced = EnumSet.of(TempoWarning.Code.PLAN_WAIT);
     private static volatile com.google.gson.JsonElement coreAnswer;
 
     private ConsoleSettings() {}
@@ -24,8 +24,8 @@ public final class ConsoleSettings {
     }
 
     /** whether the console lines of warnings with {@code code} are dropped. */
-    public static synchronized boolean silenced(TempoWarning.Code code) {
-        return SILENCED.contains(code);
+    public static boolean silenced(TempoWarning.Code code) {
+        return silenced.contains(code);
     }
 
     /** drop, or print again, every console line but a fatal one. */
@@ -36,8 +36,11 @@ public final class ConsoleSettings {
 
     /** drop, or print again, the console lines of warnings with {@code code}. */
     public static synchronized void setSilenced(TempoWarning.Code code, boolean silence) {
-        if (silence) SILENCED.add(code);
-        else SILENCED.remove(code);
+        var next = EnumSet.noneOf(TempoWarning.Code.class);
+        next.addAll(silenced);
+        if (silence) next.add(code);
+        else next.remove(code);
+        silenced = next;
         tellCore();
     }
 
@@ -46,7 +49,7 @@ public final class ConsoleSettings {
         request.addProperty("op", "console");
         request.addProperty("quiet", quiet);
         var codes = new JsonArray();
-        for (TempoWarning.Code code : SILENCED) codes.add(code.toString());
+        for (TempoWarning.Code code : silenced) codes.add(code.toString());
         request.add("silenced", codes);
         coreAnswer = AuthoringQuery.call(request, null);
     }

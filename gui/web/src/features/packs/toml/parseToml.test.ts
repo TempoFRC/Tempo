@@ -1,4 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeAll } from "vitest";
 import { parsePackToml } from "./parseToml";
+import { repoRoot, wasmPackageDir } from "../../../test/paths";
 import { emitPackToml } from "./emitToml";
 import { PRESETS } from "../presets";
 import type { GamePack } from "../packStore";
@@ -179,5 +183,41 @@ describe("a mistyped key is refused, not ignored", () => {
 
   it("still accepts every key the core accepts", () => {
     expect(() => parsePackToml(pack("rotationDeg = 90", 'alliance = "blue"', "mirror = false", 'note = "hi"'))).not.toThrow();
+  });
+});
+
+describe("import reads the packs the core loads", () => {
+  let parseCore: (toml: string) => string;
+  beforeAll(async () => {
+    const generated = await import("@pkg/wasm.js");
+    generated.initSync({ module: readFileSync(resolve(wasmPackageDir, "wasm_bg.wasm")) });
+    parseCore = generated.parse_pack;
+  });
+  const HEAD = '[meta]\nname = "T"\nyear = 2026\nversion = 1\n[field]\nlengthM = 16.541\nwidthM = 8.0693\norigin = "alwaysBlue"\nsymmetry = "rotational"\n';
+  const loaded: [string, string][] = [
+    ["literal strings", `${HEAD}[[obstacles]]\nid = 'c'\nshape = 'circle'\ncenterM = [4, 4]\nradiusM = 1\nnote = 'C:\\no escapes "here"'\n`],
+    ["quoted keys", `${HEAD}[[obstacles]]\n"id" = "c"\n'shape' = "circle"\ncenterM = [4, 4]\nradiusM = 1\n`],
+    ["type for shape", `${HEAD}[[obstacles]]\nid = "c"\ntype = "circle"\ncenterM = [4, 4]\nradiusM = 0.5\n`],
+    ["the terrain keys the core ignores", `${HEAD}[[terrain]]\nid = "bump"\nshape = "rectangle"\nminM = [6.0, 3.0]\nmaxM = [7.0, 4.0]\n`
+      + "crossHeadingRad = 0.0\ncrossToleranceRad = 0.35\nrampUpM = 0.45\nflatM = 0.1\nrampDownM = 0.45\nheightM = 0.12\nmaxCrossSpeedMps = 1.5\ncrossable = true\n"],
+    ["the derived REBUILT fixture", readFileSync(resolve(repoRoot, "tests/fixtures/planning/fields/rebuilt2026Derived.toml"), "utf8")],
+  ];
+  test.each(loaded)("%s", (_, toml) => {
+    expect(() => parseCore(toml)).not.toThrow();
+    const view = parsePackToml(toml);
+    expect(view.shapes.map((shape) => shape.id)).toEqual(JSON.parse(parseCore(toml)).shapes
+      .filter((shape: { alliance: string }) => shape.alliance !== "Red").map((shape: { id: string }) => shape.id));
+  });
+  test("a literal string is read as written", () => {
+    expect(parsePackToml(loaded[0][1]).shapes[0]).toMatchObject({ id: "c", geom: { kind: "circle", radiusM: 1 } });
+  });
+  const refused: [string, string][] = [
+    ["shape and type together", `${HEAD}[[obstacles]]\nid = "c"\nshape = "circle"\ntype = "circle"\ncenterM = [4, 4]\nradiusM = 1\n`],
+    ["an ignored terrain key on an obstacle", `${HEAD}[[obstacles]]\nid = "c"\nshape = "circle"\ncenterM = [4, 4]\nradiusM = 1\nheightM = 0.1\n`],
+    ["an ignored terrain key on a region", `${HEAD}[[regions]]\nid = "c"\nshape = "circle"\ncenterM = [4, 4]\nradiusM = 1\nheightM = 0.1\n`],
+  ];
+  test.each(refused)("refuses %s, as the core does", (_, toml) => {
+    expect(() => parseCore(toml)).toThrow();
+    expect(() => parsePackToml(toml)).toThrow();
   });
 });

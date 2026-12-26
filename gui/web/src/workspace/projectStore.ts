@@ -9,7 +9,9 @@ import { aimReferenceCount, detachAimPose, followAimPose, isCurrentRotTarget, mi
 import { storedSpeedLevel } from "../features/paths/speedLevels";
 import { validBias } from "../features/paths/bias";
 import { useSettingsStore } from "../features/settings/settingsStore";
-import { save, loadPersisted } from "./persist";
+import { save, saveProjectRecord, loadPersisted } from "./persist";
+import { workspaceWritable } from "./activity";
+import { isTauri } from "../platform/tauriBridge";
 import { copyName } from "./names";
 import {
   MAX_SETLIST_STRING_LENGTH,
@@ -23,9 +25,10 @@ import type { AvoidZoneSpec } from "../code/codegen";
 import { buildNamedCommandLookup, type NamedCommandLookup } from "../features/bindings/commandLookup";
 import { crossingDepthIssue } from "../features/paths/crossingDepth";
 import { checkedCodeName } from "../code/codeName";
-import { resolvedPathLimits } from "../features/paths/pathLimits";
+import { storedPathLimits } from "../features/paths/pathLimits";
 import { setLoadNotes } from "../features/autos/loadNotes";
 import { detachToPose, followToPose } from "../features/autos/toLinks";
+import { zonesAfterEdit } from "../features/paths/zoneEdits";
 import { useAutoEditorStore } from "../features/autos/autoEditorStore";
 import { prunedLayout, readStepLayout, type StepLayout } from "../features/autos/stepCanvasLayout";
 import { withWaypointIds } from "../features/autos/runCommands";
@@ -294,6 +297,14 @@ const THUMB_ROUTE_FIELDS: readonly (keyof PathProject)[] = [
 ];
 
 export type FolderSection = "paths" | "autos";
+export type ProjectSaveState = { pending: true } | { pending: false; error: string };
+const SAVE_SECTION = { paths: [K_PATHS, F_PATHS], autos: [K_AUTOS, F_AUTOS] } as const;
+
+export function projectSaveLabel(dirty: boolean, state: ProjectSaveState | undefined): string {
+  if (state?.pending) return "Saving changes…";
+  if (state) return "Changes could not be saved";
+  return dirty ? "Unsaved changes" : "All changes saved";
+}
 export interface FoldersRegistry { paths: string[]; autos: string[]; }
 
 /**
@@ -361,6 +372,9 @@ function insertAfter<T>(record: Record<string, T>, afterId: string, id: string, 
 }
 
 interface ProjectState {
+  saving: Partial<Record<FolderSection, ProjectSaveState>>;
+  retrySave: (section: FolderSection) => void;
+  externalPathVersions: Record<string, number>;
   paths: Record<string, PathProject>;
   autos: Record<string, AutoProject>;
   folders: FoldersRegistry;
@@ -395,6 +409,7 @@ interface ProjectState {
   /** remove several paths or autos, saving once. */
   deleteProjects: (section: FolderSection, ids: readonly string[]) => void;
   updatePath: (id: string, patch: Partial<PathProject>) => void;
+  fillPathThumbnail: (path: PathProject, thumb: NonNullable<PathProject["thumb"]>) => void;
   /**
    * the saved path `id` with an id on every waypoint, giving and saving any
    * it lacks, or undefined when there is no such path. A drive command stores
@@ -424,13 +439,52 @@ interface ProjectState {
 }
 
 export const useProjectStore = createQuantizedStore<ProjectState>(["paths", "autos"], (set, get) => {
-  const persistPaths = () => save(K_PATHS, F_PATHS, get().paths);
-  const persistAutos = () => save(K_AUTOS, F_AUTOS, storedAutos(get().autos));
+  const saves = { paths: 0, autos: 0 };
+  const failedBrowserBase: Partial<Record<FolderSection, string | null>> = {};
+  const persistProjects = (section: FolderSection) => {
+    if (!workspaceWritable()) return;
+    const [key, file] = SAVE_SECTION[section];
+    const attempt = ++saves[section];
+    const generation = get().generation;
+    const status = (value?: ProjectSaveState) => {
+      if (saves[section] !== attempt || get().generation !== generation) return;
+      const saving = { ...get().saving };
+      if (value) saving[section] = value;
+      else if (saving[section]) delete saving[section];
+      else return;
+      set({ saving });
+    };
+    const failed = (cause: unknown) => status({ pending: false, error: cause instanceof Error ? cause.message : String(cause) });
+    let browserBase: string | null | undefined;
+    try {
+      if (!isTauri()) {
+        browserBase = localStorage.getItem(key);
+        if (get().saving[section]?.pending === false && section in failedBrowserBase && browserBase !== failedBrowserBase[section]) {
+          failed("Another tab saved changes while this save was failing. Export the workspace before reloading.");
+          return;
+        }
+      }
+      const pending = saveProjectRecord(key, file, section === "paths" ? get().paths : storedAutos(get().autos));
+      delete failedBrowserBase[section];
+      if (pending) {
+        status({ pending: true });
+        void pending.then(() => status(), failed);
+      } else status();
+    } catch (cause) {
+      if (browserBase !== undefined) failedBrowserBase[section] = browserBase;
+      failed(cause);
+    }
+  };
+  const persistPaths = () => persistProjects("paths");
+  const persistAutos = () => persistProjects("autos");
   const persistFolders = () => save(K_FOLDERS, F_FOLDERS, get().folders);
 
   return {
     paths: {},
     autos: {},
+    saving: {},
+    retrySave: persistProjects,
+    externalPathVersions: {},
     folders: { paths: [], autos: [] },
     hydrated: false,
     generation: 0,
@@ -438,7 +492,7 @@ export const useProjectStore = createQuantizedStore<ProjectState>(["paths", "aut
     newPath: (name) => {
       const s = useSettingsStore.getState();
       const robotLimits = true;
-      const limits = resolvedPathLimits({ ...s, robotLimits });
+      const limits = storedPathLimits({ ...s, robotLimits });
       const now = Date.now();
       const p: PathProject = {
         id: uid("path"), name, createdAt: now, updatedAt: now,
@@ -535,6 +589,12 @@ export const useProjectStore = createQuantizedStore<ProjectState>(["paths", "aut
       persistPaths();
     },
 
+    fillPathThumbnail: (path, thumb) => {
+      if (get().paths[path.id] !== path || path.thumb !== null) return;
+      set((st) => ({ paths: { ...st.paths, [path.id]: { ...path, thumb } } }));
+      persistPaths();
+    },
+
     ensureWaypointIds: (id) => {
       const path = get().paths[id];
       if (!path) return undefined;
@@ -623,7 +683,9 @@ export const useProjectStore = createQuantizedStore<ProjectState>(["paths", "aut
         paths: Object.fromEntries(Object.entries(st.paths).map(([k, p]) => {
           const linked = headingRad !== undefined && p.waypoints.some((w) => poseReferenceCount(w, pose.id) > 0);
           if (!linked && aimReferenceCount(p.rotTargets, pose.id) === 0) return [k, p];
-          return [k, { ...p, waypoints: linked ? p.waypoints.map((w) => followLinkedPose(w, { ...pose, headingRad })) : p.waypoints,
+          const waypoints = linked ? quantizeDocument(p.waypoints.map((w) => followLinkedPose(w, { ...pose, headingRad })), "waypoints") : p.waypoints;
+          return [k, { ...p, waypoints,
+            ...(p.constraintZones ? { constraintZones: zonesAfterEdit(p.constraintZones, p.waypoints, waypoints) } : {}),
             ...(p.rotTargets ? { rotTargets: followAimPose(p.rotTargets, pose) } : {}), thumb: null, updatedAt: Date.now() }];
         })),
       }));
@@ -690,6 +752,55 @@ export const useProjectStore = createQuantizedStore<ProjectState>(["paths", "aut
     },
   };
 });
+
+/** `next`, keeping each entry of `current` whose saved form did not change, so a view of it stays as it is. */
+function keepUnchanged<T>(current: Record<string, T>, next: Record<string, T>, stored: (value: T) => unknown = (value) => value): Record<string, T> {
+  return Object.fromEntries(Object.entries(next).map(([id, value]) =>
+    [id, Object.hasOwn(current, id) && JSON.stringify(stored(current[id])) === JSON.stringify(stored(value)) ? current[id] : value]));
+}
+
+/**
+ * Another tab of the browser build saved paths, autos or folders: this tab
+ * takes what it saved, so a later save here writes it back instead of this
+ * tab's older copy. An editor keeps its open document and saves it into the
+ * new set. A record this tab cannot read is left for the next load. Returns
+ * the function that stops following.
+ */
+export function followOtherTabs(): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.storageArea !== localStorage || event.newValue === null || !workspaceWritable()) return;
+    if (event.key !== K_PATHS && event.key !== K_AUTOS && event.key !== K_FOLDERS) return;
+    try {
+      // The event can wait behind a newer save, including one made in this tab.
+      const current = localStorage.getItem(event.key);
+      if (current === null) return;
+      const value: unknown = JSON.parse(current);
+      const state = useProjectStore.getState();
+      const section = event.key === K_PATHS ? "paths" : event.key === K_AUTOS ? "autos" : null;
+      if (section && !isTauri() && state.saving[section]?.pending === false) {
+        useProjectStore.setState({ saving: { ...state.saving, [section]: {
+          pending: false, error: "Another tab saved changes while this save was failing. Export the workspace before reloading.",
+        } } });
+        return;
+      }
+      if (event.key === K_PATHS && isPlainDataRecord(value)) {
+        const paths = Object.fromEntries(Object.entries(value).map(([id, path]) => [id, migratePath(path as PathProject)]));
+        const next = keepUnchanged(state.paths, paths);
+        const externalPathVersions = { ...state.externalPathVersions };
+        for (const id of new Set([...Object.keys(state.paths), ...Object.keys(next)])) {
+          if (state.paths[id] !== next[id]) externalPathVersions[id] = (externalPathVersions[id] ?? 0) + 1;
+        }
+        useProjectStore.setState({ paths: next, externalPathVersions });
+      } else if (event.key === K_AUTOS) {
+        useProjectStore.setState({ autos: keepUnchanged(state.autos, migrateAutoRecords(value), (auto) => storedAutos({ [auto.id]: auto })) });
+      } else if (event.key === K_FOLDERS) {
+        useProjectStore.setState({ folders: migrateFolders(value, { paths: Object.values(state.paths), autos: Object.values(state.autos) }) });
+      }
+    } catch { /* left for the next load */ }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => window.removeEventListener("storage", onStorage);
+}
 
 function legacyPathRefsRoot(value: unknown): Record<string, unknown> {
   const refs = Array.isArray(value) ? value : [];

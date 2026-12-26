@@ -160,21 +160,19 @@ void BackgroundTask::discard(std::function<void()> cleanup) {
     std::function<void()> now;
     {
         std::lock_guard lock(mutex_);
-        cleanup_ = std::move(cleanup);
         State state = state_.load(std::memory_order_acquire);
         switch (state) {
             case State::New:
                 state_.store(State::Discarded, std::memory_order_release);
-                cleanup_ = nullptr;
                 return;
             case State::Running:
             case State::RunningUrgent:
+                cleanup_ = std::move(cleanup);
                 state_.store(State::Abandoned, std::memory_order_release);
                 return;
             case State::Done:
                 state_.store(State::Discarded, std::memory_order_release);
-                now = std::move(cleanup_);
-                cleanup_ = nullptr;
+                now = std::move(cleanup);
                 break;
             case State::Abandoned:
             case State::Discarded:

@@ -114,7 +114,8 @@ function regionsInSource(source: string, language: SourceLanguage): RegionOffset
     const bom = lineNumber === 0 && line.content.startsWith("\uFEFF") ? 1 : 0;
     const indent = /^[\t ]*/.exec(line.content.slice(bom))![0];
     const comment = comments.get(line.start + bom + indent.length);
-    if (!comment || !new RegExp(`^${prefix}\\s*tempo:`).test(comment)) return;
+    // a comment of the team's that starts `tempo:` but names no begin or end is no marker.
+    if (!comment || !new RegExp(`^${prefix}\\s*tempo:\\s*(?:begin|end)\\b`, "i").test(comment)) return;
     const marker = new RegExp(`^${prefix} tempo:(begin|end) ([a-z-]+)\\s*$`).exec(comment);
     if (!marker || !SECTION_IDS.has(marker[2])) {
       throw new Error(`Malformed Tempo marker on line ${lineNumber + 1}.`);

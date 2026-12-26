@@ -95,12 +95,15 @@ class GamePack:
 
     @classmethod
     def bundled(cls, pack):
-        """Load a registered enum or id from this artifact's bundled resources."""
-        from importlib.resources import files
+        """Load a registered enum or id from this artifact's bundled resources.
+
+        the pack measures from the same origin as the installed RobotPy's poses:
+        the field center from WPILib 2027 beta 1 on, and the blue corner before it.
+        """
+        from ._wpilib_version import bundled_pack_toml
         from .game_packs import GamePacks
         selected = pack if isinstance(pack, GamePacks) else GamePacks.from_id(pack)
-        with (files("tempo") / "packs" / f"{selected.id}.toml").open("rb") as stream:
-            data = stream.read(MAX_PACK_BYTES + 1)
+        data = bundled_pack_toml(selected.id)
         _refuse_oversize(selected.id, len(data))
         return cls.from_toml(data.decode("utf-8"))
 

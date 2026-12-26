@@ -10,27 +10,22 @@ import math
 
 import pytest
 
-from _year import Pose2d, Rotation2d, Translation2d
+from _year import Pose2d, Translation2d
+from field import facing, installed, on, point, pose, red, xy
 from harness import distance
 from swerve import SwerveRobot
-from test_alliance import FIELD_LENGTH_M, red
 
 from tempo import Alliance, Bias, Composer, Setlist
-from tempo.angles import deg
 
-START = Pose2d(6.0, 2.0, Rotation2d(0.0))
+START = pose(6.0, 2.0)
 
 
 def is_red(station: str) -> bool:
     return station.startswith("Red")
 
 
-def field_x(station: str, blue_x: float) -> float:
-    return FIELD_LENGTH_M - blue_x if is_red(station) else blue_x
-
-
-def field_heading(station: str, blue_rad: float) -> float:
-    return blue_rad + math.pi if is_red(station) else blue_rad
+def field_heading(station: str, blue_deg: float) -> float:
+    return facing(blue_deg) + (math.pi if is_red(station) else 0.0)
 
 
 def angle_error(a: float, b: float) -> float:
@@ -38,8 +33,8 @@ def angle_error(a: float, b: float) -> float:
 
 
 def blue_frame(station: str, pose: Pose2d) -> Pose2d:
-    """``pose`` in the frame its route was written in."""
-    return red(pose) if is_red(station) else pose
+    """``pose``, driven on ``station``, as a blue pose from the blue corner."""
+    return installed(red(pose) if is_red(station) else pose)
 
 
 class HeadingRobot(SwerveRobot):
@@ -50,7 +45,7 @@ class HeadingRobot(SwerveRobot):
         return Composer.start_at(START).origin_alliance(Alliance.BLUE).reset_odometry(True)
 
     def blue_history(self, station: str) -> list:
-        """(t, pose) for every loop, in the blue frame the route is written in."""
+        """(t, pose) for every loop, as a blue pose from the blue corner."""
         return [(t, blue_frame(station, p)) for t, p in self.drive.history]
 
 
@@ -65,7 +60,7 @@ def run(sim) -> list:
 class RotationTarget(HeadingRobot):
     def build_autos(self) -> None:
         self.routine = Setlist.named("Turn").drive(
-            self.route().to(10.0, 2.0, 0.0).rotation_target(0.5, deg(90)))
+            self.route().to(pose(10.0, 2.0)).rotation_target(0.5, facing(90)))
 
 
 @pytest.mark.parametrize("station", ["Red1", "Blue1"])
@@ -79,20 +74,21 @@ def test_a_rotation_target_is_reached_by_its_fraction(sim_factory, station):
     assert angle_error(final.rotation().radians(), field_heading(station, 0.0)) < math.radians(4)
 
 
+#: measured from the blue corner, as ``blue_history`` is.
 AIM_POINT = Translation2d(8.0, 6.0)
 #: a field point clear of the route on either alliance, far from its own mirror.
-LIVE_POINT = Translation2d(7.0, 4.5)
+LIVE_POINT = point(7.0, 4.5)
 
 
 class Aim(HeadingRobot):
     def build_autos(self) -> None:
-        self.routine = Setlist.named("Aim").drive(self.route().to(10.0, 2.0).aim_target(AIM_POINT))
+        self.routine = Setlist.named("Aim").drive(self.route().to(point(10.0, 2.0)).aim_target(installed(AIM_POINT)))
 
 
 class LiveAim(HeadingRobot):
     def build_autos(self) -> None:
         self.routine = Setlist.named("Live aim").drive(
-            self.route().to(10.0, 2.0).aim_target(lambda: LIVE_POINT))
+            self.route().to(point(10.0, 2.0)).aim_target(lambda: LIVE_POINT))
 
 
 def aim_errors(history, target: Translation2d, x_from: float, x_to: float) -> list:
@@ -117,16 +113,15 @@ def test_a_live_aim_point_is_never_mirrored(sim_factory, station):
     sim = sim_factory(LiveAim, station=station).start()
     run(sim)
     # the supplier's point is in the field frame on both alliances.
-    history = [(t, p) for t, p in sim.robot.drive.history]
-    lo, hi = sorted((field_x(station, 7.3), field_x(station, 9.8)))
-    errors = aim_errors(history, LIVE_POINT, lo, hi)
+    lo, hi = sorted(on(station, pose(x, 0.0)).x for x in (7.3, 9.8))
+    errors = aim_errors(sim.robot.drive.history, LIVE_POINT, lo, hi)
     assert errors and max(errors) < math.radians(8), [round(math.degrees(e), 1) for e in errors]
 
 
 class Biased(HeadingRobot):
     def build_autos(self) -> None:
         self.routine = Setlist.named("Bias").drive(
-            self.route().to(8.0, 4.0, Bias.toward(deg(90), 1.0)).to(10.0, 4.5))
+            self.route().to(*xy(8.0, 4.0), Bias.toward(facing(90), 1.0)).to(point(10.0, 4.5)))
 
 
 @pytest.mark.parametrize("station", ["Red3", "Blue3"])
@@ -141,14 +136,14 @@ def test_a_bias_sets_the_direction_through_its_waypoint(sim_factory, station):
     before, after = into[-3], out_of[2]
     travel = math.atan2(after.y - before.y, after.x - before.x)
     assert angle_error(travel, math.radians(90)) < math.radians(15), math.degrees(travel)
-    assert distance(sim.robot.drive.get_pose(), blue_frame(station, Pose2d(10.0, 4.5, 0.0))) \
+    assert distance(sim.robot.drive.get_pose(), on(station, pose(10.0, 4.5))) \
         < 0.06
 
 
 class FacingTravel(HeadingRobot):
     def build_autos(self) -> None:
         self.routine = Setlist.named("Nose first").drive(
-            self.route().to(9.0, 5.0).facing_travel().to(10.0, 5.0, 0.0))
+            self.route().to(point(9.0, 5.0)).facing_travel().to(pose(10.0, 5.0)))
 
 
 @pytest.mark.parametrize("station", ["Red1", "Blue1"])
@@ -166,8 +161,8 @@ def test_facing_travel_points_the_nose_along_the_path(sim_factory, station):
 class Locked(HeadingRobot):
     def build_autos(self) -> None:
         self.routine = Setlist.named("Locked").drive(
-            self.route().to(8.0, 2.0).rotation_lock(0.3)
-            .to(10.0, 2.0, deg(90)).rotation_key(0.5))
+            self.route().to(point(8.0, 2.0)).rotation_lock(0.3)
+            .to(pose(10.0, 2.0, 90.0)).rotation_key(0.5))
 
 
 @pytest.mark.parametrize("station", ["Red3", "Blue3"])
@@ -178,7 +173,7 @@ def test_a_rotation_lock_holds_the_heading_until_its_key(sim_factory, station):
     locked = [p.rotation().radians() for _, p in history if 6.7 <= p.x <= 8.9]
     assert locked and max(angle_error(h, locked[0]) for h in locked) < math.radians(2)
     final = sim.robot.drive.get_pose()
-    assert angle_error(final.rotation().radians(), field_heading(station, math.pi / 2)) \
+    assert angle_error(final.rotation().radians(), field_heading(station, 90.0)) \
         < math.radians(4)
 
 
@@ -188,9 +183,9 @@ class SpreadTurnAfterReplan(HeadingRobot):
     the bump, and the drivetrain's lag makes it replan on the way."""
 
     def build_autos(self) -> None:
-        route = (Composer.start_at(Pose2d(3.0, 2.0, Rotation2d(0.0)))
+        route = (Composer.start_at(pose(3.0, 2.0))
                  .origin_alliance(Alliance.BLUE).reset_odometry(True)
-                 .to(6.5, 7.0).to(10.0, 7.0, deg(90)))
+                 .to(point(6.5, 7.0)).to(pose(10.0, 7.0, 90.0)))
         self.routine = Setlist.named("Spread turn").drive(route)
 
 
@@ -200,4 +195,4 @@ def test_a_replanned_leg_still_reaches_its_spread_turn_heading(sim_factory):
     sim.autonomous()
     sim.run_until(sim.robot.auto_done, 15.0, "the auto finishing")
     final = sim.robot.drive.get_pose()
-    assert distance(final, Pose2d(10.0, 7.0, Rotation2d())) < 0.06
+    assert distance(final, pose(10.0, 7.0)) < 0.06

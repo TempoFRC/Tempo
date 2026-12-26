@@ -996,8 +996,11 @@ def _tempo() -> Any:
     return _Tempo
 
 
-def _picked(pick: Any) -> None:
+def _picked(*heard: Any) -> None:
+    """a chooser's change listener. ``SendableChooser`` and robotpy 2027's alphas pass
+    the selected command, and 2027.1.0b1 passes its name and then the command."""
     global _source, _explicit_source
+    pick = heard[-1]
     with _lock:
         for known in _choosers:
             if isinstance(known, _Populated):

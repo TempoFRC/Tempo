@@ -3,32 +3,35 @@
 // rename, a delete, a typed coordinate, a run of nudges on one entry, or a
 // whole drag on the field between beginPoseGesture and endPoseGesture. Undo
 // puts the library back and moves every path linked to an entry along with
-// it; undoing a delete links the paths that used the entry again.
+// it; undoing a delete links the paths and autos that used the entry again.
 //
 // A step applies only to the library it left behind. A replacement that is
 // not an edit, such as a workspace import or a practice lesson's reset,
 // leaves a different library in place, and undo then clears the history
 // instead of restoring a library from another workspace.
 import { create } from "zustand";
-import { detachDestinationLinks, onPoseEdit, usePoseStore, type NamedPose, type WaypointPose } from "./poseStore";
+import { detachDestinationLinks, onPoseEdit, usePoseStore, type NamedPose } from "./poseStore";
 import { usePoseEditorStore } from "./poseEditorStore";
 import { useProjectStore } from "../../workspace/projectStore";
 import { useAutoEditorStore } from "../autos/autoEditorStore";
-import { followLinkedPose, useEditorStore, type Waypoint } from "../paths/pathEditorStore";
+import { linkedToSteps, relinkToPose } from "../autos/toLinks";
+import type { SetlistNode } from "../autos/tree";
+import { followLinkedPose, useEditorStore, type RotTarget, type Waypoint } from "../paths/pathEditorStore";
 
 type Library = Record<string, NamedPose>;
 
 /**
- * a path reference a delete detached: the waypoint's own link, or a crossing
- * target's. `pathId` is null for the path open in the path editor, whose
- * waypoints are held apart from the saved paths.
+ * a reference a delete detached: a path waypoint's own link or a crossing
+ * target's, an aim by its marker id, or an auto's drive-to step by its step
+ * id. `pathId` is null for the path open in the path editor and `autoId` for
+ * the auto open in the auto editor, which each hold their document apart from
+ * the saved ones.
  */
-export interface PoseLink {
-  poseId: string;
-  pathId: string | null;
-  waypointIndex: number;
-  field: "poseId" | { crossing: number; usePoseHeading?: boolean };
-}
+export type PoseLink =
+  | { poseId: string; pathId: string | null; waypointIndex: number; field: "poseId" | { crossing: number; usePoseHeading?: boolean } }
+  | { poseId: string; pathId: string | null; aimId: string }
+  | { poseId: string; autoId: string | null; stepId: string };
+type WaypointLink = Extract<PoseLink, { waypointIndex: number }>;
 
 /** one step: the library before and after it, and the links the step detached. */
 export interface PoseStep { before: Library; after: Library; links: PoseLink[] }
@@ -61,8 +64,14 @@ function demoted(before: Library, after: Library): string[] {
   return Object.keys(after).filter((id) => before[id]?.kind === "waypoint" && after[id].kind === "landmark");
 }
 
-/** every reference to one of `ids` in the saved paths and the path editor's open path. */
-function linksTo(ids: readonly string[]): PoseLink[] {
+/**
+ * every reference that detaches when the entries `removed` are deleted or
+ * `demoted` become landmarks, in the saved paths and autos and the ones open
+ * in their editors. Aims stay linked to a landmark, so only a delete detaches
+ * them.
+ */
+function linksTo(removed: readonly string[], demoted: readonly string[]): PoseLink[] {
+  const ids = [...removed, ...demoted];
   if (!ids.length) return [];
   const found: PoseLink[] = [];
   const scan = (pathId: string | null, waypoints: readonly Waypoint[]) => waypoints.forEach((waypoint, waypointIndex) => {
@@ -74,13 +83,23 @@ function linksTo(ids: readonly string[]): PoseLink[] {
       }
     });
   });
-  for (const path of Object.values(useProjectStore.getState().paths)) scan(path.id, path.waypoints);
+  const aims = (pathId: string | null, targets: readonly RotTarget[] | undefined) => targets?.forEach((target) => {
+    if (target.kind === "aim" && target.poseId && removed.includes(target.poseId)) found.push({ poseId: target.poseId, pathId, aimId: target.id });
+  });
+  const steps = (autoId: string | null, root: SetlistNode) => linkedToSteps(root).forEach((step) => {
+    if (ids.includes(step.poseId!)) found.push({ poseId: step.poseId!, autoId, stepId: step.id });
+  });
+  for (const path of Object.values(useProjectStore.getState().paths)) { scan(path.id, path.waypoints); aims(path.id, path.rotTargets); }
   scan(null, useEditorStore.getState().waypoints);
+  aims(null, useEditorStore.getState().rotTargets);
+  for (const auto of Object.values(useProjectStore.getState().autos)) steps(auto.id, auto.root);
+  const open = useAutoEditorStore.getState().auto;
+  if (open) steps(null, open.root);
   return found;
 }
 
 /** `waypoints` with each of `links` attached again, where the waypoint still holds a custom position there. */
-function relinked(waypoints: Waypoint[], links: readonly PoseLink[]): Waypoint[] {
+function relinked(waypoints: Waypoint[], links: readonly WaypointLink[]): Waypoint[] {
   let next = waypoints;
   for (const link of links) {
     const waypoint = next[link.waypointIndex];
@@ -101,21 +120,52 @@ function relinked(waypoints: Waypoint[], links: readonly PoseLink[]): Waypoint[]
   return next;
 }
 
-/** link the paths in `links` to their entries again. */
+/** `targets` with the aims in `links` that hold a custom point aimed at their entries again. */
+function relinkedAims(targets: RotTarget[] | undefined, links: readonly PoseLink[]): RotTarget[] | undefined {
+  if (!targets) return targets;
+  let next = targets;
+  for (const link of links) {
+    if (!("aimId" in link)) continue;
+    const index = next.findIndex((target) => target.id === link.aimId);
+    const target = next[index];
+    if (target?.kind !== "aim" || target.poseId) continue;
+    if (next === targets) next = targets.slice();
+    next[index] = { ...target, poseId: link.poseId };
+  }
+  return next;
+}
+
+/** link the paths and autos in `links` to their entries again. */
 function attach(links: readonly PoseLink[]) {
   const project = useProjectStore.getState();
-  const byPath = new Map<string, PoseLink[]>();
-  for (const link of links) if (link.pathId) byPath.set(link.pathId, [...byPath.get(link.pathId) ?? [], link]);
-  for (const [pathId, pathLinks] of byPath) {
+  const pathLinks = (pathId: string | null) => links.filter((link) => "pathId" in link && link.pathId === pathId);
+  const waypointLinks = (list: PoseLink[]) => list.filter((link): link is WaypointLink => "waypointIndex" in link);
+  for (const pathId of new Set(links.flatMap((link) => "pathId" in link && link.pathId ? [link.pathId] : []))) {
     const path = project.paths[pathId];
     if (!path) continue;
-    const waypoints = relinked(path.waypoints, pathLinks);
-    if (waypoints !== path.waypoints) project.updatePath(pathId, { waypoints });
+    const waypoints = relinked(path.waypoints, waypointLinks(pathLinks(pathId)));
+    const rotTargets = relinkedAims(path.rotTargets, pathLinks(pathId));
+    if (waypoints !== path.waypoints || rotTargets !== path.rotTargets) project.updatePath(pathId, { waypoints, ...(rotTargets ? { rotTargets } : {}) });
   }
-  const open = links.filter((link) => link.pathId == null);
   const editor = useEditorStore.getState();
-  const waypoints = relinked(editor.waypoints, open);
-  if (waypoints !== editor.waypoints) useEditorStore.setState({ waypoints, dirty: true });
+  const waypoints = relinked(editor.waypoints, waypointLinks(pathLinks(null)));
+  const rotTargets = relinkedAims(editor.rotTargets, pathLinks(null))!;
+  if (waypoints !== editor.waypoints || rotTargets !== editor.rotTargets) useEditorStore.setState({ waypoints, rotTargets, dirty: true });
+  const poses = usePoseStore.getState().poses;
+  const stepLinks = links.filter((link): link is Extract<PoseLink, { stepId: string }> => "stepId" in link);
+  for (const poseId of new Set(stepLinks.map((link) => link.poseId))) {
+    const pose = poses[poseId];
+    if (pose?.kind !== "waypoint") continue;
+    const ofPose = stepLinks.filter((link) => link.poseId === poseId);
+    for (const autoId of new Set(ofPose.flatMap((link) => link.autoId ? [link.autoId] : []))) {
+      const auto = project.autos[autoId];
+      if (!auto) continue;
+      const root = relinkToPose(auto.root, ofPose.filter((link) => link.autoId === autoId).map((link) => link.stepId), pose);
+      if (root !== auto.root) project.updateAuto(autoId, { root, semanticRevision: (auto.semanticRevision ?? 0) + 1 });
+    }
+    const open = ofPose.filter((link) => link.autoId == null).map((link) => link.stepId);
+    if (open.length) useAutoEditorStore.getState().relinkPose(pose, open);
+  }
 }
 
 function onEdit(next: Library, previous: Library) {
@@ -133,7 +183,7 @@ function onEdit(next: Library, previous: Library) {
     return;
   }
   // the action calls this before it detaches the paths, so their links are still in place.
-  const step: PoseStep = { before: previous, after: next, links: linksTo([...removed, ...landmarks]) };
+  const step: PoseStep = { before: previous, after: next, links: linksTo(removed, landmarks) };
   usePoseHistoryStore.setState({ past: [...past, step].slice(-LIMIT), future: [] });
 }
 
@@ -217,10 +267,11 @@ function restore(library: Library) {
   const current = usePoseStore.getState().poses;
   const removed = Object.keys(current).filter((id) => !library[id]);
   const editor = useEditorStore.getState();
-  const moved = Object.values(library).filter((pose): pose is WaypointPose => {
+  // a landmark is never a path destination: only the aims at it follow it.
+  const moved = Object.values(library).flatMap((pose): ({ id: string; x: number; y: number; headingRad?: number })[] => {
     const was = current[pose.id];
-    // a landmark is never a path destination, so no path follows it.
-    return pose.kind === "waypoint" && was?.kind === "waypoint" && (was.x !== pose.x || was.y !== pose.y || was.headingRad !== pose.headingRad);
+    if (was?.kind !== pose.kind || (was.x === pose.x && was.y === pose.y && was.headingRad === pose.headingRad)) return [];
+    return [pose.kind === "landmark" ? { id: pose.id, x: pose.x, y: pose.y } : pose];
   });
   // the path editor's and the auto editor's own histories keep a step for the move they are about to follow.
   for (const pose of moved) { editor.recordPoseChange(pose.id); useAutoEditorStore.getState().recordPoseChange(pose.id); }
@@ -262,7 +313,7 @@ export function redoPose(): void {
   const step = future.at(-1);
   if (!step) return;
   if (usePoseStore.getState().poses !== step.before) { clear(); return; }
-  const links = linksTo([...Object.keys(step.before).filter((id) => !step.after[id]), ...demoted(step.before, step.after)]);
+  const links = linksTo(Object.keys(step.before).filter((id) => !step.after[id]), demoted(step.before, step.after));
   restore(step.after);
   const now = usePoseStore.getState().poses;
   usePoseHistoryStore.setState({ future: rebased(future.slice(0, -1), step.after, now, "before"), past: [...past, { ...step, after: now, links }] });

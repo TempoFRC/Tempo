@@ -81,7 +81,7 @@ async function checkTabs(page, language) {
   assert.ok(groups.every(Boolean), 'selected tab, focus target and visible pane agree');
 }
 
-const chapters = ['Getting started', 'How Tempo works', 'Robot code', 'Reference', "Tempo's GUI", 'Troubleshooting', 'Common error messages'];
+const chapters = ['Getting started', 'Robot code', "Tempo's GUI", 'Robot and field', 'Test and tune', 'Reference', 'Troubleshooting', 'Common error messages'];
 
 test('the header carries the wordmark, a centered search button, the language switch, the year and GitHub', async (t) => {
   const page = await pageFor(t, '/getting-started/installation/', { viewport: { width: 1440, height: 900 } });
@@ -109,11 +109,13 @@ test('the book lists every chapter numbered, marks the current page and brings i
   const page = await pageFor(t, '/reference/api/replanner/', { viewport: { width: 1440, height: 700 } });
   const book = page.locator('[data-book]');
   assert.deepEqual(await book.locator('.book-ch .book-label').allTextContents(), chapters);
-  assert.deepEqual(await book.locator('.book-ch-num').allTextContents(), ['1.', '2.', '3.', '4.', '5.', '6.', '7.']);
+  assert.deepEqual(await book.locator('.book-ch-num').allTextContents(), ['1.', '2.', '3.', '4.', '5.', '6.', '7.', '8.']);
   assert.equal((await book.locator('.book-intro').textContent()).trim(), 'Introduction');
-  assert.deepEqual(await book.locator('.book-chapter').first().locator('.book-group').allTextContents(), ['Writing your first auto', 'Versions']);
+  assert.deepEqual(await book.locator('.book-intro + .book-front').evaluateAll((rows) => rows.map((row) => [row.textContent.trim(), row.getAttribute('href')])),
+    [['Why Tempo?', '/why-tempo/']], 'the front page sits under the Introduction with no number');
+  assert.deepEqual(await book.locator('.book-chapter').first().locator('.book-group').allTextContents(), ['Write an auto in code']);
   assert.equal(await book.locator('.book-group').first().evaluate((element) => getComputedStyle(element).textAlign), 'right');
-  assert.deepEqual(await book.locator('.book-chapter').first().locator('.book-num').allTextContents(), ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6']);
+  assert.deepEqual(await book.locator('.book-chapter').first().locator('.book-num').allTextContents(), ['1.1', '1.2', '1.3', '1.4']);
   const current = book.locator('[aria-current="page"]');
   assert.equal(await current.count(), 1);
   assert.equal(await current.getAttribute('href'), '/reference/api/replanner/');
@@ -150,9 +152,13 @@ test('the filter narrows page titles, opens the first match and hands off to sea
   const visible = () => page.locator('.book-page:visible .book-label').allTextContents();
   assert.deepEqual(await visible(), ['Rotation', 'Rotation targeting']);
   assert.deepEqual(await page.locator('.book-page:visible mark').allTextContents(), ['Rot', 'Rot']);
-  assert.deepEqual(await page.locator('.book-group:visible').allTextContents(), ['Author routes', 'Routes']);
+  assert.deepEqual(await page.locator('.book-group:visible').allTextContents(), ['Plan a route', 'Routes']);
   await page.keyboard.press('Enter');
   await page.waitForURL(/\/robot-code\/headings\/$/);
+  await filter.fill('game packs');
+  assert.deepEqual(await visible(), ['Game packs in the GUI', 'Game packs on the robot']);
+  await filter.fill('replanning');
+  assert.deepEqual(await visible(), ['Replanning on a route', 'Replanning settings']);
   await filter.fill('zzzz');
   assert.ok(await page.locator('[data-book-empty]').isVisible());
   await page.getByRole('button', { name: 'Search the full text' }).click();
@@ -181,7 +187,7 @@ test('the phone menu opens the book, carries the language controls, and closes',
   await menu.click();
   await page.locator('[data-book] a', { hasText: 'Replanner' }).click();
   await page.waitForURL(/\/reference\/api\/replanner\/$/);
-  assert.equal((await page.locator('main h1').textContent()).replace(/\s+/g, ' ').trim(), '4.30 Replanner');
+  assert.equal((await page.locator('main h1').textContent()).replace(/\s+/g, ' ').trim(), '6.30 Replanner');
   assert.equal(await page.locator('.shell-sidebar').isVisible(), false);
   await page.locator('.search-trigger').click();
   await page.locator('[data-search-input]').waitFor({ state: 'visible' });
@@ -239,14 +245,14 @@ test('a phone reads pages at body-text size with nothing wider than the screen',
 
 test('a page shows breadcrumbs, its numbered title, no description and the zoom control', async (t) => {
   const page = await pageFor(t, '/getting-started/first-auto/', { viewport: { width: 1440, height: 900 } });
-  assert.deepEqual(await page.locator('.crumbs a').allTextContents(), ['Docs', '1 Getting started', 'Writing your first auto']);
+  assert.deepEqual(await page.locator('.crumbs a').allTextContents(), ['Docs', '1 Getting started', 'Write an auto in code']);
   assert.equal((await page.locator('main h1').textContent()).replace(/\s+/g, ' ').trim(), '1.4 Write the first auto');
   const [num, title] = await page.locator('main h1 > span').evaluateAll((spans) => spans.map((span) => {
     const style = getComputedStyle(span);
     return `${style.fontSize} ${style.fontWeight}`;
   }));
   assert.equal(num, title, 'the number reads in the title\'s type');
-  assert.deepEqual(await page.locator('.badge').allTextContents(), ['Examples: WPILib 2026', 'Teaching field: REEFSCAPE 2025']);
+  assert.deepEqual(await page.locator('.badge').allTextContents(), ['WPILib 2026 and 2027', 'Teaching field: REEFSCAPE 2025']);
   const description = (await readFile(new URL('../src/content/docs/getting-started/first-auto.mdx', import.meta.url), 'utf8')).match(/^description: (.+)$/m)[1];
   assert.ok(!(await page.locator('main').innerText()).includes(description), 'the description stays out of the page');
   const zoom = page.locator('[data-zoom-select]');
@@ -263,16 +269,16 @@ test('a page shows breadcrumbs, its numbered title, no description and the zoom 
 test('the right rail lists the sections with a number column, follows the scroll and shows the first-auto path', async (t) => {
   const page = await pageFor(t, '/getting-started/installation/', { viewport: { width: 1440, height: 900 } });
   const toc = page.locator('.toc');
-  assert.deepEqual(await toc.locator('.rail-n').allTextContents(), ['', '1.', '2.', '2b.', '3.', '']);
+  assert.deepEqual(await toc.locator('.rail-n').allTextContents(), ['1.', '2.', '2b.', '3.', '', '']);
   assert.deepEqual(await toc.locator('.rail-item > span:last-child').allTextContents(),
-    ['Requirements', 'Open Tempo\u2019s GUI', 'Install Tempo', 'Offline install (alternative to step 2)', 'Verify', 'If it fails\u2026'],
+    ['Requirements', 'Install Tempo', 'Offline install', 'Verify', 'GUI downloads', 'If it fails\u2026'],
     'markdown typography turns the three periods into an ellipsis');
   await page.evaluate(() => window.scrollBy(0, document.getElementById('2-install-tempo').getBoundingClientRect().top - 100));
   await page.waitForFunction(() => document.querySelector('.toc .rail-item.active')?.hash === '#2-install-tempo');
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForFunction(() => document.querySelector('.toc .rail-item.active')?.hash === '#if-it-fails');
   const path = page.locator('.path');
-  assert.equal(await path.locator('.rail-title').textContent(), 'Writing your first auto');
+  assert.equal(await path.locator('.rail-title').textContent(), 'Write an auto in code');
   assert.equal(await path.locator('.path-pos').textContent(), '1 of 4');
   assert.equal(await path.locator('[aria-current="step"]').textContent(), '1.Installation');
   assert.ok((await path.boundingBox()).y > (await toc.boundingBox()).y, 'the path sits below On this page');
@@ -292,7 +298,7 @@ test('step headings set their number apart in the heading\'s type', async (t) =>
 
 test('previous and next follow the book, with arrow keys', async (t) => {
   const page = await pageFor(t, '/getting-started/installation/', { viewport: { width: 1280, height: 900 } });
-  assert.equal(await page.locator('.pn a[rel="prev"]').count(), 0, 'the first page has no previous page');
+  assert.equal(await page.locator('.pn a[rel="prev"]').getAttribute('href'), '/why-tempo/');
   const next = page.locator('.pn a[rel="next"]');
   assert.equal(await next.getAttribute('href'), '/getting-started/robot-setup/');
   assert.match(await next.innerText(), /1\.2\s+Configure the robot/);
@@ -308,7 +314,14 @@ test('previous and next follow the book, with arrow keys', async (t) => {
   assert.equal(await page.locator('.pn a[rel="prev"]').getAttribute('href'), '/reference/api/path-follower/');
   assert.equal(await page.locator('.pn a[rel="next"]').getAttribute('href'), '/reference/api/tempo-auto/');
   await page.goto(origin + '/');
-  assert.equal(await page.locator('.pn a[rel="next"]').getAttribute('href'), '/getting-started/installation/');
+  assert.equal(await page.locator('.pn a[rel="next"]').getAttribute('href'), '/why-tempo/', 'the Introduction leads to the front page');
+  await page.goto(origin + '/why-tempo/');
+  assert.equal(await page.locator('.pn a[rel="prev"]').getAttribute('href'), '/');
+  assert.equal(await page.locator('.pn a[rel="next"]').getAttribute('href'), '/getting-started/installation/', 'the front page leads to the first chapter');
+  await page.goto(origin + '/getting-started/first-auto/');
+  await page.locator('.pn a[rel="next"]').click();
+  await page.waitForURL(origin + '/robot-code/writing-routines/');
+  assert.equal(await page.locator('.pn a[rel="prev"]').getAttribute('href'), '/getting-started/first-auto/');
 });
 
 test('the Introduction opens with the hero, the example and the topic index', async (t) => {
@@ -319,10 +332,10 @@ test('the Introduction opens with the hero, the example and the topic index', as
   assert.equal(await page.locator('.book-intro').getAttribute('aria-current'), 'page');
   const hero = page.locator('.hero');
   assert.equal((await hero.locator('h1').innerText()).trim(), 'Tempo');
-  assert.equal((await hero.locator('.hero-summary').textContent()).replace(/\s+/g, ' ').trim(), 'Path planning for FRC, written in Rust. Java · Python · C++');
+  assert.equal((await hero.locator('.hero-summary').textContent()).replace(/\s+/g, ' ').trim(), 'Path planning for FRC, built on replanning. Java · Python · C++');
   const actions = hero.locator('.hero-actions a');
   assert.deepEqual(await actions.evaluateAll((links) => links.map((link) => [link.textContent.trim(), link.getAttribute('href')])),
-    [['Installation', '/getting-started/installation/'], ["Open Tempo's GUI ↗", 'https://gui.tempofrc.com']]);
+    [['Install the robot library', '/getting-started/installation/'], ["Build an auto in Tempo's GUI", '/gui/build-an-auto/'], ["Open Tempo's GUI ↗", 'https://gui.tempofrc.com']]);
   for (const action of await actions.all()) assert.ok((await action.boundingBox()).y < viewport.height * 0.67, 'actions appear before scrolling');
   const shot = hero.locator('img');
   assert.equal(await shot.getAttribute('fetchpriority'), 'high');
@@ -331,13 +344,13 @@ test('the Introduction opens with the hero, the example and the topic index', as
   assert.equal(await page.evaluate(() => document.documentElement.dataset.lang), 'python');
   await page.mouse.move(0, 0);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.hero-langs [data-set-lang="python"]')).color === 'rgb(255, 197, 68)');
-  const steps = page.locator('.home-example ol > li');
-  assert.equal(await steps.count(), 7, 'the example is explained in seven steps');
+  const intro = page.locator('.home-example-steps');
+  assert.equal(await intro.locator('a[href*="reefscape-2025-pack"]').count(), 1, 'the example links its teaching field');
+  assert.equal(await intro.locator('a[href="/getting-started/first-auto/"]').count(), 1, 'the example links the runnable guide');
   const example = page.locator('.home-example .tabs-code');
-  const stepsBox = await page.locator('.home-example ol').boundingBox();
+  const introBox = await intro.boundingBox();
   const exampleBox = await example.boundingBox();
-  assert.ok(exampleBox.x >= stepsBox.x + stepsBox.width, 'wide screens set the code beside the steps');
-  // the steps follow the code top to bottom, and every line fits the panel at desktop width
+  assert.ok(exampleBox.x >= introBox.x + introBox.width, 'wide screens set the code beside its description');
   const calls = {
     java: ['Composer', '.startAt(', '.resetOdometry(', '.originAlliance(', '.speed(', '.to(', '.runAfter('],
     python: ['Composer', '.start_at(', '.reset_odometry(', '.origin_alliance(', '.speed(', '.to(', '.run_after('],
@@ -356,9 +369,16 @@ test('the Introduction opens with the hero, the example and the topic index', as
     const { scrollWidth, clientWidth } = await pre.evaluate((element) => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }));
     assert.ok(scrollWidth <= clientWidth, `${lang}: every line of the example fits the panel`);
   }
-  assert.deepEqual(await page.locator('.topic-title').allTextContents(), ['Shape a route', 'Run mechanisms', 'Run autos', 'Test and fix']);
-  assert.equal(await page.locator('.topic-row').count(), 12);
-  assert.match(await page.locator('.topic-row').first().innerText(), /Face a target or aim while driving\s+Rotation →/);
+  assert.deepEqual(await page.locator('.topic-title').allTextContents(), ['Plan a route', 'Run commands', 'Run an auto', 'Test and fix']);
+  const topics = page.locator('.topic-row');
+  assert.deepEqual(await topics.evaluateAll((rows) => rows.map((row) => row.getAttribute('href'))), [
+    '/robot-code/writing-routines/', '/robot-code/headings/', '/robot-code/stay-within/', '/robot-code/terrain/',
+    '/robot-code/hooks-and-triggers/', '/robot-code/conditions/', '/robot-code/arrive-with/',
+    '/robot-code/setlists/', '/robot-code/auto-chooser/', '/concepts/alliance-flip/', '/concepts/replanning/',
+    '/robot-code/testing-autos/', '/reference/api/composer/', '/error-messages/', '/troubleshooting/',
+  ]);
+  assert.match(await topics.first().innerText(), /Add waypoints\s+Routes & waypoints →/);
+  assert.equal(await topics.filter({ hasText: 'console error' }).getAttribute('href'), '/error-messages/');
 });
 
 test('language tabs follow the header, use roving focus, keep the clicked block in place and persist', async (t) => {
@@ -403,7 +423,7 @@ test('the stored choices apply without the page script, so nothing shifts after 
   await page.goto(origin + '/getting-started/installation/');
   const install = page.locator('h2[id="2-install-tempo"] ~ .tabs[data-kind="lang"]').first();
   assert.equal(await install.locator(':scope > .tab-pane:visible').getAttribute('data-pane'), 'cpp');
-  assert.ok((await install.locator(':scope > .tab-pane:visible').innerText()).includes('Tempo-wpilib2027-alpha8.json'));
+  assert.ok((await install.locator(':scope > .tab-pane:visible').innerText()).includes('Tempo-wpilib2027-beta1.json'));
   assert.equal(await page.locator('.hdr .year-select').inputValue(), '2027');
   assert.equal(await page.locator('[data-zoom-select]').inputValue(), '90');
   assert.equal(await page.locator('.hdr [data-set-lang="cpp"]').evaluate((element) => getComputedStyle(element).backgroundColor), 'rgb(255, 197, 68)');
@@ -420,7 +440,7 @@ test('year tabs follow the header select under their own key, and lift into a la
   const paneText = () => install.locator(':scope > .tab-pane:visible').innerText();
   for (const language of ['Java', 'C++']) {
     await row.getByRole('tab', { name: language, exact: true }).click();
-    for (const [year, descriptors] of [['2026', ['Tempo.json']], ['2027', ['Tempo-wpilib2027-alpha6.json', 'Tempo-wpilib2027-alpha7.json', 'Tempo-wpilib2027-alpha8.json']]]) {
+    for (const [year, descriptors] of [['2026', ['Tempo.json']], ['2027', ['Tempo-wpilib2027-alpha6.json', 'Tempo-wpilib2027-alpha7.json', 'Tempo-wpilib2027-alpha8.json', 'Tempo-wpilib2027-beta1.json']]]) {
       await row.getByRole('tab', { name: `WPILib ${year}`, exact: true }).click();
       const text = await paneText();
       for (const descriptor of descriptors) assert.ok(text.includes(descriptor), `${language} ${year} names ${descriptor}`);
@@ -573,6 +593,60 @@ test('a language chosen in another window applies here', async (t) => {
   await checkTabs(page, 'cpp');
 });
 
+test('copy waits for the clipboard before reporting success', async (t) => {
+  const page = await pageFor(t, '/');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: () => new Promise((resolve) => { window.finishCopy = resolve; }),
+    } });
+  });
+  const copy = page.locator('.home-example .tabs-code > .tabs-row > .cb-copy');
+  await copy.click();
+  assert.equal(await copy.textContent(), 'Copy');
+  await page.evaluate(() => window.finishCopy());
+  assert.equal(await copy.textContent(), 'Copied');
+});
+
+test('Java examples display and copy the selected WPILib year', async (t) => {
+  const page = await pageFor(t, '/');
+  for (const [path, count] of [['/getting-started/first-auto/', 2], ['/gui/export/', 1],
+    ['/robot-code/followers/', 2], ['/robot-code/testing-autos/', 3]]) {
+    await page.goto(origin + path);
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { async writeText(text) { window.copied = text; } } });
+    });
+    for (const year of ['2027', '2026']) {
+      await page.locator('.hdr .year-select').selectOption(year);
+      const snippets = page.locator('.tabs[data-kind="year"] .cb[data-code-lang="java"]:visible');
+      assert.equal(await snippets.count(), count, path);
+      for (const block of await snippets.all()) {
+        const code = await block.locator('pre').textContent();
+        assert.ok(code.includes(year === '2027' ? 'org.wpilib.' : 'edu.wpi.first.'), path);
+        assert.ok(!code.includes(year === '2027' ? 'edu.wpi.first.' : 'org.wpilib.'), path);
+        await block.locator('.cb-copy').click();
+        assert.equal(await page.evaluate(() => window.copied), code, path);
+      }
+    }
+  }
+});
+
+test('copy selects the visible snippet when the clipboard is missing or denied', async (t) => {
+  const page = await pageFor(t, '/');
+  const block = page.locator('.home-example .tabs-code');
+  for (const [language, denied] of [['Python', false], ['C++', true]]) {
+    await block.getByRole('tab', { name: language, exact: true }).click();
+    await page.evaluate((denied) => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true,
+        value: denied ? { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) } : undefined });
+    }, denied);
+    const copy = block.locator(':scope > .tabs-row > .cb-copy');
+    await copy.click();
+    await block.getByRole('button', { name: 'Copy manually' }).waitFor();
+    assert.equal(await page.evaluate(() => window.getSelection().toString()), await block.locator('pre:visible').textContent());
+    await block.getByRole('button', { name: 'Copy', exact: true }).waitFor();
+  }
+});
+
 test('copy buttons copy the selected language without markup', async (t) => {
   const page = await pageFor(t, '/');
   await page.evaluate(() => {
@@ -634,6 +708,8 @@ test('search loads its index on first open and finds pages, methods in either ca
   const top = dialog.locator('.pal-row').first();
   assert.match(await top.innerText(), /CONSOLE\s+No matching distribution found for robotpy-tempo/i);
   assert.match(await dialog.locator('.pal-preview').innerText(), /Open at this section/);
+  await input.fill('[Tempo] background planning is off');
+  await dialog.locator('.pal-preview', { hasText: 'Remove inBackground(false)' }).waitFor();
   await input.fill('composer');
   await dialog.locator('.pal-group', { hasText: 'Pages' }).waitFor();
   await page.keyboard.press('ArrowDown');
@@ -815,6 +891,15 @@ test('the Contributing book numbers its own chapters and follows its own order',
   assert.ok(await page.locator('.doc-body h2').count() > 2);
   assert.equal(await page.locator('.pn-prev').getAttribute('href'), '/contributing/architecture-runtime/');
   assert.equal(await page.locator('.pn-next').getAttribute('href'), '/contributing/sequencing/');
+});
+
+test('the first Contributing guide links back to its book home', async (t) => {
+  const page = await pageFor(t, '/contributing/');
+  assert.equal(await page.locator('.pn-next').getAttribute('href'), '/contributing/working-on-tempo/');
+  await page.locator('.pn-next').click();
+  await page.waitForURL((url) => url.pathname === '/contributing/working-on-tempo/');
+  assert.equal(await page.locator('.pn-prev').getAttribute('href'), '/contributing/');
+  assert.equal((await page.locator('.pn-prev .pn-title').innerText()).trim(), 'Contributing home');
 });
 
 test('old /internals/ addresses forward to the Contributing book', async (t) => {

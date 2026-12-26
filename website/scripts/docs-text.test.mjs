@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { sections, pageLinks, linkFor } from '../src/nav.ts';
+import { sections, frontPages, pageLinks, linkFor } from '../src/nav.ts';
 
 // Post-build checks on the two plain-text exports of the user docs: /llms.txt
 // lists every sidebar page with its description, and /llms-full.txt holds
@@ -65,6 +65,11 @@ test('llms.txt has the summary, one section per chapter in sidebar order, and ev
     const chapter = index.slice(index.indexOf(`\n## ${page.section.label}\n`));
     assert.ok(chapter.slice(0, chapter.indexOf('\n## ', 1)).includes(line + '\n'), `${page.href} is listed under ${page.section.label}`);
   }
+  const beforeChapters = index.slice(0, index.indexOf('\n## '));
+  for (const link of frontPages) {
+    const page = frontmatter(linkFor(link));
+    assert.ok(beforeChapters.includes(`- [${page.title}](${SITE}${linkFor(link)}): ${page.description}\n`), `${linkFor(link)} is listed before the first chapter`);
+  }
   const optional = index.slice(index.indexOf('\n## Optional\n'));
   assert.ok(optional.includes(`](${SITE}/llms-full.txt): `), 'the Optional section links the full text');
   assert.ok(!index.includes('/contributing/'), 'the Contributing book is left out');
@@ -73,6 +78,11 @@ test('llms.txt has the summary, one section per chapter in sidebar order, and ev
 test('llms-full.txt holds every page in sidebar order with no MDX left in its prose', () => {
   const full = read('llms-full.txt');
   let last = -1;
+  for (const link of frontPages) {
+    const at = full.indexOf(`\n# ${frontmatter(linkFor(link)).title}\n\nURL: ${SITE}${linkFor(link)}\n`);
+    assert.ok(at > last, `${linkFor(link)} comes before the chapters`);
+    last = at;
+  }
   for (const page of sidebarPages) {
     const at = full.indexOf(`\n# ${page.title}\n\nURL: ${SITE}${page.href}\n`);
     assert.ok(at > last, `${page.href} follows the page before it`);
