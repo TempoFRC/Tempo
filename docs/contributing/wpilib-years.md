@@ -1,20 +1,19 @@
 # Two WPILib seasons in one tree
 
-Tempo builds artifacts for WPILib 2026 (roboRIO) and WPILib 2027 (SystemCore)
-from one source tree, with no branch per season. This chapter explains how
-each binding picks its season, what differs between the two builds, and how a
-robot refuses an artifact built for another WPILib. Read it before touching
-`java/build.gradle`, `java/wpilib2027Imports.tsv`, `cpp/include/tempo/wpi/WpiCompat.h`,
-`python/tempo/_wpi_compat.py`, or anything that names a WPILib type.
+One source tree builds for WPILib 2026 (roboRIO) and the supported 2027
+releases (SystemCore). Match the Java or C++ vendordep to the project's
+[WPILib version](#version-guards), not just the year stamped on the
+[2027 bundle](#the-bundle-rows). Python uses one set of wheels for both
+seasons.
 
-The test gates per season are in [Building and testing](testing.md), and the
-Windows build and deploy steps are in [Testing Tempo on Windows](windows.md).
+See [Building and testing](testing.md) for the season checks and
+[Testing Tempo on Windows](windows.md) for Windows build and deploy steps.
 
 ## What differs between the seasons
 
 | | 2026 | 2027 |
 |---|---|---|
-| WPILib version | `2026.2.1` (`wpilib2026Version`) | one row of `wpilib2027Bundles`: `2027.0.0-alpha-6`, `-alpha-7` or `-alpha-8` |
+| WPILib version | `2026.2.1` (`wpilib2026Version`) | one row of `wpilib2027Bundles`: `2027.0.0-alpha-6`, `-alpha-7`, `-alpha-8` or `2027.1-1.0-beta` |
 | Java packages | `edu.wpi.first.*` | `org.wpilib.*` |
 | JDK | 17 (source and target 17) | 25 (Java toolchain 25; WPILib's class files are major 69) |
 | Robot controller | roboRIO, WPILib platform `linuxathena` | SystemCore, WPILib platform `linuxsystemcore` |
@@ -22,9 +21,9 @@ Windows build and deploy steps are in [Testing Tempo on Windows](windows.md).
 | JNA resource prefix | `linux-armel` | `linux-aarch64` |
 | Artifact version | `tempoBaseVersion` | `<tempoBaseVersion>-wpilib2027-<bundle>` |
 | Vendordep file | `Tempo.json` in `java/dist/vendordep/` | `Tempo-wpilib2027-<bundle>.json` in `java/dist/vendordep-wpilib2027-<bundle>/` |
-| Vendordep year key | `frcYear: 2026` | `wpilibYear: <bundle's wpilibYear>` |
+| Vendordep year key | `frcYear: 2026` | the bundle's `vendordepStamp`: `wpilibYear` on the alphas, `wpilibVersion` on beta 1 |
 | C++ namespaces | `frc::`, `frc2::`, `nt::`, `units::` | `wpi::math::`, `wpi::cmd::`, `wpi::nt::`, `wpi::units::` |
-| Commands framework | Commands v2 | v2 on alpha-6; v2 or v3 on alpha-7 and alpha-8 |
+| Commands framework | Commands v2 | v2 on alpha-6; v2 or v3 from alpha-7 |
 
 All lines share the Maven artifact id `tempo-java`, and a robot project picks its
 line by installing the vendordep that matches the WPILib it already has.
@@ -48,7 +47,7 @@ both `JAVA_HOME` and `-Dorg.gradle.java.home` to the JDK for the season:
 ```sh
 cd java
 sh gradlew build -PwpilibYear=2026            # on JDK 17
-sh gradlew build -PwpilibYear=2027            # on JDK 25, default bundle alpha8
+sh gradlew build -PwpilibYear=2027            # on JDK 25, default bundle beta1
 sh gradlew build -PwpilibYear=2027 -Pwpilib2027Bundle=alpha6
 ```
 
@@ -86,14 +85,17 @@ At runtime Python has no translation step.
 `python/tempo/_wpi_compat.py` resolves every RobotPy name Tempo reads by listing
 the accepted spellings, 2027 first, and asking the installed RobotPy which one it
 has. Its module docstring records the differences it covers, checked against
-RobotPy 2026.2.2, 2027.0.0a6.post1, 2027.0.0a7 and 2027.0.0a8 (a8 has a7's names):
+RobotPy 2026.2.2, 2027.0.0a6.post1, 2027.0.0a7, 2027.0.0a8 (a8 has a7's names) and
+2027.1.0b1:
 
 - `wpimath` submodules in 2026, a flat `wpimath` in 2027, and `ChassisSpeeds`
   renamed `ChassisVelocities`.
 - The alliance on `MatchState` and robot state on `RobotState` in 2027.
-- snake_case methods in `wpilib` and `commands2` on a7 (`resolve_snake`,
-  `call_snake`), and `CANCEL_SELF` / `CANCEL_INCOMING`.
-- `wpilib.SendableChooser` in 2026 and a6, `tunables.Selectable` in a7.
+- snake_case methods in `wpilib` and `commands2` from a7
+  (`resolve_snake`, `call_snake`), and `CANCEL_SELF` / `CANCEL_INCOMING`.
+- `wpilib.SendableChooser` in 2026 and a6, `tunables.Selectable`
+  from a7. The chooser's change listener takes the option's name and value on b1
+  and the value alone on a7 and a8.
 
 Nothing in `_wpi_compat.py` imports RobotPy at module scope.
 
@@ -108,14 +110,14 @@ hand-written Java, and a 2027 build compiles a generated copy.
 
 1. Every `.java` file in the 2026 tree is read and rewritten with the rows of
    `java/wpilib2027Imports.tsv`.
-2. For alpha-7 and alpha-8 test sources, `lifecycleTestSource` also rewrites Commands v2
+2. For test sources from alpha-7, `lifecycleTestSource` also rewrites Commands v2
    types to Tempo's neutral command types (`com.tempo.internal.commands.Lifecycle`,
    `com.tempo.testcommands.*`), with a short list of files kept on real Commands v2.
 3. Whole-file replacements are copied over the translations, first from
    `java/src/{main,test}/java-wpilib2027/` (every bundle), then from each
    `java/src/{main,test}/java-wpilib2027-<id>/` the selected row's `overlays` list
-   names, in order. `alpha6` applies its own, `alpha7` its own, and `alpha8`
-   alpha-7's and then its own, since it keeps the alpha-7 API.
+   names, in order. `alpha6` applies its own, `alpha7` its own, `alpha8`
+   alpha-7's and then its own, and `beta1` alpha-7's, alpha-8's and then its own.
 4. Every generated line is searched for `edu.wpi.first`, and any hit fails the build
    with the file, line and text, before `javac` runs.
 
@@ -138,9 +140,10 @@ from `readWpilib2027Mappings` and `translateWpilib2027`:
 - A third column must name ids from `wpilib2027Bundles`, and an unknown id fails
   the build. A scoped row is skipped for other bundles.
 
-As examples of scoped rows, alpha-7 and alpha-8 (`alpha7,alpha8`) map `SendableChooser` to
+As examples of scoped rows, `alpha7,alpha8,beta1` rows map `SendableChooser` to
 `org.wpilib.tunable.Selectable` and `.kCancelSelf`, `.kCancelIncoming`, `.kZero`
-to their uppercase forms, while alpha-6 keeps the k-prefixed names.
+to their uppercase forms, while alpha-6 keeps the k-prefixed names. A `beta1` row
+maps `getNEO` to `getNeo`.
 
 `checkWpilib2027Translation` (part of `check`) runs the matcher on literal samples
 on every build. Because the generator's inputs include the selected bundle,
@@ -157,6 +160,7 @@ switching `-Pwpilib2027Bundle` regenerates the tree.
 | `java/src/test/java-wpilib2027-alpha7/` | Commands v2/v3 and framework-isolation tests, `WpiNativeBootstrap`, chooser picks, `HeadlessOpMode`, test commands, `CommandsV3TestExits` without an exit callback |
 | `java/src/main/java-wpilib2027-alpha7/`, `-alpha8/` | `com/tempo/internal/cmd3/Exits.java`, which does nothing on alpha-7, whose v3 `Command` has no `onExit`. On alpha-8 it forwards `Command.onExit()`, where `whenExited(...)` cleanup runs, from the adapter's wrappers to the team's command |
 | `java/src/test/java-wpilib2027-alpha8/` | `HeadlessOpMode` over alpha-8's `RobotStateFetcher` (which replaced `OpModeFetcher` and also reports enabled, because alpha-8's scheduler refuses, while disabled, a command that requires a mechanism not controllable while disabled), `CommandsV3TestExits` with `whenExited` |
+| `java/src/{main,test}/java-wpilib2027-beta1/` | `com/tempo/internal/Choosers.java` and the tests' `ChooserPicks.java`, for beta 1's `Selectable.onChange`, whose listener takes the option's name and value |
 
 An override replaces a file whole, so it must keep everything the canonical file
 does that is not WPILib-specific. `checkWpilib2027Guards` enforces one case, that when
@@ -171,30 +175,35 @@ override only when a file's structure differs between seasons.
 ## The bundle rows
 
 `wpilib2027Bundles` in `java/build.gradle` holds one row per supported 2027
-WPILib. `-Pwpilib2027Bundle=<id>` selects one, the default is `alpha8`, and an
+WPILib. `-Pwpilib2027Bundle=<id>` selects one, the default is `beta1`, and an
 unknown id fails configuration.
 
-The newest published 2027 alpha is the default, the alpha
-before it stays supported, and an older alpha stays only while a major vendor
-example still needs it. Alpha-6 stays for REV's `rev-maxswerve` C++ `2027`
+The newest published 2027 release is the default, the release
+before it stays supported, and an older one stays only while a major vendor
+example still needs it. Alpha-7 and alpha-8 stay while the CTRE, REV and YAGSL
+examples build on them. Alpha-6 stays for REV's `rev-maxswerve` C++ `2027`
 branch, which is on alpha-6. Its row, overrides, scoped mapping rows, fixture
 cases and toolchain notes go once REV moves.
 
-| Field | `alpha6` | `alpha7` | `alpha8` |
-|---|---|---|---|
-| `wpilibVersion` | `2027.0.0-alpha-6` | `2027.0.0-alpha-7` | `2027.0.0-alpha-8` |
-| `mavenUrl` | `frcmaven.wpi.edu/artifactory/release-2027/` | `frcmaven.wpi.edu/artifactory/release/` | `frcmaven.wpi.edu/artifactory/release/` |
-| `wpilibYear` (vendordep stamp) | `2027_alpha5` | `2027_alpha7` | `2027_alpha7` |
-| `vendordepUuid` | `b124570e-3f05-4912-9455-ddf06ca03e10` | `8884b82a-83cb-48bf-af4f-aeb1e1c26884` | `bfdadcc6-de9a-4181-80a2-e2cc721e05e6` |
-| `extraJavaModules` | none | `telemetry-java`, `tunables-java`, `commandsv3-java` | as alpha-7 |
-| `extraCppHeaderModules` | none | `telemetry-cpp`, `tunables-cpp` | as alpha-7 |
-| `extraTestRuntime` | none | `io.avaje:avaje-jsonb:3.14` | as alpha-7 |
-| `overlays` | `alpha6` | `alpha7` | `alpha7`, `alpha8` |
-| `commandsV3` | false | true | true |
+| Field | `alpha6` | `alpha7` | `alpha8` | `beta1` |
+|---|---|---|---|---|
+| `wpilibVersion` | `2027.0.0-alpha-6` | `2027.0.0-alpha-7` | `2027.0.0-alpha-8` | `2027.1-1.0-beta` |
+| `mavenUrl` | `frcmaven.wpi.edu/artifactory/release-2027/` | `frcmaven.wpi.edu/artifactory/release/` | `frcmaven.wpi.edu/artifactory/release/` | `frcmaven.wpi.edu/artifactory/release/` |
+| `vendordepStamp` | `wpilibYear: 2027_alpha5` | `wpilibYear: 2027_alpha7` | `wpilibYear: 2027_alpha7` | `wpilibVersion: 2027.1-1` |
+| `installFolder` | `2027_alpha5` | `2027_alpha7` | `2027_alpha7` | `2027` |
+| `vendordepUuid` | `b124570e-3f05-4912-9455-ddf06ca03e10` | `8884b82a-83cb-48bf-af4f-aeb1e1c26884` | `bfdadcc6-de9a-4181-80a2-e2cc721e05e6` | `217fd77f-5e94-40ea-8ce6-f5a6758e65dc` |
+| `extraJavaModules` | none | `telemetry-java`, `tunables-java`, `commandsv3-java` | as alpha-7 | as alpha-7 |
+| `extraCppHeaderModules` | none | `telemetry-cpp`, `tunables-cpp` | as alpha-7 | as alpha-7 |
+| `extraTestRuntime` | none | `io.avaje:avaje-jsonb:3.14` | as alpha-7 | as alpha-7 |
+| `overlays` | `alpha6` | `alpha7` | `alpha7`, `alpha8` | `alpha7`, `alpha8`, `beta1` |
+| `commandsV3` | false | true | true | true |
 
-The `wpilibYear` stamp is what each GradleRIO compares with `String.equals` while
+The stamp is what each GradleRIO compares with `String.equals` while
 the robot project configures, and alpha-6's GradleRIO expects `2027_alpha5`, so
-that row stamps it. GradleRIO alpha-8 keeps alpha-7's `2027_alpha7`. Within
+that row stamps it. GradleRIO alpha-8 keeps alpha-7's `2027_alpha7`.
+GradleRIO 2027.1-1.0-beta compares `wpilibVersion` with its own `2027.1-1` and
+throws `LegacyVendorDepYearException` on a descriptor that has `wpilibYear`, so an
+alpha descriptor never loads in a beta project. Within
 each pair that shares a stamp (alpha-5 and alpha-6, alpha-7 and alpha-8), the
 runtime version guard reports a mismatch. The 2026 line uses
 `tempoVendordepUuid` (`4f4207fb-0f71-4b90-a5e6-03e0fe2782f3`), and the build fails if
@@ -207,8 +216,8 @@ Each row ships as its own release. One `sh gradlew vendordep
 ### Adding a bundle
 
 1. Add a row with a fresh uuid, the Maven version and repository, the
-   `wpilibYear` the new GradleRIO expects (`wpilibYear.convention` in its
-   `WPIExtension.java`), its `overlays` and `commandsV3`, and make it the default.
+   `vendordepStamp` the new GradleRIO expects (its `WPIExtension.java`), the
+   `installFolder`, its `overlays` and `commandsV3`, and make it the default.
    Remove the row before the previous one unless a major vendor example still
    needs it (see above).
 2. Add scoped rows to `java/wpilib2027Imports.tsv` and any
@@ -226,7 +235,7 @@ Each row ships as its own release. One `sh gradlew vendordep
 6. Add the line to the release builds and the website's `installLinks.ts`.
 7. Regenerate the GUI's table of names that exist in only one year with
    `gui/web/scripts/wpilib-year-names.py`, passing every supported Maven
-   tree and a RobotPy interpreter for each year. No test checks this file, and
+   tree and a RobotPy interpreter for each release (`--python-2027` repeats). No test checks this file, and
    the GUI treats a name missing from it as valid in both years.
 
 Artifacts built before a row existed do not name it in their refusal message,
@@ -243,13 +252,17 @@ adapter namespace is `tempo::wpi`. Within 2027, `__has_include(<wpi/tunables/Sel
 picks alpha-7's `Selectable` over alpha-6's `SendableChooser`
 (`TEMPO_WPILIB_SELECTABLE`).
 
-Other alpha-7 differences (alpha-8 keeps them) handled in tree:
+Other differences from alpha-7 on, handled in tree:
 
 - `Translation2d::Angle()` returns `std::optional<Rotation2d>`, and the
   `detail::AngleLike` concept in `cpp/include/tempo/detail/Geometry.h` accepts
   both shapes.
 - `wpi/util/Endian.hpp` needs C++23, so `cpp/CMakeLists.txt` sets
   `CMAKE_CXX_STANDARD 23`.
+
+Beta 1 renamed the C++ `DCMotor` presets (`NEO` to `Neo`, `KrakenX60FOC` to
+`KrakenX60Foc`). `TEMPO_DCMOTOR_PRESET_EITHER` in `cpp/include/tempo/DcMotor.h`
+calls whichever name the headers have, and `tempo::DcMotor` keeps its own names.
 
 For packaging, Gradle resolves the season's C++ headers from Maven at the
 artifact's WPILib version (`stageWpilibCppHeaders`, into
@@ -261,21 +274,20 @@ and `checkWpiAdapter` compiles `cpp/src/wpi` against them. The editor's
 
 ## Version guards
 
-Each binding compares the WPILib version an artifact was built for with the one
-the robot runs, before Tempo's first native call. Java and C++ refuse any other
-WPILib version, except that an artifact built for a final release also runs on a
-later final release of the same year (`Version.runsOn` in
-`java/src/main/java/com/tempo/internal/WpilibVersionGuard.java`), and Python refuses a
-RobotPy of another year. The parse rules,
-comparison rules and every message are in
-`tests/fixtures/api/wpilibVersionGuard.json` (keys `supported`, `parse`,
-`compare`), which `WpilibVersionGuardTest`, `cpp/tests/test_wpilib_version.cpp`
-and `python/tests/test_wpilib_version.py` read.
+Java and C++ compare the running WPILib version with the build version.
+Python checks the RobotPy year. The shared cases and messages live in
+`tests/fixtures/api/wpilibVersionGuard.json` (`supported`, `parse`,
+`compare`). `WpilibVersionGuardTest`, `cpp/tests/test_wpilib_version.cpp`
+and `python/tests/test_wpilib_version.py` read them. Java's comparison is
+`Version.runsOn` in `java/src/main/java/com/tempo/internal/WpilibVersionGuard.java`.
 
-The rules, from the fixture's description:
+For Java and C++:
 
 - A release runs on that release and any later release of its year.
-- A pre-release runs only on the same pre-release.
+- A `2027.N-M.x` build, such as `2027.1-1.0-beta`, runs on any release with the same
+  `2027.N-M` and an equal or later last number. GradleRIO accepts a vendordep
+  across the same range.
+- An alpha runs only on the same alpha.
 - A development build (a git-describe suffix) is checked as the release it
   follows, with a note.
 - A local WPILib build (minor version 424242) runs unchecked within its year,
@@ -355,10 +367,12 @@ selection in, and Python picks at runtime:
 follows the pack's symmetry and not its origin. Rotational symmetry negates both
 coordinates about the center, mirror symmetry negates x only, and `none` derives
 nothing (`mirror_point_sym` in `field.rs`).
-The bundled `rebuilt-2026` pack declares `origin = "alwaysBlue"`, so a 2027
-artifact plans in the blue-corner frame unless robot code or `deploy/tempo/`
-supplies a `fieldCenter` pack. `rust/core/tests/center_origin_field.rs` covers the
-center frame.
+WPILib 2026 and the 2027 alphas measure from the blue corner. WPILib
+2027.1-1.0-beta measures from the field center with +X toward the blue alliance
+wall. Tempo converts no pose. Each bundled pack ships in both frames instead, and a
+library loads the one its WPILib uses ([Origin](game-packs.md#origin)).
+`rust/core/tests/center_origin_field.rs` and `field_center_frame.rs` cover the
+center frame. A pack from robot code or `deploy/tempo/` is used as written.
 
 ## Cross toolchains
 
@@ -377,12 +391,15 @@ turns on the Zynq-7020's VFPv3/NEON unit. `rust/.cargo/config.toml` records the
 2026-08-14 field measurement behind it, where plain soft-float made a 156 ms x86 plan
 take 72 seconds on the roboRIO.
 
-SystemCore discovery looks in the install's `systemcore/bin/` for a file named
+SystemCore discovery looks in the install's `systemcore/bin/`, where the alphas keep the
+compiler, then in `toolchain/<version>/systemcore/bin/`, where beta 1 does, for a file named
 `aarch64-<vendor>-linux-gnu-gcc`, since WPILib puts a vendor component in the
 name. The alpha-5 install carries `aarch64-bookworm-linux-gnu-gcc` (GCC 12.2.0), and
 the alpha-7 install carries `aarch64-systemcore2027-linux-gnu-gcc` 14.3.0. The
 alpha-8 installer installs into that same `~/wpilib/2027_alpha7` folder (its
 `upgradeConfig.json` names `wpilibYearFolder: 2027_alpha7`) with the same compiler.
+Beta 1 installs into a `2027` folder of its own, also with GCC 14.3.0, in
+`toolchain/2027-6/`, and keeps its JDK in `jdk/25/` where the alphas have `jdk/`.
 Alpha-7's `<format>` headers need GCC 13 or newer for C++ packaging, so the
 alpha-7 bundle packages its SystemCore C++ with its own install's compiler. The
 C++ cross compiler is the same path with `gcc` replaced by `g++` (`cxxFor`), so C++
@@ -407,7 +424,7 @@ rustup target add arm-unknown-linux-gnueabi aarch64-unknown-linux-gnu x86_64-pc-
 |---|---|
 | Java 2026 | `cd java && sh gradlew build -PwpilibYear=2026` on JDK 17 |
 | Java 2027 default bundle | `cd java && sh gradlew build -PwpilibYear=2027` on JDK 25 |
-| Java 2027 alpha-7 and alpha-6 | the same with `-Pwpilib2027Bundle=alpha7`, then `alpha6` |
+| Java 2027 alphas | the same with `-Pwpilib2027Bundle=alpha8`, then `alpha7` and `alpha6` |
 | Python 2026 and 2027 | `cd python && sh run-suites.sh`, then again with `TEMPO_WPI_PYTHON` pointing at a RobotPy 2027 interpreter |
 | WPILib sim gate (2026) | `tests/robot/java_sim`, `./gradlew test --no-daemon` on JDK 17, after staging the 2026 artifact |
 | Version guard rules | `WpilibVersionGuardTest`, `test_wpilib_version.cpp`, `test_wpilib_version.py` |

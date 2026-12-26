@@ -5,7 +5,7 @@
 // current row into view run in scripts/docs.ts.
 import TempoIcon from './TempoIcon.astro';
 import LanguageControls from './LanguageControls.astro';
-import { bookFor, chapterNumber, inContributing, normalizePath, isGroup, linkFor, CONTRIBUTING } from '../nav';
+import { bookFor, chapterNumber, frontPages, inContributing, normalizePath, isGroup, linkFor, CONTRIBUTING } from '../nav';
 const path = normalizePath(Astro.url.pathname);
 const contributing = inContributing(path);
 const { sections, pages, home } = bookFor(path);
@@ -25,6 +25,14 @@ const atHome = isCurrent(home);
   <a class:list={['book-row', 'book-intro', { current: atHome }]} href={home} aria-current={atHome ? 'page' : undefined}>
     <span class="book-label">{contributing ? 'Contributing home' : 'Introduction'}</span>{atHome && <TempoIcon size={18} class="book-mark" />}
   </a>
+  {!contributing && frontPages.map((link) => {
+    const current = isCurrent(linkFor(link));
+    return (
+      <a class:list={['book-row', 'book-front', { current }]} href={linkFor(link)} aria-current={current ? 'page' : undefined}>
+        <span class="book-label">{link.label}</span>{current && <TempoIcon size={18} class="book-mark" />}
+      </a>
+    );
+  })}
   {sections.map((section) => {
     const first = linkFor(isGroup(section.items[0]) ? section.items[0].items[0] : section.items[0]);
     const singleCurrent = section.single && isCurrent(first);

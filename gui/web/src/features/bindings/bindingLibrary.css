@@ -39,7 +39,7 @@
 .binding-library__columns > span, .binding-row > span { min-width: 0; padding: 0 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .binding-row { position: relative; box-sizing: border-box; min-height: 40px; border-bottom: 1px solid var(--tempo-line); color: var(--text-heading); font: var(--fs-base)/1.4 var(--font-ui); cursor: pointer; }
 .binding-row[role="option"]:hover { background: var(--tempo-panel); }
-.binding-row[aria-selected="true"] { box-shadow: inset 0 1px var(--tempo-accent), inset 0 -1px var(--tempo-accent); }
+.binding-row[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--tempo-accent); }
 .binding-row[role="option"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .binding-row[data-issue] .binding-row__name { color: var(--state-danger); }
 .binding-row__code { font: var(--fs-small)/1.4 var(--font-mono); }

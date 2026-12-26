@@ -1,7 +1,8 @@
 import { stripTomlComments } from "./tomlSyntax";
+import { bracketDebt, findAssignEquals, keyLine, readLiteralString, readString, type Cur } from "./tomlKeys";
 import { IN_KEY_FOR, M_KEY_FOR } from "./units";
 
-type TomlValue = string | number | boolean | TomlValue[];
+export type TomlValue = string | number | boolean | TomlValue[];
 export type TomlTable = Record<string, TomlValue>;
 
 interface Document {
@@ -62,15 +63,14 @@ export function parseDocument(src: string): Document {
       continue;
     }
 
-    const eq = findAssignEquals(line);
-    if (eq < 0) {
-      throw new Error(`Line ${startLine}: expected "key = value" but found "${truncate(line)}".`);
+    const assignment = keyLine(line);
+    if (!assignment) {
+      const eq = findAssignEquals(line);
+      if (eq < 0) throw new Error(`Line ${startLine}: expected "key = value" but found "${truncate(line)}".`);
+      throw new Error(`Line ${startLine}: "${truncate(line.slice(0, eq).trim())}" is not a valid key name.`);
     }
-    const key = line.slice(0, eq).trim();
-    if (!/^[A-Za-z0-9_-]+$/.test(key)) {
-      throw new Error(`Line ${startLine}: "${truncate(key)}" is not a valid key name.`);
-    }
-    let valueText = line.slice(eq + 1).trim();
+    const { key } = assignment;
+    let valueText = assignment.value.trim();
     // arrays may span multiple lines; keep consuming until brackets balance.
     while (bracketDebt(valueText) > 0 && li + 1 < lines.length) {
       li++;
@@ -87,33 +87,9 @@ export function parseDocument(src: string): Document {
   return doc;
 }
 
-/** index of the first `=` outside a quoted string, or -1. */
-function findAssignEquals(line: string): number {
-  let inString = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (inString) {
-      if (ch === "\\") i++;
-      else if (ch === '"') inString = false;
-    } else if (ch === '"') inString = true;
-    else if (ch === "=") return i;
-  }
-  return -1;
-}
-
-/** net open brackets outside strings; positive while an array is unfinished. */
-export function bracketDebt(text: string): number {
-  let debt = 0, inString = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (inString) {
-      if (ch === "\\") i++;
-      else if (ch === '"') inString = false;
-    } else if (ch === '"') inString = true;
-    else if (ch === "[") debt++;
-    else if (ch === "]") debt--;
-  }
-  return debt;
+/** a value's text read as TOML, or undefined for text that is not one whole value. */
+export function tomlValue(text: string): TomlValue | undefined {
+  try { return parseValueText(text.trim(), 0, ""); } catch { return undefined; }
 }
 
 function parseValueText(text: string, line: number, key: string): TomlValue {
@@ -127,7 +103,6 @@ function parseValueText(text: string, line: number, key: string): TomlValue {
   return value;
 }
 
-interface Cur { s: string; i: number }
 
 function skipWs(cur: Cur): void { while (cur.i < cur.s.length && /\s/.test(cur.s[cur.i])) cur.i++; }
 
@@ -136,6 +111,7 @@ function readValue(cur: Cur, fail: (why: string) => never): TomlValue {
   const ch = cur.s[cur.i];
   if (ch === undefined) fail("the value is missing after the equals sign");
   if (ch === '"') return readString(cur, fail);
+  if (ch === "'") return readLiteralString(cur, fail);
   if (ch === "[") return readArray(cur, fail);
   const m = /^[^,\]\s]+/.exec(cur.s.slice(cur.i));
   const word = m ? m[0] : "";
@@ -146,34 +122,6 @@ function readValue(cur: Cur, fail: (why: string) => never): TomlValue {
     return Number(word.replace(/_/g, ""));
   }
   return fail(`"${truncate(word)}" is not a number, string, boolean, or array`);
-}
-
-function readString(cur: Cur, fail: (why: string) => never): string {
-  cur.i++; // opening quote
-  let out = "";
-  while (cur.i < cur.s.length) {
-    const ch = cur.s[cur.i++];
-    if (ch === '"') return out;
-    if (ch === "\\") {
-      const esc = cur.s[cur.i++];
-      if (esc === "n") out += "\n";
-      else if (esc === "t") out += "\t";
-      else if (esc === "r") out += "\r";
-      else if (esc === "b") out += "\b";
-      else if (esc === "f") out += "\f";
-      else if (esc === '"') out += '"';
-      else if (esc === "\\") out += "\\";
-      else if (esc === "u") {
-        const hex = cur.s.slice(cur.i, cur.i + 4);
-        if (!/^[0-9a-fA-F]{4}$/.test(hex)) fail("bad \\u escape in a string");
-        out += String.fromCharCode(parseInt(hex, 16));
-        cur.i += 4;
-      } else fail(`unknown escape "\\${esc ?? ""}" in a string`);
-    } else {
-      out += ch;
-    }
-  }
-  return fail("a string is missing its closing quote");
 }
 
 function readArray(cur: Cur, fail: (why: string) => never): TomlValue[] {

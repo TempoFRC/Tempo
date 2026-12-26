@@ -1,0 +1,42 @@
+---
+title: Build an auto
+description: Draw a path, add it to an auto and play it back in Tempo's GUI.
+pageLayout: guide
+tableOfContents: false
+---
+
+import GuideFigure from '../../../components/GuideFigure.astro';
+import editor from '../../../assets/home/editor.png';
+
+Open [Tempo's GUI](https://gui.tempofrc.com) in the browser or use the desktop app.
+Check the [active field](/gui/game-packs/#choosing-the-planning-field) and
+enter your drivetrain and bumper dimensions on **Robot**.
+
+## Draw a path
+
+1. On **Home**, click **New path**. Name it `Drive out`, press Enter and
+   open its card.
+2. With the **Waypoint** tool, click the field where the robot starts.
+   Click again where it should finish.
+3. Drag either point to move it, or select it and enter **X** and **Y**
+   under **Position**. To add another point, pick **Waypoint** again.
+4. Click **Play**. Drag the playhead along the timeline to check the
+   bumper clearance through a turn.
+
+<GuideFigure image={editor} alt="The Paths screen on REBUILT 2026. A yellow start and three blue waypoints trace a path above the trench." caption="This example has two extra waypoints. For Drive out, a start and one waypoint are enough." />
+
+## Add the path to an auto
+
+1. Go back to **Home**. Click **New auto**, name it `Leave`, press Enter
+   and open its card.
+2. Click **Add step** and choose **Drive**. In **Path**, select `Drive out`.
+   The separate **Drive to** option goes to a single target from the
+   robot's current pose.
+3. Click **Play** and check that the auto follows the path you drew.
+
+To pause after the drive, select the drive step, click **Add step** and
+choose **Wait**. Play it again to check the one-second pause on the timeline.
+
+[Export the auto to robot code](/gui/export/) and
+[test it in simulation](/getting-started/first-auto/#expected-result). Playback in
+the GUI doesn't run your robot code.

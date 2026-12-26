@@ -49,6 +49,11 @@ impl SwervePlant {
         self.pose
     }
 
+    /// Move the drivetrain to `pose` without changing its motion.
+    pub fn set_pose(&mut self, pose: Pose2d) {
+        self.pose = pose;
+    }
+
     pub fn t_s(&self) -> f64 {
         self.t_s
     }

@@ -16,8 +16,8 @@ import { buildEffectMap, type EffectMap } from "../features/bindings/extensionRe
 import { segmentExtensions } from "../canvas/robot/extensionPreview";
 import type { Waypoint, RobotExtensionSpec } from "../features/paths/pathEditorStore";
 import type { PreviewFootprint } from "./buildRoutedPlanRequest";
-import { resolvedPathLimits } from "../features/paths/pathLimits";
-import { angularLimitsIssue, configuredAngularLimits } from "../features/robot/angularLimits";
+import { resolvedPathLimits, robotAngularLimits, withinRobotLimits } from "../features/paths/pathLimits";
+import { angularLimitsIssue } from "../features/robot/angularLimits";
 import { pathLimitsIssue } from "../features/paths/pathLimitIssues";
 import { correctlyRoundedHypot } from "../features/robot/correctlyRoundedHypot";
 
@@ -165,17 +165,17 @@ export async function planPreviewRouted(
   return planRouteOnce(planner, inputs, samples, signal);
 }
 
-/** `inputs` with the robot-wide limits, margin and footprint a routed plan resolves; throws on the
- *  inputs a plan refuses. */
+/** `inputs` with the robot-wide limits, margin and footprint a routed plan resolves, each as the
+ *  robot runs it; throws on the inputs a plan refuses. */
 function resolvedRoutedInputs(inputs: RoutedPlanInputs): RoutedPlanInputs {
   const limitsIssue = pathLimitsIssue(inputs);
   if (limitsIssue) throw new Error(limitsIssue);
   const angularLimits = inputs.drivetrain === 1
     ? { maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 }
-    : inputs.angularLimits ?? configuredAngularLimits(useRobotStore.getState().config);
+    : inputs.angularLimits ?? robotAngularLimits();
   const angularIssue = angularLimitsIssue(angularLimits);
   if (angularIssue) throw new Error(angularIssue);
-  inputs = { ...inputs, ...resolvedPathLimits(inputs, angularLimits), angularLimits,
+  inputs = { ...inputs, ...withinRobotLimits(resolvedPathLimits(inputs, angularLimits)), angularLimits,
     obstacleMarginM: inputs.obstacleMarginM ?? useRobotStore.getState().config.obstacleMarginM ?? 0.10 };
   const controlIssue = inputs.waypoints.map(standardControlIssue).find((issue) => issue != null);
   if (controlIssue) throw new Error(controlIssue);
@@ -204,8 +204,21 @@ async function planRouteOnce(
   const activeLoad = activePackLoad(planner);
   const requiresPack = inputs.waypoints.some((w) => w.crossings?.length || w.keepIn)
     || inputs.avoidZones?.length || inputs.disableZones?.length || inputs.enableZones?.length;
+  // the routed request, built once: what it asks of a leg decides which planner can plan the
+  // path, and a request that cannot be built is refused where it would have been sent
+  let request: RoutedPlanRequest | undefined;
+  let requestError: unknown;
+  try {
+    request = buildRoutedPlanRequest(withFootprint, samples);
+  } catch (error) {
+    requestError = error;
+  }
+  // the plain preview plans one profile from the start to the path's end: a target with
+  // limits or a passing speed of its own, or a speed it is reached at (a stop, a pause, a
+  // slower arrival, a command that starts the next leg from rest), needs the routed planner
   const hasLegLimits = inputs.constraintZones?.length || inputs.waypoints.some((w) =>
     w.preset || w.maxVel != null || w.maxAccel != null || w.maxCentripetal != null || w.maxAngVel != null || w.maxAngAccel != null)
+    || request?.targets.some((target) => target.constraints !== undefined || target.speed_cap_mps !== undefined)
     || (inputs.drivetrain !== 1 && lockMarkers(inputs.rotTargets ?? []).length > 0)
     || (inputs.drivetrain !== 1 && chosenHeadings(inputs));
   const hasAngularLimits = angularLimits.maxAngularVelocityRadS > 0 || angularLimits.maxAngularAccelerationRadS2 > 0
@@ -236,7 +249,7 @@ async function planRouteOnce(
       }
     }
     try {
-      const request = buildRoutedPlanRequest(withFootprint, samples);
+      if (!request) throw requestError;
       const plan = await (signal ? planner.planRouted(request, { signal }) : planner.planRouted(request));
       return { plan: withJunctionHolds(plan, inputs.waypoints), routed: !!activeLoad,
         ...(!activeLoad ? { reason: "No game pack selected." } : {}) };
@@ -266,7 +279,7 @@ async function planRouteOnce(
     waypoints: inputs.waypoints,
     maxV: inputs.maxV, maxA: inputs.maxA, maxC: inputs.maxC,
     maxOmega: inputs.maxOmega, robotLimits: inputs.robotLimits, angularLimits: inputs.angularLimits,
-    rotTargets: inputs.rotTargets,
+    endVel: inputs.endVel, rotTargets: inputs.rotTargets,
     drivetrain: inputs.drivetrain,
     trackM: inputs.trackM,
   }));

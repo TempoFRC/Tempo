@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../features/robot/constantStore", async (original) => ({ ...(await original<typeof import("../../features/robot/constantStore")>()),
   readConnectedConstants: vi.fn(async () => (globalThis as { __catalog?: unknown }).__catalog ?? null),
-  sourceConstantValues: vi.fn(() => (globalThis as { __constants?: Record<string, number> }).__constants ?? {}) }));
+  sourceConstantScope: vi.fn(() => {
+    const values = (globalThis as { __constants?: Record<string, number> }).__constants ?? {};
+    return { values, references: Object.fromEntries(Object.keys(values).map((name) => [name, name])), catalog: values };
+  }) }));
 import { checkReadBack, useReadBackStore } from "../../features/robotCode/readBack";
 import { writeRobotProject } from "../../features/robotCode/projectSync";
 import { writeCodeFileNow } from "../../features/robotCode/codeProject";
@@ -18,6 +21,9 @@ import { useEditorStore } from "../../features/paths/pathEditorStore";
 import { useAutoEditorStore } from "../../features/autos/autoEditorStore";
 import { useProjectStore } from "../../workspace/projectStore";
 import { setWorkspaceActivity } from "../../workspace/activity";
+import { SWERVE_PRESETS, presetPatch, presetTreadPatch } from "../../features/robot/swervePresets";
+import type { RobotConfig } from "../../features/robot/robotStore";
+import { GOOGLE_JAVA_FORMAT } from "../javaFormatter";
 
 type Lang = "java" | "python" | "cpp";
 const disk = new Map<string, string>();
@@ -164,4 +170,52 @@ it("F1b comment beside the config in a class block", async () => {
   await writeCodeFileNow(setupFile());
   expect(disk.get(team)).toContain(".withMass(70)");
   expect(disk.get(team)).toContain("Weighed with battery");
+});
+
+describe("a Java setup file whose imports the team's editor or formatter sorted", () => {
+  const preset = (label: string, ratio: string) => (config: RobotConfig): RobotConfig => {
+    const chosen = SWERVE_PRESETS.find((entry) => entry.label === label)!;
+    return { ...config, ...presetTreadPatch(chosen), swervePreset: { label, ratio },
+      modules: config.modules.map((module) => ({ ...module, ...presetPatch(chosen, chosen.ratios.find((entry) => entry.name === ratio)!) })) };
+  };
+  const staticGears = (text: string) => text.split("\n").filter((line) => /^import static com\.tempo\.config\.SwerveModules\.\w+Gear\./.test(line));
+  /** the setup file written for MK4i L2, with its mass edited and its imports put in another order by `reorder`. */
+  async function reordered(reorder: (text: string) => string) {
+    useSettingsStore.getState().update({ defaultLang: "java" });
+    useRobotStore.getState().setRobot(preset("SDS MK4i", "L2"));
+    await writeRobotProject([setupFile()]);
+    disk.set(pathOf("java"), reorder(disk.get(pathOf("java"))!.replace(".withMass(62)", ".withMass(58)")));
+    await checkReadBack(["config"]);
+    expect(robot().mass).toBe("58 kg");
+  }
+  /** Organize Imports: plain imports sorted, then static ones. */
+  const organize = (text: string) => {
+    const lines = text.split("\n");
+    const imports = lines.filter((line) => line.startsWith("import "));
+    const at = lines.findIndex((line) => line.startsWith("import "));
+    const sorted = [...imports.filter((line) => !line.startsWith("import static")).sort(), "", ...imports.filter((line) => line.startsWith("import static")).sort()];
+    return [...lines.slice(0, at), ...sorted, ...lines.slice(at).filter((line) => !line.startsWith("import "))].join("\n");
+  };
+
+  it.each([["SDS MK4", "L2"], ["SDS MK4i", "L3"], ["SDS MK4n", "L2+"]])("imports only the %s %s gear after a preset change", async (label, ratio) => {
+    await reordered(organize);
+    useRobotStore.getState().setRobot(preset(label, ratio));
+    await writeCodeFileNow(setupFile());
+    const after = disk.get(pathOf("java"))!;
+    expect(after).toContain(".withMass(58)");
+    // the chain's gear is imported once, from the new module's gear enum.
+    const chosen = SWERVE_PRESETS.find((entry) => entry.label === label)!;
+    const member = chosen.ratios.find((entry) => entry.name === ratio)!.member;
+    expect(staticGears(after).filter((line) => line.endsWith(`.${member};`))).toEqual([`import static com.tempo.config.SwerveModules.${chosen.gearEnum}.${member};`]);
+    expect(after).toContain(`(${member},`);
+  });
+
+  it.skipIf(!GOOGLE_JAVA_FORMAT)("imports only the new gear after the file was formatted with google-java-format", async () => {
+    await reordered(GOOGLE_JAVA_FORMAT!);
+    useRobotStore.getState().setRobot(preset("SDS MK4", "L2"));
+    await writeCodeFileNow(setupFile());
+    const after = disk.get(pathOf("java"))!;
+    expect(staticGears(after)).toEqual(["import static com.tempo.config.SwerveModules.SdsMk4Gear.L2;"]);
+    expect(after).toContain("SDS.MK4(L2,");
+  });
 });

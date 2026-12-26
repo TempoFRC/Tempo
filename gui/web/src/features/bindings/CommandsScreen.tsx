@@ -18,6 +18,7 @@ import { languageLabel } from "./commandLookup";
 import { DIRECTIONS } from "./bindingsModel";
 import { spelledCodeRefs } from "./codeNames";
 import { BindingCodeLocation, useCodeLocation } from "./BindingDiscovery";
+import { commandNameOf } from "../paths/CommandPicker";
 
 const EFFECTS = [
   { value: "none", label: "No change" }, { value: "set", label: "Extend until another command changes it" },
@@ -71,8 +72,11 @@ function CommandEditor({ saved, onCancel }: { saved?: NormalizedNamedCommand; on
   }));
   const [addingExtension, setAddingExtension] = useState(false);
   const [pendingEffect, setPendingEffect] = useState<CommandEffect | null>(null);
+  // a saved command's name with a problem stays in the field and out of Library until it is fixed.
+  const [labelDraft, setLabelDraft] = useState<string | null>(null);
   const container = useRef<HTMLFormElement>(null);
   const command = saved ? { ...saved, effect: pendingEffect ?? saved.effect } : draft;
+  const label = labelDraft ?? command.label;
   const bindings = useBindingsStore((state) => state.bindings);
   const setBindings = useBindingsStore((state) => state.setBindings);
   const robot = useRobotStore((state) => state.config);
@@ -86,8 +90,11 @@ function CommandEditor({ saved, onCancel }: { saved?: NormalizedNamedCommand; on
   const targetIssue = needsTarget && (!target || ("ref" in target
     ? !extensions.some((entry) => entry.id === target.ref)
     : !DIRECTIONS.every(([key]) => Number.isFinite(target.inline[key]) && target.inline[key] >= 0)));
-  const labelIssue = !command.label.trim() ? "A command name is required."
-    : bindings.commands.some((entry) => entry.id !== command.id && entry.label.trim() === command.label.trim()) ? "This name is already used by another command." : null;
+  // paths name a command by its alias (`name`, else its label), so a name may match neither another command's label nor its alias.
+  const nameIssue = (text: string) => !text.trim() ? "A command name is required."
+    : bindings.commands.some((entry) => entry.id !== command.id && (entry.label.trim() === text.trim() || commandNameOf(entry) === text.trim()))
+      ? "This name is already used by another command." : null;
+  const labelIssue = nameIssue(label);
   const lookupIssues = useMemo(() => buildNamedCommandLookup(bindings.commands).issues, [bindings.commands]);
   const issues = lookupIssues.filter((issue) => issue.commandId === command.id && !issue.language);
   const valid = !labelIssue && !targetIssue && !addingExtension && (["java", "python", "cpp"] as const)
@@ -142,11 +149,17 @@ function CommandEditor({ saved, onCancel }: { saved?: NormalizedNamedCommand; on
       </>}>
     <section className="binding-detail__rows" aria-label="Name and code">
       <DetailRow label="Name">
-        <Field layout="stack" style={{ margin: 0 }} value={command.label} bad={Boolean(labelIssue) && (!creating || Boolean(command.label))}
-          inputProps={{ "aria-label": "Command label", "aria-invalid": Boolean(labelIssue) && (!creating || Boolean(command.label)), maxLength: 16_384 }}
-          onChange={(label) => patch({ label, ...(!creating && command.name === undefined && uses.some((use) => use.view === "path") ? { name: command.label } : {}) })} />
+        <Field layout="stack" style={{ margin: 0 }} value={label} bad={Boolean(labelIssue) && (!creating || Boolean(label))}
+          inputProps={{ "aria-label": "Command label", "aria-invalid": Boolean(labelIssue) && (!creating || Boolean(label)), maxLength: 16_384 }}
+          onChange={(next) => {
+            if (!creating) {
+              setLabelDraft(nameIssue(next) ? next : null);
+              if (nameIssue(next)) return;
+            }
+            patch({ label: next, ...(!creating && command.name === undefined && uses.some((use) => use.view === "path") ? { name: command.label } : {}) });
+          }} />
       </DetailRow>
-      {labelIssue && (!creating || Boolean(command.label)) && <div role="status" className="binding-library__issues">{labelIssue}</div>}
+      {labelIssue && (!creating || Boolean(label)) && <div role="status" className="binding-library__issues">{labelIssue}</div>}
       {LANGUAGES.map((entry) => <BindingReference key={entry} language={entry} value={command.codeRefs[entry]} spelled={spelled[entry]}
         missing={!creating && entry === language}
         onChange={(reference) => patch({ codeRefs: { ...command.codeRefs, [entry]: reference } })} />)}

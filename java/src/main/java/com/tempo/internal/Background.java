@@ -293,10 +293,10 @@ public final class Background {
          * the work is no longer wanted. A task no thread has started never runs. One running
          * hands its result to {@code cleanup} on the thread running it, once it ends. One that
          * has finished hands its result to {@code cleanup} on the background helper. Never
-         * waits. Returns whether this call kept the work from ever running.
+         * waits. Repeated discards leave the first cleanup in place. Returns whether this call
+         * kept the work from ever running.
          */
         public boolean discard(Consumer<? super T> cleanup) {
-            this.cleanup = cleanup;
             while (true) {
                 int now = state.get();
                 if (now == NEW) {
@@ -304,8 +304,15 @@ public final class Background {
                         return true;
                     }
                 } else if (now == RUNNING || now == RUNNING_URGENT) {
-                    if (state.compareAndSet(now, ABANDONED)) {
-                        return false;
+                    // set before abandoning, so the thread running the work sees it once it
+                    // ends; the lock keeps a losing concurrent discard from overwriting it.
+                    synchronized (this) {
+                        if (state.get() == now) {
+                            this.cleanup = cleanup;
+                            if (state.compareAndSet(now, ABANDONED)) {
+                                return false;
+                            }
+                        }
                     }
                 } else if (now == DONE) {
                     if (state.compareAndSet(DONE, DISCARDED)) {

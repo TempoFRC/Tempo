@@ -2,7 +2,7 @@ import { DEFAULT_LIMITS, calculatedPathLimits, defaultPathLimits, migrateDefault
 import { useRobotStore } from "../robot/robotStore";
 import { createQuantizedStore } from "../../units/quantizedStore";
 import type { Lang } from "../../planner/types";
-import { DEFAULT_WPILIB_YEAR, asWpilibYear, type WpilibYear } from "../../code/wpilibNames";
+import { DEFAULT_COMMANDS_VERSION, DEFAULT_WPILIB_YEAR, asCommandsVersion, asWpilibYear, type CommandsVersion, type WpilibYear } from "../../code/wpilibNames";
 import { APP_THEME_ID, applyTheme } from "../../styles/themes";
 import { APP_UI_FONT, applyUiFont } from "../../styles/fonts";
 import { loadPersisted, persistChecked, save, savePreferences } from "../../workspace/persist";
@@ -31,6 +31,8 @@ export interface Settings extends DisplayUnits {
   defaultLang: Lang;
   /** which WPILib the generated robot code has to compile against; 2027 renamed every package. */
   wpilibYear: WpilibYear;
+  /** the command framework a Java robot on WPILib 2027 uses, which the autos' `Command` type follows. */
+  commandsVersion: CommandsVersion;
   robotUnits: RobotUnits;
   defaultFieldFocus: FieldFocus;
   homeLayout: HomeLayout;
@@ -57,13 +59,21 @@ export interface Settings extends DisplayUnits {
   bothChange: "ask" | "code";
 }
 
+/**
+ * The robot folder settings named before a new install started with none. Every
+ * desktop command refuses a folder that is not a full path, so it never named a
+ * project Tempo read, and a stored copy of it loads as no folder.
+ */
+const PLACEHOLDER_CODEBASE_DIR = "~/FRC/RobotCode-2026/src/main/java";
+
 const DEFAULTS: Settings = {
   team: "10219",
-  codebaseDir: "~/FRC/RobotCode-2026/src/main/java",
+  codebaseDir: "",
   codebaseFile: "",
   robotCode: defaultDestinations(),
   defaultLang: "java",
   wpilibYear: DEFAULT_WPILIB_YEAR,
+  commandsVersion: DEFAULT_COMMANDS_VERSION,
   units: "m",
   robotUnits: "editor",
   massUnit: "kg",
@@ -102,7 +112,7 @@ interface SettingsState extends Settings {
 
 function pick(s: Settings): Settings {
   const { team, codebaseDir, codebaseFile, defaultLang, wpilibYear, units, robotUnits, massUnit, angularUnit, defaultFieldFocus, homeLayout, showFieldOverlays, showLearn, showDonate, checkUpdates, simpleNames, packEditorUnit, theme, uiFont, origin, fieldLen, fieldWid, maxV, maxA, maxC, autoPathLimits, tourSeen, newCodeTracking, bothChange } = s;
-  return { team, codebaseDir, codebaseFile, robotCode: s.robotCode, defaultLang, wpilibYear, units, robotUnits, massUnit, angularUnit, speedUnit: s.speedUnit, accelerationUnit: s.accelerationUnit, defaultFieldFocus, homeLayout, showFieldOverlays, showLearn, showDonate, checkUpdates, simpleNames, packEditorUnit, theme, uiFont, origin, fieldLen, fieldWid, maxV, maxA, maxC, autoPathLimits, tourSeen, newCodeTracking, bothChange };
+  return { team, codebaseDir, codebaseFile, robotCode: s.robotCode, defaultLang, wpilibYear, commandsVersion: s.commandsVersion, units, robotUnits, massUnit, angularUnit, speedUnit: s.speedUnit, accelerationUnit: s.accelerationUnit, defaultFieldFocus, homeLayout, showFieldOverlays, showLearn, showDonate, checkUpdates, simpleNames, packEditorUnit, theme, uiFont, origin, fieldLen, fieldWid, maxV, maxA, maxC, autoPathLimits, tourSeen, newCodeTracking, bothChange };
 }
 
 /** Display edits preserve the settings snapshot owned by the suspended workspace. */
@@ -157,6 +167,7 @@ export const useSettingsStore = createQuantizedStore<SettingsState>(["fieldLen",
     if ("simpleNames" in next) next.simpleNames = next.simpleNames === true;
     if ("newCodeTracking" in next) next.newCodeTracking = next.newCodeTracking === true;
     if ("bothChange" in next) next.bothChange = next.bothChange === "code" ? "code" : "ask";
+    if ("commandsVersion" in next) next.commandsVersion = asCommandsVersion(next.commandsVersion);
     if ("showFieldOverlays" in next) next.showFieldOverlays = next.showFieldOverlays !== false;
     // the class a block home stores is the one this project's file declares.
     if (next.codebaseDir !== undefined && next.codebaseDir !== get().codebaseDir) {
@@ -176,6 +187,7 @@ export const useSettingsStore = createQuantizedStore<SettingsState>(["fieldLen",
     if (practiceRealm()) { set({ hydrated: true }); return; }
     const stored = await loadPersisted<Partial<Settings>>(KEY, FILE);
     if (practiceRealm()) { set({ hydrated: true }); return; }
+    if (stored?.codebaseDir === PLACEHOLDER_CODEBASE_DIR) stored.codebaseDir = "";
     const preferences = editorUnits({ ...DEFAULTS, ...stored });
     let connections: unknown;
     try { connections = JSON.parse(readPreference(LEGACY_KEY) ?? "{}"); } catch { connections = {}; }
@@ -222,6 +234,7 @@ export const useSettingsStore = createQuantizedStore<SettingsState>(["fieldLen",
       uiFont: APP_UI_FONT,
       // Unsupported saved WPILib years use a supported code-generation target.
       wpilibYear: asWpilibYear(stored?.wpilibYear),
+      commandsVersion: asCommandsVersion(stored?.commandsVersion),
       ...preferences,
       robotUnits: asRobotUnits(stored?.robotUnits, preferences),
       defaultFieldFocus: asFieldFocus(stored?.defaultFieldFocus),

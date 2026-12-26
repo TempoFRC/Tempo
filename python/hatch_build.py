@@ -175,7 +175,8 @@ class CustomBuildHook(BuildHookInterface):
         rows = (package / "packs/manifest.tsv").read_text(encoding="utf-8").splitlines()
         ids = {row.split("\t")[0] for row in rows if row and not row.startswith("#")}
         if any(pack not in ids for pack in defaults.values()) \
-                or any(not (package / f"packs/{pack}.toml").is_file() for pack in ids):
+                or any(not (package / f"packs/{frame}{pack}.toml").is_file()
+                       for pack in ids for frame in ("", "center/")):
             raise ValueError("Bundled pack resources do not match the registry")
         # generated files stay outside the project tree: hatchling adds a
         # force-included source under the root a second time when the output

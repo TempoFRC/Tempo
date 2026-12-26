@@ -379,6 +379,25 @@ describe("typed autoEditorStore", () => {
     useAutoEditorStore.getState().undo();
     expect(useProjectStore.getState().paths[copyId]).toMatchObject({ name: "Collect right" });
   });
+
+  it.each(["deleted on Home", "left in place"] as const)("an undo in another auto leaves a mirrored copy %s as it is", (home) => {
+    const projects = useProjectStore.getState();
+    const original = projects.newPath("Left run");
+    projects.updatePath(original.id, { waypoints: [{ x: 1, y: 1, heading: { fixedRad: 0 } }, { x: 3, y: 1, heading: { fixedRad: 0 } }] });
+    const auto = projects.newAuto("Right side");
+    useAutoEditorStore.getState().loadAuto(auto.id);
+    const step = useAutoEditorStore.getState().addComposer(auto.root.id, original.id)!;
+    useAutoEditorStore.getState().flip(null);
+    useAutoEditorStore.getState().save();
+    const copyId = (findNode(useAutoEditorStore.getState().auto!.root as SetlistNode, step) as Extract<SetlistNode, { kind: "composer" }>).composerId;
+    if (home === "deleted on Home") useProjectStore.getState().deletePath(copyId);
+    else useProjectStore.getState().deleteAuto(auto.id);
+    const other = useProjectStore.getState().newAuto("Other");
+    useAutoEditorStore.getState().loadAuto(other.id);
+    useAutoEditorStore.getState().addWait(other.root.id, 1);
+    useAutoEditorStore.getState().undo();
+    expect(useProjectStore.getState().paths[copyId] === undefined).toBe(home === "deleted on Home");
+  });
 });
 
 describe("the selected step and its open drive command", () => {

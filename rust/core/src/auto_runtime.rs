@@ -1208,6 +1208,10 @@ pub struct AutoRuntimeConfig {
     /// start is known. The advice on the route's junctions that reads the
     /// start waits for it ([`AutoRuntime::arrival_diagnostics`]).
     pub start_from_live: bool,
+    /// Search for the curve that drives each run of smooth legs fastest
+    /// (`config.fastestCurves`, true by default, [`crate::shape`]). Where it
+    /// is off, every curve is the stock fit through the waypoints.
+    pub fastest_curves: bool,
     /// The share of each leg's acceleration, centripetal and angular
     /// acceleration limits its plan leaves to feedback (`config.planningMargin`,
     /// in `[0, 1)`, 0 by default): the plan uses the rest, and the command
@@ -1823,6 +1827,7 @@ fn write_plan_inputs(config: &ReplannerConfig, out: &mut dyn std::fmt::Write) ->
         leg_curve_modes,
         boundary_tangents,
         biased_boundaries,
+        curve,
         follower_latency_s,
     } = config;
     write!(
@@ -1831,7 +1836,7 @@ fn write_plan_inputs(config: &ReplannerConfig, out: &mut dyn std::fmt::Write) ->
          {heading:?};{end_position:?};{settings:?};{avoid_zone_mask:?};{custom_obstacles:?};\
          {keep_in:?};{cross_order:?};{terrain_cross_speed_mps:?};{follower_kind:?};{track_m:?};\
          {curve_mode:?};{via_points:?};{via_speed_caps:?};{leg_curve_modes:?};\
-         {boundary_tangents:?};{biased_boundaries:?};{follower_latency_s:?}"
+         {boundary_tangents:?};{biased_boundaries:?};{curve:?};{follower_latency_s:?}"
     )
 }
 
@@ -1909,7 +1914,10 @@ struct LegAsk {
 /// velocity's length first, and on the junction's handle where the robot
 /// would refuse that plan; it takes the first plan unless only the second
 /// is one the robot would take. A leg start whose last plan left on the
-/// junction's handle tries the two in the other order.
+/// junction's handle tries the two in the other order. The plan on the
+/// junction's handle keeps the stock fit where the other is shaped for the
+/// least time ([`crate::shape`]), and leaves on the longer of the two
+/// lengths: a shape's own handle bends the stock fit's start too tightly.
 #[derive(Clone, Copy)]
 struct CoastingAsk {
     /// the coast's field-frame velocity as the plan is asked for, which
@@ -2644,6 +2652,8 @@ struct JunctionPlan {
     plan_lengths: Vec<Option<f64>>,
     geometry: Vec<(usize, [Point2d; 3])>,
     blends: Vec<Option<JunctionBlend>>,
+    /// by group, the tangents its plans take ([`ReplannerConfig::curve`])
+    shapes: Vec<Vec<crate::shape::ShapeKnot>>,
     /// by group, the share of the bias at its start its plans keep, by side
     /// ([`JunctionPreparation::bias_shares`])
     bias_shares: Vec<[f64; 2]>,
@@ -2778,6 +2788,10 @@ impl JunctionWork {
             plan_lengths,
             geometry: routes,
             blends,
+            shapes: configs
+                .into_iter()
+                .map(|config| config.curve.unwrap_or_default())
+                .collect(),
             bias_shares,
             bias_clamped,
         }
@@ -3583,6 +3597,21 @@ struct DriveReach {
     share: f64,
     reach_mps2: f64,
     readings: u32,
+    ramp: RampRead,
+}
+
+/// The readings [`DriveReach`] has taken over the ramp under way.
+#[derive(Debug, Clone, Copy, Default)]
+struct RampRead {
+    /// the clock of the newest reading
+    last_s: f64,
+    /// how many, and the mean of their shares
+    readings: u32,
+    mean: f64,
+    /// one stood apart from the others ([`DriveReach::RAMP_SPREAD`])
+    disturbed: bool,
+    /// the share, reach and count [`DriveReach`] held as the ramp began
+    before: (f64, f64, u32),
 }
 
 impl DriveReach {
@@ -3636,6 +3665,14 @@ impl DriveReach {
     /// mean is not pulled down
     const LEAST_SHARE: f64 = 0.3;
     const MOST_SHARE: f64 = 1.7;
+    /// how far a share, before the range above, may stand from the mean of
+    /// its ramp's before it. A drivetrain short of its commands is short of
+    /// them all along a ramp, and one ramp's readings share most of their
+    /// poses; a robot shoved partway up the ramp reads as the drivetrain it
+    /// is and then, within the loops of the shove, as one held back or thrown
+    /// forward. 2 mm of pose noise on a 7 m/s^2 ramp moves a reading by 0.08,
+    /// a quarter of this, and a 0.1 s lag settling by 0.1 over the ramp
+    const RAMP_SPREAD: f64 = 0.35;
 
     fn reset(&mut self) {
         *self = DriveReach::default();
@@ -3730,8 +3767,11 @@ impl DriveReach {
         if span_s <= 1e-6 {
             return;
         }
-        let share =
-            ((late_mps - early_mps) / (ramp * span_s)).clamp(Self::LEAST_SHARE, Self::MOST_SHARE);
+        let raw = (late_mps - early_mps) / (ramp * span_s);
+        if !self.keeps_to_its_ramp(now_s, raw, loops[0].0 - loops[1].0) {
+            return;
+        }
+        let share = raw.clamp(Self::LEAST_SHARE, Self::MOST_SHARE);
         let asked = ramp.abs();
         if self.readings == 0 {
             self.share = share;
@@ -3741,6 +3781,35 @@ impl DriveReach {
             self.reach_mps2 += Self::WEIGHT * (share * asked - self.reach_mps2);
         }
         self.readings = self.readings.saturating_add(1);
+    }
+
+    /// Whether `share`, read at `now_s` in a loop of `loop_s`, counts: whether
+    /// it and every reading of its ramp before it stand within
+    /// [`Self::RAMP_SPREAD`] of one another. The first that does not takes
+    /// the ramp's readings out of the running means with it, since the ones
+    /// before it already read some of what moved the robot.
+    fn keeps_to_its_ramp(&mut self, now_s: f64, share: f64, loop_s: f64) -> bool {
+        // readings further apart than the loops one of them reads share none
+        // of their poses, so the later one begins a ramp of its own
+        let apart_s = Self::STEADY_LOOPS as f64 * loop_s;
+        if self.ramp.readings == 0 || now_s - self.ramp.last_s > apart_s {
+            self.ramp = RampRead {
+                before: (self.share, self.reach_mps2, self.readings),
+                ..RampRead::default()
+            };
+        }
+        self.ramp.last_s = now_s;
+        if self.ramp.disturbed {
+            return false;
+        }
+        if self.ramp.readings > 0 && (share - self.ramp.mean).abs() > Self::RAMP_SPREAD {
+            self.ramp.disturbed = true;
+            (self.share, self.reach_mps2, self.readings) = self.ramp.before;
+            return false;
+        }
+        self.ramp.readings += 1;
+        self.ramp.mean += (share - self.ramp.mean) / f64::from(self.ramp.readings);
+        true
     }
 
     /// The acceleration (m/s^2) the drivetrain reaches, once enough loops
@@ -3794,6 +3863,9 @@ pub struct AutoRuntime {
     // routed neighbors at split planning boundaries, prepared once per route.
     junction_geometry: Vec<Option<[Point2d; 3]>>,
     junction_blends: Vec<Option<JunctionBlend>>,
+    /// by the first leg of each planning group, the tangents its plans take
+    /// ([`ReplannerConfig::curve`]), empty where its route is not shaped
+    group_shapes: Vec<Vec<crate::shape::ShapeKnot>>,
     /// where the negotiation of the route's smooth junctions stands
     /// ([`Self::junctions_settled`])
     junctions: Junctions,
@@ -4035,6 +4107,9 @@ pub struct AutoRuntime {
     /// The last step of the clock from one tick to the next, the host's
     /// loop period: the nominal 20 ms until two ticks have run.
     loop_step_s: f64,
+    /// Last tick without a pose. The interval up to the next tick, even
+    /// one with a pose, is held time for the progress watchdogs.
+    progress_held_s: Option<f64>,
     /// Leg-settle watchdog state (see `SETTLE_NO_IMPROVEMENT_S`). All three are
     /// NaN whenever the current leg's clock has not yet expired; the first tick
     /// it does, they arm. Cleared at every leg handoff and whenever a replan
@@ -4404,6 +4479,7 @@ impl AutoRuntime {
             start_pose,
             junction_geometry: vec![None; segments.len()],
             junction_blends: vec![None; segments.len()],
+            group_shapes: vec![Vec::new(); segments.len()],
             junctions: Junctions::Settled,
             later_junctions: Junctions::Settled,
             later_from: segments.len(),
@@ -4495,6 +4571,7 @@ impl AutoRuntime {
             last_clock_s: f64::NAN,
             last_tick_s: f64::NAN,
             loop_step_s: crate::replanner::NOMINAL_TICK_S,
+            progress_held_s: None,
             settle_started_s: f64::NAN,
             settle_best_error_m: f64::NAN,
             settle_improved_s: f64::NAN,
@@ -6971,6 +7048,24 @@ impl AutoRuntime {
         out
     }
 
+    /// The trajectory of the active leg and of each planned one after it, in
+    /// drive order.
+    #[doc(hidden)]
+    pub fn planned_trajectories(&self) -> Vec<&crate::trajectory::Trajectory> {
+        let mut out: Vec<_> = self
+            .replanner()
+            .into_iter()
+            .map(Replanner::follower_trajectory)
+            .collect();
+        let mut g = self.next_group_start(self.group_start_index);
+        while g < self.segments.len() {
+            let Some(plan) = self.preplan(g) else { break };
+            out.push(plan.follower_trajectory());
+            g = self.next_group_start(g);
+        }
+        out
+    }
+
     /// Visit only the requested prefix of the active or prepared first path.
     pub(crate) fn planned_poses_prefix(
         &self,
@@ -8187,6 +8282,9 @@ impl AutoRuntime {
         // clock, so the auto's timers count a loss of any length in real
         // time.
         self.observe_clock(now_s, true);
+        if let Some(held_s) = self.progress_held_s.take() {
+            self.shift_progress_watchdogs(now_s - held_s);
+        }
         // the auto clock starts at the first tick, with a pose or without
         // one, so `matchTime` counts from the auto's start however late the
         // first pose arrives.
@@ -8197,6 +8295,7 @@ impl AutoRuntime {
             || !current_pose.y_m.is_finite()
             || !current_pose.theta_rad.is_finite()
         {
+            self.progress_held_s = Some(now_s);
             self.tick_without_pose(now_s);
             return AutoTick::Command(ChassisSpeeds::ZERO);
         }
@@ -8480,15 +8579,10 @@ impl AutoRuntime {
             }
         }
         self.segment_start_time_s += offset_s;
-        self.settle_started_s += offset_s;
-        self.settle_improved_s += offset_s;
-        if let Some((_, since_s)) = &mut self.heading_stall_window {
-            *since_s += offset_s;
+        if let Some(held_s) = &mut self.progress_held_s {
+            *held_s += offset_s;
         }
-        if let Some((_, _, moved_s, _, turned_s)) = &mut self.host_progress {
-            *moved_s += offset_s;
-            *turned_s += offset_s;
-        }
+        self.shift_progress_watchdogs(offset_s);
         self.wait_end_time_s += offset_s;
         self.aim_state.rebase_time(offset_s);
         self.last_replan_at_s += offset_s;
@@ -8517,6 +8611,20 @@ impl AutoRuntime {
         if let Some((_, _, built_s, plan)) = &mut self.probe_plan {
             *built_s += offset_s;
             plan.shift_clock(offset_s);
+        }
+    }
+
+    /// The watchdogs count time with a pose. A clock jump moves their
+    /// timestamps along with the route's; a pose loss moves only theirs.
+    fn shift_progress_watchdogs(&mut self, offset_s: f64) {
+        self.settle_started_s += offset_s;
+        self.settle_improved_s += offset_s;
+        if let Some((_, since_s)) = &mut self.heading_stall_window {
+            *since_s += offset_s;
+        }
+        if let Some((_, _, moved_s, _, turned_s)) = &mut self.host_progress {
+            *moved_s += offset_s;
+            *turned_s += offset_s;
         }
     }
 
@@ -8650,7 +8758,12 @@ impl AutoRuntime {
                 match replanner {
                     Some((r, built_from)) => self.install_drive(r, built_from, now_s),
                     None => {
-                        match self.build_runtime_plan(index, &mut plan_config, drive_start, now_s) {
+                        let mut planned =
+                            self.build_runtime_plan(index, &mut plan_config, drive_start, now_s);
+                        if planned.is_none() && self.split_group(index) {
+                            planned = self.build_first_leg_alone(index, drive_start, now_s);
+                        }
+                        match planned {
                             Some(r) => self.install_drive(Box::new(r), drive_start, now_s),
                             None => {
                                 // path no longer exists (robot bumped into an
@@ -8883,13 +8996,9 @@ impl AutoRuntime {
         if let Some((index, since_s)) = self.hold_began.take() {
             self.note_hold(index, since_s, now_s);
         }
-        if let (Some(_), Some((velocity, at_s))) = (self.coast.take(), self.last_linear_command) {
-            // the first commands after a coast ramp from the last held one
-            // at the leg's acceleration
-            if let Some(r) = self.current_drive.as_deref_mut() {
-                r.begin_departure_ramp(velocity, at_s);
-            }
-        }
+        // the first commands after a coast step on from the last held one within
+        // the leg's limits ([`Self::limit_output`])
+        self.coast = None;
         // the give-up clock counts the time the leg held for its plan
         self.give_up_offset_s = self.held_s_this_leg;
         self.active_plan_start = Some(built_from);
@@ -9644,7 +9753,16 @@ impl AutoRuntime {
                 config.biased_boundaries[0] = false;
                 (config, start)
             }
-            Some(coast) => self.params_at(index, coast.stop_pose(now_s, pose)),
+            Some(coast) => {
+                // the robot is not carried into this leg, so its plan leaves
+                // from rest where the coast stops, whatever speed the leg's
+                // junction carries: a plan leaving at that speed asks the
+                // stopped robot for a step no loop of acceleration reaches,
+                // and the coast would refuse it every time it was made
+                let (mut config, start) = self.params_at(index, coast.stop_pose(now_s, pose));
+                config.constraints.start_velocity_mps = 0.0;
+                (config, start)
+            }
             None => self.params_at(index, pose),
         };
         if config.heading.max_angular_acceleration_rad_s2.is_finite() {
@@ -9654,6 +9772,20 @@ impl AutoRuntime {
             );
         }
         (config, start)
+    }
+
+    /// Whether the robot at `pose` moves 90 degrees or more off the way
+    /// `config`'s plan leaves at speed, as one that comes back to a waypoint
+    /// it was knocked past does. None of its speed carries onto that plan
+    /// ([`turn_carry`]), so a plan leaving at speed runs away from it while
+    /// it turns round.
+    fn moves_against(&self, config: &ReplannerConfig, pose: Pose2d) -> bool {
+        let (Some(way), Some((vx, vy))) = (config.boundary_tangents[0], self.robot_velocity(pose))
+        else {
+            return false;
+        };
+        let step = config.constraints.max_acceleration_mps2 * crate::replanner::NOMINAL_TICK_S;
+        vx.hypot_p(vy) > step && vx * way.dx_m + vy * way.dy_m <= 0.0
     }
 
     /// Whether leg `index` plans from the route's authored start whatever the
@@ -9670,7 +9802,11 @@ impl AutoRuntime {
         if self.fixed_start(index) {
             self.compute_plan_params(index, self.start_pose)
         } else {
-            self.plan_params_from(index, pose)
+            let (mut config, start) = self.plan_params_from(index, pose);
+            if self.moves_against(&config, pose) {
+                config.constraints.start_velocity_mps = 0.0;
+            }
+            (config, start)
         }
     }
 
@@ -10398,12 +10534,7 @@ impl AutoRuntime {
                 } else {
                     from
                 };
-                if self.uses_live_heading_start(index)
-                    || self.follows_chosen_turn(index)
-                    || self.faces_its_path(index)
-                {
-                    config.heading.start_heading_rad = from.theta_rad;
-                }
+                self.face_as_the_robot(index, &mut config, from);
                 (config, from)
             }
         };
@@ -10441,7 +10572,9 @@ impl AutoRuntime {
     }
 
     /// Take leg `index`'s plan from blocking-done, made from `start` at
-    /// `built_s`: drive it, or skip the leg when it found no route.
+    /// `built_s`: drive it, or skip the leg when it found no route. A group of
+    /// several legs with no route is split ([`Self::split_group`]), and its
+    /// first leg asks for a plan of its own from where the robot is.
     fn install_landed(
         &mut self,
         index: usize,
@@ -10454,6 +10587,10 @@ impl AutoRuntime {
         let plan = self.choose_landed(plan, built_s, now_s, pose);
         match self.take_leg_plan(index, plan).0 {
             Some(r) => self.robot_install(index, Box::new(r), start, built_s, now_s),
+            None if self.split_group(index) => {
+                self.discard_preplan(index);
+                self.robot_install_plan(index, None, pose, now_s);
+            }
             None => {
                 self.skip_unplannable_leg(index);
                 self.transition_to_post_blocking();
@@ -10535,10 +10672,10 @@ impl AutoRuntime {
     /// ellipse from the last command, and its reference stands
     /// within the route's default arrival tolerance of the robot (at most
     /// the look-ahead reuse tolerance), where the robot would count as
-    /// arrived. The follower's gain does not narrow it: the take starts the
-    /// departure ramp ([`Replanner::begin_departure_ramp`]), which moves the
-    /// first commands from the last held one within the same ellipse, so
-    /// the position term on the offset cannot step the command. A moving
+    /// arrived. The follower's gain does not narrow it: the first commands
+    /// step from the last held one within the leg's limits
+    /// ([`Self::limit_output`]), so the position term on the offset cannot
+    /// step the command. A moving
     /// reference may start up to one loop later where both bounds still hold.
     fn coast_takes(&self, r: &mut Replanner, now_s: f64, pose: Pose2d) -> bool {
         #[cfg(test)]
@@ -11408,14 +11545,45 @@ impl AutoRuntime {
         replanner
     }
 
+    /// Leg `index`'s plan from `start`, where the robot stands, at `now_s`,
+    /// once its group has been split ([`Self::split_group`]), entered at the
+    /// turn rate the robot has.
+    fn build_first_leg_alone(
+        &mut self,
+        index: usize,
+        start: Pose2d,
+        now_s: f64,
+    ) -> Option<Replanner> {
+        let (mut config, _) = self.params_at(index, start);
+        self.face_as_the_robot(index, &mut config, start);
+        if config.heading.max_angular_acceleration_rad_s2.is_finite() {
+            config.heading.initial_angular_velocity_rad_s =
+                self.entry_angular_rate(config.heading.max_angular_velocity_rad_s);
+        }
+        self.build_runtime_plan(index, &mut config, start, now_s)
+    }
+
+    /// Start `config`, leg `index`'s plan, at the heading of a robot at
+    /// `pose`, for a leg whose plan reads it.
+    fn face_as_the_robot(&self, index: usize, config: &mut ReplannerConfig, pose: Pose2d) {
+        if self.uses_live_heading_start(index)
+            || self.follows_chosen_turn(index)
+            || self.faces_its_path(index)
+        {
+            config.heading.start_heading_rad = pose.theta_rad;
+        }
+    }
+
     /// Split the planning group that starts at leg `g` into its legs, each
     /// planned alone, once the plan of the whole group found no route: the
     /// legs with a route then drive, and a leg skipped for having none is the
     /// one whose waypoint cannot be reached. The legs meet at rest, since the
     /// one plan that carried the robot through their waypoints is gone.
     /// Returns false for a group of one leg, which has nothing to fall back
-    /// on. The group is not driving: it is split as its first leg starts, or
-    /// by the warm-up before the auto does.
+    /// on. The group is not driving: it is split as its first leg starts, at
+    /// blocking-done where the plan from the robot's own heading and turn
+    /// rate loses the route the trial plan had, or by the warm-up before the
+    /// auto starts.
     fn split_group(&mut self, g: usize) -> bool {
         let end = self.group_end[g];
         if end == g {
@@ -14277,8 +14445,18 @@ impl AutoRuntime {
                 start_bias.is_some() && !self.bias_clamped[group_start][BIAS_LEAVING],
                 end_bias.is_some() && !self.bias_clamped[group_end + 1][BIAS_ARRIVING],
             ],
+            curve: self
+                .config
+                .fastest_curves
+                .then(|| self.group_shapes[group_start].clone()),
             follower_latency_s: self.config.follower_latency_s,
         };
+        if let Some(last) = config.curve.as_ref().and_then(|curve| curve.last()) {
+            // a shaped group ends on its own side's tangent: a blend holds
+            // the leaving side's alone
+            let end = &mut config.boundary_tangents[1];
+            *end = end.map(|_| last.arriving);
+        }
         if let Some(entry) = entry {
             // the robot flows in from the route before: the plan leaves
             // along its velocity at its speed, from the turn rate it has
@@ -14448,9 +14626,12 @@ impl AutoRuntime {
     /// runtime is built: every planning group's config and start, which
     /// boundaries are routed, what decides the speed each boundary carries
     /// before any blend ([`Self::junction_velocity`]) and the speed caps.
-    /// None for a route of one group.
+    /// None for a route of one group with no curve to shape
+    /// ([`Self::shapes_lone_group`]).
     fn junction_work(&self) -> Option<JunctionWork> {
-        if self.segments.is_empty() || self.group_end[0] + 1 == self.segments.len() {
+        if self.segments.is_empty()
+            || (self.group_end[0] + 1 == self.segments.len() && !self.shapes_lone_group())
+        {
             return None;
         }
         let mut groups = Vec::new();
@@ -14557,6 +14738,18 @@ impl AutoRuntime {
             entries,
             boundary_blend: false,
         })
+    }
+
+    /// Whether a route of one planning group has a curve to shape
+    /// ([`shape_routes`]): it passes a waypoint, or more than a clear straight
+    /// line leads to its end.
+    fn shapes_lone_group(&self) -> bool {
+        if !self.config.fastest_curves {
+            return false;
+        }
+        let (config, from) = self.compute_plan_params(0, self.start_pose);
+        let from = Point2d::new(from.x_m, from.y_m);
+        !crate::clearance_margin::direct_has_margin(&config, from, 0)
     }
 
     /// How the plan of the group at `g` starts from the end of the plan of
@@ -14827,13 +15020,15 @@ impl AutoRuntime {
             self.junction_geometry[index] = Some(geometry);
         }
         let mut index = plan.first_leg;
-        for ((blend, share), clamped) in plan
+        for (((blend, shape), share), clamped) in plan
             .blends
             .into_iter()
+            .zip(plan.shapes)
             .zip(plan.bias_shares)
             .zip(plan.bias_clamped)
         {
             self.junction_blends[index] = blend;
+            self.group_shapes[index] = shape;
             if share.iter().all(|share| *share <= 0.0) {
                 self.drop_bias(index, false);
             } else {
@@ -16900,10 +17095,19 @@ fn plan_leg(
             // only where the robot would refuse the first
             let other = coasting.map(|coasting| {
                 let mut other = config.clone();
-                if coasting.handle_first {
-                    config.boundary_tangents[0] = Some(coasting.on_handle());
+                let on_handle = if coasting.handle_first {
+                    &mut config
                 } else {
-                    other.boundary_tangents[0] = Some(coasting.on_handle());
+                    &mut other
+                };
+                on_handle.boundary_tangents[0] = Some(coasting.on_handle());
+                if let Some(curve) = &mut on_handle.curve {
+                    curve.clear();
+                    // the junction's handle was then made for the shape
+                    let velocity = coasting.velocity;
+                    if velocity.magnitude() > coasting.handle_m {
+                        on_handle.boundary_tangents[0] = Some(velocity);
+                    }
                 }
                 other
             });
@@ -16951,6 +17155,29 @@ fn plan_leg(
             first
         }
     };
+    // a robot still turning where it stands can sweep into what it stands
+    // beside, and no plan carries it out of that turn; it sheds the rate
+    // there whether or not the leg drives, so the leg is planned as from
+    // rest and its heading feedback takes the rate out
+    if replanner.is_none()
+        && entry.is_none()
+        && config.constraints.start_velocity_mps <= 1e-9
+        && config.heading.initial_angular_velocity_rad_s != 0.0
+        && config.heading.max_angular_acceleration_rad_s2.is_finite()
+    {
+        crate::worker_pool::stop_if_cancelled();
+        config.heading.initial_angular_velocity_rad_s = 0.0;
+        replanner = attempt(
+            &mut config,
+            None,
+            biased,
+            (
+                &mut exit_speed,
+                &mut stopped,
+                (&mut bias_shares, &mut bias_clamped),
+            ),
+        );
+    }
     if certify_heading {
         if let Some(plan) = &mut replanner {
             plan.prepare_heading_reuse();
@@ -18346,6 +18573,19 @@ pub const JUNCTION_REVERSAL_COS: f64 = -0.996;
 /// through it halves its shared tangent before it stops.
 const TANGENT_SHRINKS: u32 = 2;
 
+/// How many times a junction whose plans collide halves its shared tangent
+/// before it stops.
+const TANGENT_SCALES: u8 = 3;
+
+/// The passes of one round of comparisons a junction's speed falls in before
+/// each further fall is doubled.
+const SLOW_FALLS: u32 = 3;
+
+/// How much longer than the plans through a junction the least time of the
+/// plans to and from rest there has to be for them not to be made: a profile
+/// on a sampled curve can come this much under the continuous one.
+const LEAST_TIME_SLACK: f64 = 0.01;
+
 /// Whether the corner at `corner`, between the chord arriving from `before`
 /// and the chord leaving for `next`, reverses the robot's travel: a turn
 /// sharper than [`JUNCTION_REVERSAL_COS`], or a degenerate chord (under
@@ -18673,7 +18913,7 @@ fn prepare_junction_blends_with_geometry(
     cache: Option<&crate::pathfinding::PlanGraphCache>,
     geometry: Option<&[Option<[Point2d; 3]>]>,
 ) -> (Vec<Option<JunctionBlend>>, BiasOutcomes, Vec<Option<f64>>) {
-    if configs.len() < 2 || starts.len() != configs.len() || speed_caps.len() != configs.len() {
+    if configs.is_empty() || starts.len() != configs.len() || speed_caps.len() != configs.len() {
         return (
             vec![None; configs.len()],
             (
@@ -18783,6 +19023,21 @@ fn prepare_junctions<T, B>(
     let mut bias_shares = vec![[1.0; 2]; configs.len()];
     let mut bias_clamped = vec![[false; 2]; configs.len()];
     let mut bias_reasons = vec![[None, None]; configs.len()];
+    for config in configs.iter_mut() {
+        config.curve = config.curve.is_some().then(Vec::new);
+    }
+    if configs.len() == 1 && starts.len() == 1 {
+        shape_routes(
+            configs,
+            starts,
+            &mut [None],
+            &mut [None],
+            &mut plans,
+            cache,
+            &mut plan,
+        )?;
+        plans[0] = None;
+    }
     if configs.len() < 2 || starts.len() != configs.len() || speed_caps.len() != configs.len() {
         return ControlFlow::Continue(JunctionPreparation {
             blends,
@@ -18936,6 +19191,28 @@ fn prepare_junctions<T, B>(
         });
     }
 
+    // the tangent each junction takes where its shape does not hold
+    let mut unshaped: Vec<_> = blends
+        .iter()
+        .map(|blend| blend.and_then(|blend| blend.tangent))
+        .collect();
+    // by config, how its plan starts from the end of the plan before it
+    let mut entries: Vec<Option<EntryHeading>> = entries.to_vec();
+    entries.resize(configs.len(), None);
+    shape_routes(
+        configs,
+        starts,
+        &mut blends,
+        &mut entries,
+        &mut plans,
+        cache,
+        &mut plan,
+    )?;
+    // by junction, whether its tangent is its shape's
+    let mut shaped: Vec<bool> = (0..configs.len())
+        .map(|i| i > 0 && (configs[i - 1].curved() || configs[i].curved()))
+        .collect();
+
     // by junction, the speed it starts negotiating from
     let mut first_caps = caps.clone();
     let mut dirty = vec![false; configs.len()];
@@ -18943,8 +19220,8 @@ fn prepare_junctions<T, B>(
     for i in 1..configs.len() {
         // a bias is kept only once the plans on both sides of it are made
         if caps[i] > 0.0 || unbiased[i].is_some() {
-            dirty[i - 1] = true;
-            dirty[i] = true;
+            dirty[i - 1] = plans[i - 1].is_none();
+            dirty[i] = plans[i].is_none();
         }
     }
     // each decreasing boundary cap can propagate across the connected plans.
@@ -18957,9 +19234,6 @@ fn prepare_junctions<T, B>(
     let window = configs.len().saturating_add(bias_passes);
     // whether the start bias is still in the first plan, whole or shortened
     let mut start_kept = start_bias.is_some();
-    // by config, how its plan starts from the end of the plan before it
-    let mut entries: Vec<Option<EntryHeading>> = entries.to_vec();
-    entries.resize(configs.len(), None);
     // passes since the comparisons last changed a junction, and the rounds
     // of comparisons that have: each round restarts the window. A junction
     // changes by comparison at most `TANGENT_SHRINKS + 1` times, sets its
@@ -18970,7 +19244,13 @@ fn prepare_junctions<T, B>(
     let mut pass = 0;
     let mut rounds = 0;
     let most_rounds = (TANGENT_SHRINKS as usize + 4) * configs.len();
-    while pass < window.saturating_add(8) {
+    // by junction, the passes of this round its speed fell in
+    let mut falls = vec![0_u32; configs.len()];
+    // past the window each pass that changes a speed stops its junction, so
+    // the passes that plan those stops are bounded by the junctions
+    while pass < window.saturating_add(8)
+        || (dirty.contains(&true) && pass < window.saturating_add(8 + configs.len()))
+    {
         for i in 0..configs.len() {
             if let (Some(entry), Some(Some((before, _)))) =
                 (entries[i].as_mut(), i.checked_sub(1).map(|k| &plans[k]))
@@ -19066,6 +19346,7 @@ fn prepare_junctions<T, B>(
                         plans_tangent(left, right, starts[i - 1], configs[i].end_position)
                     {
                         blend.tangent = Some(tangent);
+                        unshaped[i] = Some(tangent);
                         configs[i - 1].boundary_tangents[1] = Some(tangent);
                         configs[i].boundary_tangents[0] = Some(tangent);
                         caps[i] = speed_caps[i]
@@ -19142,8 +19423,31 @@ fn prepare_junctions<T, B>(
                 dirty[i] = true;
                 changed = true;
             } else if let Some(tangent) = blend.tangent {
-                scales[i] += 1;
-                blend.tangent = (scales[i] < 4).then_some(tangent.scale(0.5));
+                blend.tangent = if std::mem::take(&mut shaped[i]) {
+                    // a shape that collides gives way to the stock tangent
+                    // before any shorter one
+                    unshape(configs, i);
+                    unshaped[i]
+                } else {
+                    // a leg that collides through the shortest tangent too is
+                    // not planned through those between
+                    if scales[i] == 0 {
+                        for (k, end) in [(i - 1, 1), (i, 0)] {
+                            if plans[k].is_some() || !blame[k][end] {
+                                continue;
+                            }
+                            let mut probe = configs[k].clone();
+                            probe.boundary_tangents[end] =
+                                Some(tangent.scale(0.5_f64.powi(i32::from(TANGENT_SCALES))));
+                            if plan(&probe, starts[k])?.is_none() {
+                                scales[i] = TANGENT_SCALES;
+                                break;
+                            }
+                        }
+                    }
+                    scales[i] += 1;
+                    (scales[i] <= TANGENT_SCALES).then_some(tangent.scale(0.5))
+                };
                 configs[i - 1].boundary_tangents[1] = blend.tangent;
                 configs[i].boundary_tangents[0] = blend.tangent;
                 if blend.tangent.is_none() {
@@ -19159,6 +19463,13 @@ fn prepare_junctions<T, B>(
                 speed = 0.0;
             }
             if (caps[i] - speed).abs() > 1e-8 {
+                falls[i] += 1;
+                if falls[i] >= SLOW_FALLS {
+                    // two junctions a leg joins can lower each other by ever
+                    // smaller steps, each a plan of three legs: a longer step
+                    // settles them in a few
+                    speed = (speed - (caps[i] - speed)).max(0.0);
+                }
                 caps[i] = speed;
                 configs[i - 1].constraints.end_velocity_mps = speed;
                 configs[i].constraints.start_velocity_mps = speed;
@@ -19200,11 +19511,16 @@ fn prepare_junctions<T, B>(
                     // an obstacle between its samples is a collision: the
                     // tangent shortens, as for a fit that collides, and goes
                     // with the junction's speed after the last
-                    scales[i] += 1;
-                    blend.tangent = blend
-                        .tangent
-                        .filter(|_| scales[i] < 4)
-                        .map(|tangent| tangent.scale(0.5));
+                    if std::mem::take(&mut shaped[i]) {
+                        unshape(configs, i);
+                        blend.tangent = unshaped[i];
+                    } else {
+                        scales[i] += 1;
+                        blend.tangent = blend
+                            .tangent
+                            .filter(|_| scales[i] <= TANGENT_SCALES)
+                            .map(|tangent| tangent.scale(0.5));
+                    }
                     configs[i - 1].boundary_tangents[1] = blend.tangent;
                     configs[i].boundary_tangents[0] = blend.tangent;
                     if blend.tangent.is_some() {
@@ -19222,20 +19538,36 @@ fn prepare_junctions<T, B>(
                     continue;
                 }
                 let flowing = left.duration_s() + right.duration_s();
+                // no plan to and from rest is made where even straight lines
+                // between the route's points would take longer
+                let least = [
+                    least_time_s(&configs[i - 1], starts[i - 1], [None, Some(0.0)]),
+                    least_time_s(&configs[i], starts[i], [Some(0.0), None]),
+                ];
+                let beaten = |least_s: f64| least_s > flowing * (1.0 + LEAST_TIME_SLACK);
+                if beaten(least[0] + least[1]) {
+                    continue;
+                }
                 let mut arriving = configs[i - 1].clone();
                 arriving.boundary_tangents[1] = None;
                 arriving.biased_boundaries[1] = false;
+                arriving.curve = arriving.curve.map(|_| Vec::new());
                 arriving.constraints.end_velocity_mps = 0.0;
                 let mut leaving = configs[i].clone();
                 leaving.boundary_tangents[0] = None;
                 leaving.biased_boundaries[0] = false;
+                leaving.curve = leaving.curve.map(|_| Vec::new());
                 leaving.constraints.start_velocity_mps = 0.0;
                 // plans to and from rest that enter an obstacle between their
                 // samples are no alternative ([`plan_touches`])
-                let stopping = match (plan(&arriving, starts[i - 1])?, plan(&leaving, starts[i])?) {
-                    (Some((into, _)), Some((out, _)))
-                        if !plan_touches(&arriving, &into) && !plan_touches(&leaving, &out) =>
-                    {
+                let into = plan(&arriving, starts[i - 1])?
+                    .filter(|(into, _)| !beaten(into.duration_s() + least[1]))
+                    .filter(|(into, _)| !plan_touches(&arriving, into));
+                let Some((into, _)) = into else {
+                    continue;
+                };
+                let stopping = match plan(&leaving, starts[i])? {
+                    Some((out, _)) if !plan_touches(&leaving, &out) => {
                         into.duration_s() + out.duration_s()
                     }
                     _ => f64::INFINITY,
@@ -19255,11 +19587,26 @@ fn prepare_junctions<T, B>(
                     if stopping >= flowing {
                         continue;
                     }
-                    shrinks[i] += 1;
-                    blend.tangent = blend
-                        .tangent
-                        .filter(|_| shrinks[i] <= TANGENT_SHRINKS)
-                        .map(|tangent| tangent.scale(0.5));
+                    {
+                        let mut tangent = blend.tangent;
+                        let unshapes = std::mem::take(&mut shaped[i]);
+                        if unshapes {
+                            unshape(configs, i);
+                            tangent = unshaped[i];
+                        }
+                        // the stock tangent is no faster than the shape's
+                        // that a stop just beat. One drawn from the plans is
+                        // no shape's: the stop beat the curve past it, so it
+                        // is tried whole without that curve
+                        let drawn = unshapes && tangent.is_some() && tangent == blend.tangent;
+                        if !drawn {
+                            shrinks[i] += 1;
+                            tangent = tangent
+                                .filter(|_| shrinks[i] <= TANGENT_SHRINKS)
+                                .map(|tangent| tangent.scale(0.5));
+                        }
+                        blend.tangent = tangent;
+                    }
                     configs[i - 1].boundary_tangents[1] = blend.tangent;
                     configs[i].boundary_tangents[0] = blend.tangent;
                     caps[i] = if blend.tangent.is_some() {
@@ -19291,7 +19638,11 @@ fn prepare_junctions<T, B>(
                         if restores {
                             restored[n] = true;
                             neighbour.tangent = parked[n].take();
-                            configs[n - 1].boundary_tangents[1] = neighbour.tangent;
+                            let shape = configs[n - 1].curve.as_ref();
+                            configs[n - 1].boundary_tangents[1] = shape
+                                .and_then(|curve| curve.last())
+                                .map(|knot| knot.arriving)
+                                .or(neighbour.tangent);
                             configs[n].boundary_tangents[0] = neighbour.tangent;
                         }
                         caps[n] = first_caps[n];
@@ -19307,6 +19658,7 @@ fn prepare_junctions<T, B>(
             if changed {
                 rounds += 1;
                 pass = 0;
+                falls.fill(0);
                 continue;
             }
         }
@@ -19332,6 +19684,416 @@ fn prepare_junctions<T, B>(
         bias_clamped,
         bias_reasons,
     })
+}
+
+/// Shape the runs of smooth legs the robot drives through without a stop:
+/// each leg's tangents become the ones that drive its whole run fastest
+/// ([`crate::shape`]) clear of the obstacles beside it, and the junctions
+/// inside a run take them, a tangent each side. A run ends where the robot
+/// stops and at a leg that is straight, biased, crosses terrain, follows a
+/// differential drive or has no route. A run whose curve does not clear the
+/// obstacles keeps the tangents `blends` gives it.
+///
+/// Around an obstacle the search can end on a curve slower than the one the
+/// stock fit draws from the way's own corners. The plans of such a run are
+/// made here and left in `plans`, and where they take longer than the search
+/// expects by [`SLOW_SHAPE`], the stock fit is planned too and the faster kept.
+/// So it is for every run whose shape stops to turn back inside a leg.
+fn shape_routes<P, B>(
+    configs: &mut [ReplannerConfig],
+    starts: &[Point2d],
+    blends: &mut [Option<JunctionBlend>],
+    entries: &mut [Option<EntryHeading>],
+    plans: &mut [Option<(crate::trajectory::Trajectory, P)>],
+    cache: Option<&crate::pathfinding::PlanGraphCache>,
+    plan: &mut impl FnMut(
+        &ReplannerConfig,
+        Point2d,
+    ) -> ControlFlow<B, Option<(crate::trajectory::Trajectory, P)>>,
+) -> ControlFlow<B, ()> {
+    let shapes = |config: &ReplannerConfig| {
+        config.curve.is_some()
+            && config.follower_kind == FollowerKind::Trajectory
+            && config.curve_mode == SegmentMode::Smooth
+            && config
+                .leg_curve_modes
+                .iter()
+                .all(|mode| *mode == SegmentMode::Smooth)
+            && config.cross_order.is_empty()
+            && config.biased_boundaries == [false; 2]
+    };
+    let flows = |i: usize, blends: &[Option<JunctionBlend>]| {
+        blends[i].filter(|blend| blend.speed_mps > 0.0 && blend.tangent.is_some())
+    };
+    // a robot flowing in leaves along its own motion, which is known only as
+    // it arrives: the run is shaped as from rest, ahead of time, and its plan
+    // takes the motion's tangent in place of the first
+    let flows_in = configs
+        .first()
+        .is_some_and(|config| config.constraints.start_velocity_mps > 0.0);
+    // a route's end at rest takes a tangent from a bias alone, one clamped to
+    // its chord too
+    let last = configs.len() - 1;
+    let biased_end = |i: usize, config: &ReplannerConfig| {
+        let [leaving, arriving] = config.boundary_tangents;
+        (i == 0 && !flows_in && leaving.is_some())
+            || (i == last && config.constraints.end_velocity_mps <= 0.0 && arriving.is_some())
+    };
+    let mut first = 0;
+    while first < configs.len() {
+        // the route of a leg that turns depends on the heading it starts at
+        if let (Some(entry), Some(Some((before, _)))) = (
+            entries[first].as_mut(),
+            first.checked_sub(1).map(|i| &plans[i]),
+        ) {
+            entry.enter(&mut configs[first].heading, before);
+        }
+        let mut routes = Vec::new();
+        let mut end = first;
+        while end < configs.len()
+            && shapes(&configs[end])
+            && !biased_end(end, &configs[end])
+            && (end == first || flows(end, blends).is_some())
+        {
+            // the route the leg's plan asks for, which the cache then holds
+            let route = Replanner::routed_for_its_reach(&configs[end])
+                .and_then(|config| shape_corners(&config, starts[end], cache))
+                .or_else(|| shape_corners(&configs[end], starts[end], cache));
+            let Some(route) = route else {
+                break;
+            };
+            routes.push(route);
+            end += 1;
+        }
+        if routes.is_empty() {
+            first += 1;
+            continue;
+        }
+        // the route's own ends keep the tangent and speed their plans name
+        let edge = |i: usize, point: Point2d| {
+            let (fixed, speed_cap_mps) = if i == 0 && flows_in {
+                (None, 0.0)
+            } else if i == 0 {
+                let config = &configs[0];
+                (
+                    config.boundary_tangents[0],
+                    config.constraints.start_velocity_mps,
+                )
+            } else if i < configs.len() {
+                flows(i, blends).map_or((None, 0.0), |blend| (blend.tangent, blend.speed_mps))
+            } else {
+                let config = &configs[i - 1];
+                (
+                    config.boundary_tangents[1],
+                    config.constraints.end_velocity_mps,
+                )
+            };
+            crate::shape::Knot {
+                point,
+                fixed,
+                speed_cap_mps,
+                added: false,
+            }
+        };
+        let mut knots = vec![edge(first, starts[first])];
+        let mut legs = Vec::new();
+        let mut ways: Vec<&[Point2d]> = Vec::new();
+        // by config of the run, the knot it starts at, and the last one's end
+        let mut bounds = vec![0];
+        for (config, (i, route)) in configs[first..end].iter().zip((first..).zip(&routes)) {
+            let limits = crate::shape::LegLimits {
+                speed_mps: config.constraints.max_velocity_mps,
+                acceleration_mps2: config.constraints.max_acceleration_mps2,
+                centripetal_mps2: config.constraints.max_centripetal_mps2,
+            };
+            for (leg, (way, corners)) in route.iter().enumerate() {
+                knots.extend(corners.iter().map(|&point| crate::shape::Knot {
+                    point,
+                    fixed: None,
+                    speed_cap_mps: f64::INFINITY,
+                    added: true,
+                }));
+                let next = if let Some(&point) = config.via_points.get(leg) {
+                    let cap = config.via_speed_caps.get(leg).copied();
+                    crate::shape::Knot {
+                        point,
+                        fixed: None,
+                        speed_cap_mps: cap.filter(|cap| cap.is_finite()).unwrap_or(f64::INFINITY),
+                        added: false,
+                    }
+                } else if i + 1 < end {
+                    crate::shape::Knot {
+                        point: starts[i + 1],
+                        fixed: None,
+                        speed_cap_mps: blends[i + 1].map_or(0.0, |blend| blend.speed_mps),
+                        added: false,
+                    }
+                } else {
+                    edge(end, config.end_position)
+                };
+                match knots.last_mut() {
+                    // a waypoint on the one before it is one point to shape
+                    Some(last) if crate::geometry::distance(last.point, next.point) <= 1e-3 => {
+                        last.speed_cap_mps = last.speed_cap_mps.min(next.speed_cap_mps);
+                        last.fixed = last.fixed.or(next.fixed);
+                    }
+                    _ => knots.push(next),
+                }
+                legs.resize(knots.len() - 1, limits);
+                ways.resize(knots.len() - 1, way);
+            }
+            bounds.push(knots.len() - 1);
+        }
+        let shape = {
+            let config = &configs[first];
+            let (hard, _) = config
+                .pack
+                .planning_sets(config.alliance, config.avoid_zone_mask, 0);
+            let custom = config.custom_obstacles.iter().filter(|obstacle| {
+                obstacle.alliance == config.alliance
+                    || obstacle.alliance == crate::field::Alliance::Neutral
+            });
+            let radius = config
+                .robot_footprint
+                .as_ref()
+                .map_or(0.0, |footprint| footprint.circumradius_m())
+                .max(config.robot_radius_m);
+            let search = || {
+                let around = crate::shape::Around::new(
+                    &ways,
+                    hard.into_iter()
+                        .chain(custom)
+                        .map(|obstacle| &obstacle.shape),
+                    radius,
+                    config.obstacle_margin_m,
+                    config.pack.coordinate_bounds(),
+                );
+                crate::shape::fastest_tangents(&knots, &legs, &around)
+            };
+            match cache.and_then(crate::pathfinding::PlanGraphCache::plan_reuse) {
+                Some(reuse) => {
+                    let key = crate::plan_reuse::run_words(config, radius, &knots, &legs, &ways);
+                    reuse.shape(key, search)
+                }
+                None => search(),
+            }
+        };
+        let around = knots.iter().any(|knot| knot.added);
+        let turns_back = shape
+            .as_ref()
+            .is_some_and(|(shape, _)| crate::shape::turns_back(shape));
+        // a run that goes round something or turns back is planned to compare
+        // the shape with the stock fit, and one a turning leg follows for the
+        // heading it hands over
+        let handed_over = entries.get(end).is_some_and(Option::is_some);
+        let expected_s = shape.as_ref().map(|(_, expected_s)| *expected_s);
+        let stock = (shape.is_some() && (around || turns_back)).then(|| {
+            (
+                configs[first..end].to_vec(),
+                blends[first..end].to_vec(),
+                entries[first..end].to_vec(),
+            )
+        });
+        if let Some((shape, _)) = shape {
+            for (i, bound) in (first..end).zip(bounds.windows(2)) {
+                let (at, last) = (bound[0], bound[1]);
+                configs[i].curve = Some(shape[at..=last].to_vec());
+                let sides = [shape[at].leaving, shape[last].arriving];
+                let kept = usize::from(i == 0 && flows_in);
+                let tangents = configs[i].boundary_tangents.iter_mut().zip(sides);
+                for (tangent, side) in tangents.skip(kept) {
+                    *tangent = tangent.map(|_| side);
+                }
+                if let Some(blend) = blends[i].as_mut().filter(|_| i > first) {
+                    blend.tangent = Some(shape[at].leaving);
+                }
+            }
+        }
+        if stock.is_some() || handed_over {
+            // each leg enters at the heading the one before it ends at
+            let mut drive = |configs: &mut [ReplannerConfig],
+                             entries: &mut [Option<EntryHeading>]| {
+                let mut made: Vec<Option<(crate::trajectory::Trajectory, P)>> =
+                    Vec::with_capacity(configs.len());
+                for (i, config) in configs.iter_mut().enumerate() {
+                    if let (Some(entry), Some(Some((before, _)))) =
+                        (entries[i].as_mut(), i.checked_sub(1).map(|i| &made[i]))
+                    {
+                        entry.enter(&mut config.heading, before);
+                    }
+                    made.push(plan(config, starts[first + i])?);
+                }
+                ControlFlow::Continue(made)
+            };
+            let time = |made: &[Option<(crate::trajectory::Trajectory, P)>]| {
+                made.iter()
+                    .map(|plan| plan.as_ref().map_or(f64::INFINITY, |(t, _)| t.duration_s()))
+                    .sum::<f64>()
+            };
+            let mut made = drive(&mut configs[first..end], &mut entries[first..end])?;
+            if let (Some((mut stock, stock_blends, mut stock_entries)), Some(expected_s)) =
+                (stock, expected_s)
+            {
+                // plans that take none of the shape are the stock fit's own
+                let same = configs[first..end].iter().zip(&stock).zip(&made).all(
+                    |((shaped, stock), made)| {
+                        shaped.boundary_tangents == stock.boundary_tangents
+                            && made
+                                .as_ref()
+                                .map_or(true, |(plan, _)| !follows(shaped, plan))
+                    },
+                );
+                if same {
+                    configs[first..end].clone_from_slice(&stock);
+                    blends[first..end].copy_from_slice(&stock_blends);
+                } else if turns_back || time(&made) > SLOW_SHAPE * expected_s {
+                    let other = drive(&mut stock, &mut stock_entries)?;
+                    if time(&other) <= time(&made) {
+                        made = other;
+                        configs[first..end].clone_from_slice(&stock);
+                        blends[first..end].copy_from_slice(&stock_blends);
+                        entries[first..end].copy_from_slice(&stock_entries);
+                    }
+                }
+            }
+            for (kept, made) in plans[first..end].iter_mut().zip(made) {
+                *kept = made;
+            }
+        }
+        first = end;
+    }
+    ControlFlow::Continue(())
+}
+
+/// Whether `plan` drives through the points the shape of `config` puts beside
+/// obstacles.
+fn follows(config: &ReplannerConfig, plan: &crate::trajectory::Trajectory) -> bool {
+    let mut samples = plan.artifact_samples().iter();
+    let curve = config.curve.as_deref().unwrap_or_default();
+    curve.iter().filter(|knot| knot.added).all(|knot| {
+        samples.any(|sample| crate::geometry::distance(sample.position, knot.point) < 1e-6)
+    })
+}
+
+/// How much longer than the search expects a shaped run's plans take before
+/// the stock fit is planned beside them. A plan comes slower where it turns
+/// the robot, slows for a tight passage or leaves the shape.
+const SLOW_SHAPE: f64 = 1.05;
+
+/// How far apart two corners of a leg's way lie before its shape takes a point
+/// between them ([`shape_corners`]).
+const LONG_RUN_M: f64 = 1.0;
+
+/// By leg of `config`'s plan from `start`, the planned way around the obstacles
+/// and its corners, one where several lie together, with the points halfway
+/// along its long runs; none without a route.
+fn shape_corners(
+    config: &ReplannerConfig,
+    start: Point2d,
+    cache: Option<&crate::pathfinding::PlanGraphCache>,
+) -> Option<Vec<(Vec<Point2d>, Vec<Point2d>)>> {
+    let sweep =
+        crate::visibility_graph::SweepHeading::for_leg(config.follower_kind, &config.heading);
+    let points: Vec<Point2d> = std::iter::once(start)
+        .chain(config.via_points.iter().copied())
+        .chain(std::iter::once(config.end_position))
+        .collect();
+    // a leg that goes nowhere has no curve
+    points
+        .iter()
+        .any(|&point| crate::geometry::distance(point, start) > 1e-3)
+        .then_some(())?;
+    points
+        .windows(2)
+        .map(|leg| {
+            if crate::geometry::distance(leg[0], leg[1]) <= 1e-3 {
+                return Some((leg.to_vec(), Vec::new()));
+            }
+            let way = crate::pathfinding::find_path_with_footprint_cached(
+                &config.pack,
+                leg[0],
+                leg[1],
+                config.alliance,
+                config.robot_radius_m,
+                config.avoid_zone_mask,
+                0,
+                &config.custom_obstacles,
+                &config.keep_in,
+                config.robot_footprint.as_ref(),
+                &sweep,
+                cache,
+            )?
+            .waypoints;
+            let apart = 0.5 * config.robot_radius_m;
+            let mut corners: Vec<Point2d> = Vec::new();
+            for &corner in way.get(1..way.len().checked_sub(1)?)? {
+                let near = |point: Point2d| crate::geometry::distance(point, corner) < apart;
+                if near(leg[0]) || near(leg[1]) || corners.last().is_some_and(|&last| near(last)) {
+                    continue;
+                }
+                corners.push(corner);
+            }
+            if !corners.is_empty() {
+                // a point halfway along each long run beside a corner lets the
+                // curve go straight there and still turn sharply at the corner
+                let ends = |i: usize| match i.checked_sub(1) {
+                    None => leg[0],
+                    Some(i) => corners.get(i).copied().unwrap_or(leg[1]),
+                };
+                corners = (0..=corners.len())
+                    .flat_map(|i| {
+                        let (from, to) = (ends(i), ends(i + 1));
+                        let halfway =
+                            Point2d::new(0.5 * (from.x_m + to.x_m), 0.5 * (from.y_m + to.y_m));
+                        let long = crate::geometry::distance(from, to) >= LONG_RUN_M;
+                        [(i > 0).then_some(from), long.then_some(halfway)]
+                    })
+                    .flatten()
+                    .collect();
+            }
+            Some((way, corners))
+        })
+        .collect()
+}
+
+/// The least time (s) a plan of `config` from `start` takes: that of the
+/// straight lines through its points at the leg's own speed and acceleration
+/// limits, from and to `ends`' speeds or the config's own where none is given.
+fn least_time_s(config: &ReplannerConfig, start: Point2d, ends: [Option<f64>; 2]) -> f64 {
+    let limits = &config.constraints;
+    let (mut length, mut at) = (0.0, start);
+    for &point in config.via_points.iter().chain([&config.end_position]) {
+        length += crate::geometry::distance(at, point);
+        at = point;
+    }
+    let (top, rate) = (limits.max_velocity_mps, limits.max_acceleration_mps2);
+    let from = ends[0].unwrap_or(limits.start_velocity_mps).min(top);
+    let to = ends[1].unwrap_or(limits.end_velocity_mps).min(top);
+    let peak = (rate * length + 0.5 * (from * from + to * to)).sqrt();
+    let time = if peak <= from.max(to) {
+        length / from.max(to)
+    } else if peak <= top {
+        (2.0 * peak - from - to) / rate
+    } else {
+        (2.0 * top - from - to) / rate + (peak * peak - top * top) / (rate * top)
+    };
+    if time.is_finite() {
+        time
+    } else {
+        0.0
+    }
+}
+
+/// Take the shape out of the plans on both sides of junction `i`. The plan
+/// that leaves it still ends on its shape's tangent, which the next junction's
+/// blend, holding the leaving side's alone, does not name.
+fn unshape(configs: &mut [ReplannerConfig], i: usize) {
+    if let Some(curve) = &mut configs[i - 1].curve {
+        curve.clear();
+    }
+    if let Some(curve) = &mut configs[i].curve {
+        curve.drain(..curve.len().saturating_sub(1));
+    }
 }
 
 /// The sides of junction `i`'s bias whose leg has no plan and whose
@@ -20562,6 +21324,7 @@ fn blank_runtime_config() -> AutoRuntimeConfig {
         plan_wait_s: PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,
@@ -20737,6 +21500,12 @@ fn settings_tail(c: &serde_json::Value, config: &mut AutoRuntimeConfig) -> Resul
         Some(warmup) => warmup
             .as_bool()
             .ok_or("config.warmup: expected true or false")?,
+    };
+    config.fastest_curves = match c.get("fastestCurves") {
+        None | Some(serde_json::Value::Null) => true,
+        Some(fastest) => fastest
+            .as_bool()
+            .ok_or("config.fastestCurves: expected true or false")?,
     };
     config.output_angular_acceleration_rad_s2 = match c.get("outputAngularAccelerationRadS2") {
         None | Some(serde_json::Value::Null) => f64::INFINITY,
@@ -24893,6 +25662,11 @@ mod mixed_curve_tests {
         let mut runtime = runtime();
         JUNCTION_PREPARATION_WORK.with(|work| work.set((0, 0)));
         runtime.prepare_junction_geometry();
+        // the route's one group is shaped, and has no boundary to route
+        assert_eq!(JUNCTION_PREPARATION_WORK.with(|work| work.get()), (1, 0));
+        runtime.config.fastest_curves = false;
+        JUNCTION_PREPARATION_WORK.with(|work| work.set((0, 0)));
+        runtime.prepare_junction_geometry();
         assert_eq!(JUNCTION_PREPARATION_WORK.with(|work| work.get()), (0, 0));
 
         runtime.group_end = vec![0, 1, 2];
@@ -25073,8 +25847,39 @@ mod mixed_curve_tests {
         }
     }
 
+    /// no plan is quicker than the least time of its config, whatever speeds
+    /// it starts and ends with, and on a straight leg the two agree
     #[test]
-    fn exhausted_junction_negotiation_discards_every_prepared_plan() {
+    fn no_plan_is_quicker_than_the_least_time() {
+        let runtime = runtime();
+        let start = Point2d::new(2.0, 2.0);
+        let (config, ..) = runtime.compute_plan_params(0, Pose2d::new(2.0, 2.0, 0.0));
+        for (length, bend) in [(0.3, 0.0), (4.0, 0.0), (9.0, 0.0), (5.0, 1.2)] {
+            for (from, to) in [(0.0, 0.0), (1.5, 0.0), (0.0, 2.0), (1.0, 1.0)] {
+                let mut config = config.clone();
+                config.end_position = Point2d::new(2.0 + length, 2.0);
+                config.via_points = if bend > 0.0 {
+                    vec![Point2d::new(2.0 + 0.5 * length, 2.0 + bend)]
+                } else {
+                    Vec::new()
+                };
+                let least = least_time_s(&config, start, [Some(from), Some(to)]);
+                config.constraints.start_velocity_mps = from;
+                config.constraints.end_velocity_mps = to;
+                assert_eq!(least, least_time_s(&config, start, [None, None]));
+                let plan = Replanner::plan_route_cached(&config, start, None).unwrap();
+                let planned = plan.duration_s();
+                let case = (length, bend, from, to, least, planned);
+                assert!(least <= planned * (1.0 + LEAST_TIME_SLACK), "{case:?}");
+                let reached = (from * from - to * to).abs()
+                    <= 2.0 * config.constraints.max_acceleration_mps2 * length;
+                assert!(bend > 0.0 || !reached || planned < 1.05 * least, "{case:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_leg_that_fails_late_in_the_negotiation_keeps_the_plans_beside_it() {
         let mut runtime = runtime();
         runtime.group_end = vec![0, 1, 2];
         let starts = [
@@ -25106,7 +25911,7 @@ mod mixed_curve_tests {
             Some(&runtime.plan_cache),
             None,
             |config, from| {
-                let late = calls >= 21;
+                let late = calls >= 27;
                 calls += 1;
                 if late && from == starts[1] {
                     return ControlFlow::<std::convert::Infallible, _>::Continue(None);
@@ -25124,17 +25929,12 @@ mod mixed_curve_tests {
             ControlFlow::Continue(prepared) => prepared,
             ControlFlow::Break(never) => match never {},
         };
-        // eleven reconciliation passes of three plans, and the plans to and
-        // from rest that each junction compares once the plans first settle
-        assert_eq!(
-            calls, 41,
-            "every reconciliation pass and comparison must run"
-        );
-        assert!(
-            late_successes > 0,
-            "valid neighboring plans must exist before fallback"
-        );
-        assert!(prepared.plans.iter().all(Option::is_none));
+        // the passes past the last comparison stop the junctions beside the
+        // leg and plan the others from and to rest
+        assert_eq!(calls, 42, "every pass and comparison must run");
+        assert!(late_successes > 0, "the legs beside it must plan again");
+        let planned: Vec<_> = prepared.plans.iter().map(Option::is_some).collect();
+        assert_eq!(planned, [true, false, true]);
         for index in 1..configs.len() {
             assert_eq!(prepared.blends[index].unwrap().speed_mps, 0.0);
             assert_eq!(configs[index - 1].constraints.end_velocity_mps, 0.0);
@@ -26933,6 +27733,28 @@ mod pose_loss_tests {
     }
 
     #[test]
+    fn plan_wait_console_is_opt_in_without_losing_the_warning_event() {
+        use crate::auto_log::{item, WarningCode};
+        use crate::worker_pool::{
+            console_while, said_while, says_warning, DEFAULT_CONSOLE_SILENCED,
+        };
+        for silenced in [DEFAULT_CONSOLE_SILENCED, 0] {
+            let mut runtime = runtime();
+            runtime.set_log_mask(1 << item::WARNINGS);
+            let ((), said) = console_while(false, silenced, || {
+                assert!(says_warning(WarningCode::Arrival));
+                assert!(says_warning(WarningCode::LegGaveUp));
+                said_while(|| runtime.note_hold(0, 1.0, 1.06))
+            });
+            let warnings = runtime.log.warnings();
+            assert_eq!(warnings.len(), 1);
+            assert_eq!(warnings[0].0, WarningCode::PlanWait);
+            assert!(warnings[0].1.contains("leg 1 waited 60 ms"));
+            assert_eq!(said.len(), usize::from(silenced == 0));
+        }
+    }
+
+    #[test]
     fn missed_arrivals_print_once_obey_console_settings_and_keep_warning_events() {
         use crate::auto_log::{item, WarningCode};
         let code = WarningCode::Arrival;
@@ -27145,6 +27967,15 @@ mod robot_mode_tests {
         preplan_ahead: usize,
         edit: impl FnOnce(&mut Vec<AutoSegment>),
     ) -> AutoRuntime {
+        runtime_configured(mode, preplan_ahead, |_, segments| edit(segments))
+    }
+
+    /// [`runtime_unsettled`]'s runtime with its config as `edit` leaves it
+    fn runtime_configured(
+        mode: PlanningMode,
+        preplan_ahead: usize,
+        edit: impl FnOnce(&mut AutoRuntimeConfig, &mut Vec<AutoSegment>),
+    ) -> AutoRuntime {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let mut route: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(root.join("tests/fixtures/sequencing/singleLeg.route.json"))
@@ -27172,7 +28003,7 @@ mod robot_mode_tests {
                 segment
             })
             .collect();
-        edit(&mut segments);
+        edit(&mut config, &mut segments);
         let pack = crate::field::parse_game_pack(
             &std::fs::read_to_string(root.join("assets/fields/rebuilt-2026.toml")).unwrap(),
         )
@@ -27191,6 +28022,9 @@ mod robot_mode_tests {
         config.planning_mode = mode;
         config.origin_alliance = Alliance::Neutral;
         config.preplan_ahead = 0;
+        // the shape search plans each group at construction, and those plans
+        // ask for retry bakes of their own
+        config.fastest_curves = false;
         let start = Pose2d::new(2.6, 1.5, 0.0);
         let segments = (0..4)
             .map(|i| {
@@ -27787,8 +28621,13 @@ maxM = [5.6, 4.3]
                 runtime.plan_wait = std::time::Duration::ZERO;
                 runtime
             };
-            let (driven, said) = standing_still(&mut build(false));
-            let (warmed, quiet) = standing_still(&mut build(true));
+            let ((driven, said), (warmed, quiet)) =
+                crate::worker_pool::console_while(false, 0, || {
+                    (
+                        standing_still(&mut build(false)),
+                        standing_still(&mut build(true)),
+                    )
+                });
             assert!(quiet.is_empty(), "{mode:?}: the warm-up said {quiet:?}");
             if mode == PlanningMode::Robot {
                 assert!(
@@ -27843,7 +28682,7 @@ maxM = [5.6, 4.3]
     /// direction at the legs' acceleration limit, the junction keeps its
     /// speed, and the leg departs from the coasting robot's speed at the
     /// moment its plan lands, its first command within one loop's
-    /// acceleration of the last held one (the departure ramp). A plan that
+    /// acceleration of the last held one ([`AutoRuntime::limit_output`]). A plan that
     /// lands after the coast has stopped departs from rest, which the same
     /// bound covers.
     #[test]
@@ -27907,35 +28746,29 @@ maxM = [5.6, 4.3]
             "the last held tick commands {} m/s, the coast {coasting}",
             before.1.magnitude()
         );
-        // the departure and the ticks after it step within the limit: the
-        // ramp holds until the follower's own command does
+        // the departure and the ticks after it step within the limits of the
+        // leg, as every command does
+        let command = |velocity: crate::spline::Vector2d| crate::output_limit::FieldCommand {
+            vx_mps: velocity.dx_m,
+            vy_mps: velocity.dy_m,
+            omega_rad_s: 0.0,
+        };
+        let limits = robot.leg_output_limits(1).unwrap();
         for pair in driven.ticks[departure - 1..departure + 6].windows(2) {
             let (before, after) = (pair[0], pair[1]);
-            let step = crate::spline::Vector2d::new(
-                after.1.dx_m - before.1.dx_m,
-                after.1.dy_m - before.1.dy_m,
+            let load = crate::output_limit::step_load(
+                command(before.1),
+                command(after.1),
+                after.0 - before.0,
+                limits,
             );
-            let acceleration = step.scale(1.0 / (after.0 - before.0));
-            let lateral = robot.segments[1].constraints.max_centripetal_mps2;
-            for i in 0..=32 {
-                let velocity = crate::spline::Vector2d::new(
-                    before.1.dx_m + step.dx_m * i as f64 / 32.0,
-                    before.1.dy_m + step.dy_m * i as f64 / 32.0,
-                );
-                let speed = velocity.magnitude();
-                if speed <= 1e-12 {
-                    continue;
-                }
-                let along =
-                    (acceleration.dx_m * velocity.dx_m + acceleration.dy_m * velocity.dy_m) / speed;
-                let across =
-                    (acceleration.dx_m * velocity.dy_m - acceleration.dy_m * velocity.dx_m) / speed;
-                let demand = (along / limit).powi(2) + (across / lateral).powi(2);
-                assert!(demand <= 1.0 + 1e-7, "demand {demand} at {} s", after.0);
-            }
+            assert!(load <= 1.0 + 1e-7, "load {load} at {} s", after.0);
         }
     }
 
+    /// Through odometry noise of 2 mm and 2 mrad a tick: at 5 mm and 5 mrad
+    /// its drift alone decides whether the robot touches a trench bar, on
+    /// about two seeds in five whichever curve the plan takes.
     #[test]
     fn a_turning_handoff_resumes_after_a_worker_misses_several_ticks() {
         use serde_json::json;
@@ -27964,7 +28797,7 @@ maxM = [5.6, 4.3]
                 "gains": [8.0, 0.0, 0.0, 6.0, 0.0, 0.0],
                 "replan": {"enabled": true, "trackingErrorThresholdM": 0.25,
                     "minIntervalS": 0.1, "blendDurationS": 0.25, "asyncReplan": false},
-                "translationTolM": 0.05, "rotationTolRad": 0.01, "preplanAhead": 2,
+                "translationTolM": 0.05, "rotationTolRad": 0.001, "preplanAhead": 2,
                 "maxAngularVelocityRadS": 12.759319192572057,
                 "maxAngularAccelerationRadS2": 58.6597507573203,
                 "footprint": [[-0.41275, -0.41275], [0.41275, -0.41275],
@@ -27996,8 +28829,8 @@ maxM = [5.6, 4.3]
                     tick_s: 0.02,
                     motor_lag_tau_s: 0.04,
                     accel_limit_mps2: 0.0,
-                    odom_sigma_xy_m: 0.005,
-                    odom_sigma_theta_rad: 0.005,
+                    odom_sigma_xy_m: 0.002,
+                    odom_sigma_theta_rad: 0.002,
                     loop_jitter_sigma_s: 0.0,
                     seed: 42,
                 },
@@ -28132,6 +28965,48 @@ maxM = [5.6, 4.3]
         robot.resume_held_leg(0.02, pose);
         let after = crate::worker_pool::RETIRED.with(|retired| retired.get());
         assert_eq!(after - before, 1, "the displaced settle plan is retired");
+    }
+
+    /// a robot that has stopped before a leg whose junction carries 2 m/s
+    /// plans the leg from rest where it stands and drives the first plan
+    /// that lands: a plan leaving at 2 m/s would ask the stopped robot for
+    /// more than one loop of acceleration, which its coast refuses on every
+    /// loop the plan is made again
+    #[test]
+    fn a_stopped_robot_plans_a_carried_leg_from_rest() {
+        let mut robot = runtime_with(PlanningMode::Robot, 0, |segments| {
+            segments[0].target = Point2d::new(4.5, 0.6);
+            segments[1].target = Point2d::new(6.5, 0.6);
+            segments[1].constraints.max_velocity_mps = 3.0;
+            segments[1].junction_from_previous = Some(AutoJunction::Smooth { fraction: 1.0 });
+        });
+        assert_eq!(robot.group_end[0], 0, "the legs plan apart");
+        robot.junction_blends[1] = Some(JunctionBlend {
+            tangent: None,
+            speed_mps: 2.0,
+        });
+        assert_eq!(robot.junction_velocity(1), 2.0);
+        let pose = Pose2d::new(4.5, 0.6, 0.3);
+        let stopped = crate::spline::Vector2d::new(0.0, 0.0);
+        robot.last_known_pose = Some(pose);
+        robot.last_linear_command = Some((stopped, 0.0));
+        robot.coast = Some(Coast {
+            velocity: stopped,
+            omega: 0.0,
+            from_s: 0.0,
+            decel: 6.0,
+            angular_decel: f64::INFINITY,
+            flowing: false,
+        });
+        let (config, _) = robot.robot_plan_params(1, 0.0, pose);
+        assert_eq!(config.constraints.start_velocity_mps, 0.0);
+        let plan = plan_for_leg_one(&mut robot, pose);
+        assert!(plan.follower_trajectory().sample(0.0).velocity.magnitude() <= 1e-9);
+        robot.robot_install(1, plan, pose, 0.0, 0.0);
+        assert!(
+            !robot.holding_for_plan(),
+            "the stopped robot drives the plan"
+        );
     }
 
     /// A leg entered at speed is planned from where the robot is a loop or
@@ -28731,8 +29606,9 @@ maxM = [5.6, 4.3]
     }
 
     /// a robot set down within the route's 5 cm arrival tolerance of the
-    /// authored start and inside the clearance its plan keeps (between 4 and
-    /// 4.5 cm on this leg), or turned up to 1 degree from it, drives the
+    /// authored start and inside the clearance its plan keeps (between 2 and
+    /// 3 cm on this leg's stock curve, which asks for no preferred gap), or
+    /// turned up to 1 degree from it, drives the
     /// plan the warm-up made from that start on its first tick, and asks no
     /// plan of its own; one beyond that clearance or farther off plans from
     /// where it stands, as does a replay runtime anywhere but the start, and
@@ -28742,7 +29618,7 @@ maxM = [5.6, 4.3]
         use FirstPlanSource::{Clearance, Offset, Warm};
         for (mode, dx, dy, dtheta, source) in [
             (PlanningMode::Robot, 0.0, 0.0, 0.0, Warm),
-            (PlanningMode::Robot, 0.021, -0.021, 0.0, Warm),
+            (PlanningMode::Robot, 0.014, -0.014, 0.0, Warm),
             (PlanningMode::Robot, -0.02, 0.0, 0.0175, Warm),
             (PlanningMode::Robot, 0.0, 0.0, 0.0175, Warm),
             (PlanningMode::Robot, 0.0, -0.045, 0.0, Clearance),
@@ -28750,7 +29626,8 @@ maxM = [5.6, 4.3]
             (PlanningMode::Replay, 0.021, -0.021, 0.0, Offset),
         ] {
             let takes = source == Warm;
-            let mut robot = runtime(mode, Point2d::new(2.2, 6.2), 2);
+            let mut robot = runtime_configured(mode, 2, |config, _| config.fastest_curves = false);
+            robot.settle_junctions_now();
             assert!(warm_and_wait(&mut robot));
             let start = robot.runtime_start_pose();
             let at = Pose2d::new(start.x_m + dx, start.y_m + dy, start.theta_rad + dtheta);
@@ -29479,7 +30356,7 @@ maxM = [5.6, 4.3]
     /// second plan from where the robot stands
     #[test]
     fn a_cold_first_leg_takes_its_trial_plan_inside_the_arrival_tolerance() {
-        for (dx, takes) in [(0.03, true), (0.08, false)] {
+        for (dx, takes) in [(0.02, true), (0.08, false)] {
             let mut robot = runtime(PlanningMode::Robot, Point2d::new(2.2, 6.2), 2);
             let start = robot.runtime_start_pose();
             let at = Pose2d::new(start.x_m + dx, start.y_m, start.theta_rad);
@@ -29505,6 +30382,70 @@ maxM = [5.6, 4.3]
         }
     }
 
+    /// A way around an obstacle takes a point halfway along each long run
+    /// beside its corners, and a clear leg takes none.
+    #[test]
+    fn a_way_around_an_obstacle_is_shaped_with_points_halfway_along_its_long_runs() {
+        let robot = runtime(PlanningMode::Robot, Point2d::new(2.2, 6.2), 0);
+        let (mut config, _) = robot.compute_plan_params(0, robot.start_pose);
+        config.via_points.clear();
+        config.end_position = Point2d::new(6.5, 4.0);
+        let start = Point2d::new(2.5, 4.0);
+        let route = shape_corners(&config, start, None).expect("a way around the hub");
+        let [(way, corners)] = route.as_slice() else {
+            panic!("one leg: {route:?}");
+        };
+        assert!(way.len() > 2, "the way turns: {way:?}");
+        let ends: Vec<Point2d> = std::iter::once(start)
+            .chain(corners.iter().copied())
+            .chain([config.end_position])
+            .collect();
+        assert!(corners.len() > way.len() - 2, "{way:?} {corners:?}");
+        for pair in ends.windows(2) {
+            assert!(
+                crate::geometry::distance(pair[0], pair[1])
+                    <= way
+                        .windows(2)
+                        .map(|run| crate::geometry::distance(run[0], run[1]))
+                        .fold(LONG_RUN_M, f64::max),
+                "{corners:?}"
+            );
+        }
+        config.end_position = Point2d::new(2.6, 6.0);
+        let route = shape_corners(&config, start, None).expect("a clear leg");
+        assert!(route[0].1.is_empty(), "{route:?}");
+    }
+
+    /// Around an obstacle the search can end on a slower curve than the stock
+    /// fit's, and then the stock fit is driven.
+    #[test]
+    fn a_shaped_way_around_an_obstacle_is_never_slower_than_the_stock_fit() {
+        let time = |target, fastest| {
+            let mut robot = runtime_configured(PlanningMode::Robot, 0, |config, segments| {
+                config.fastest_curves = fastest;
+                segments.truncate(1);
+                segments[0].target = target;
+            });
+            robot.settle_junctions_now();
+            let (mut config, from) = robot.compute_plan_params(0, robot.start_pose);
+            let plan = robot
+                .build_runtime_plan(0, &mut config, from, 0.0)
+                .expect("the leg plans");
+            plan.follower_trajectory().duration_s()
+        };
+        let mut faster = 0;
+        for target in [(6.5, 4.0), (6.5, 6.5), (7.5, 2.5), (6.0, 7.2), (8.0, 4.4)] {
+            let target = Point2d::new(target.0, target.1);
+            let (shaped, stock) = (time(target, true), time(target, false));
+            assert!(
+                shaped <= stock + 1e-6,
+                "{target:?}: {shaped} against {stock}"
+            );
+            faster += usize::from(shaped < 0.99 * stock);
+        }
+        assert!(faster > 0, "the search shapes some of these ways");
+    }
+
     /// the first leg's trial plan, made from the authored start under the
     /// route's gains while its runBefore hooks run, is read under the gains
     /// in force at blocking-done: 4 cm off that start its certificate admits
@@ -29513,7 +30454,13 @@ maxM = [5.6, 4.3]
     #[test]
     fn a_trial_plan_is_certified_under_the_gains_in_force_at_blocking_done() {
         for (zeroed, takes) in [(false, true), (true, false)] {
-            let mut robot = runtime(PlanningMode::Robot, Point2d::new(2.2, 6.2), 2);
+            // the corner curve passes its obstacle far along the leg, where the
+            // gains decide what is left of the offset
+            let mut robot = runtime_configured(PlanningMode::Robot, 2, |config, segments| {
+                config.fastest_curves = false;
+                segments[2].target = Point2d::new(2.2, 6.2);
+            });
+            robot.settle_junctions_now();
             robot.segments[0].run_before = vec!["prepare".into()];
             let start = robot.runtime_start_pose();
             let mut t = 0.0;
@@ -29777,6 +30724,8 @@ maxM = [5.6, 4.3]
             config.footprint_plain_circle = false;
             config.robot_radius_m = 0.44f64.hypot(0.44);
             segments[0].target = Point2d::new(11.2, 1.0);
+            // shaping the route plans it as built, which bakes its key too
+            config.fastest_curves = false;
             let pack = crate::field::parse_game_pack(
                 crate::pathfinding::TOOTHED_LEDGE
                     .split_once("[[terrain]]")
@@ -29887,7 +30836,17 @@ maxM = [5.6, 4.3]
         occupied.recv_timeout(Duration::from_secs(60)).unwrap();
 
         let mut routes: Vec<_> = (0..3)
-            .map(|_| runtime(PlanningMode::Robot, Point2d::new(2.2, 6.2), 2))
+            .map(|_| {
+                let mut route = runtime_configured(PlanningMode::Robot, 2, |config, segments| {
+                    // the shape search plans a route's first groups as it
+                    // is built, ahead of any warm-up, as negotiating a
+                    // moving junction does
+                    config.fastest_curves = false;
+                    segments[2].target = Point2d::new(2.2, 6.2);
+                });
+                route.settle_junctions_now();
+                route
+            })
             .collect();
         assert!(routes
             .iter()
@@ -32446,6 +33405,11 @@ mod group_fallback_tests {
     /// tick `runtime` to its end through ideal physics from `from`, waiting
     /// while a leg start holds so a worker's plan lands
     fn drive_from(runtime: &mut AutoRuntime, from: Pose2d) -> Run {
+        drive_from_at(runtime, from, 0.0)
+    }
+
+    /// [`drive_from`] with the auto's clock at `start_s`
+    fn drive_from_at(runtime: &mut AutoRuntime, from: Pose2d, start_s: f64) -> Run {
         let mut sim = SimPhysics::new(
             from,
             SimPhysicsConfig {
@@ -32458,7 +33422,7 @@ mod group_fallback_tests {
                 seed: 7,
             },
         );
-        let (mut pose, mut t) = (from, 0.0);
+        let (mut pose, mut t) = (from, start_s);
         let mut drove = Vec::new();
         crate::replanner::reset_plan_route_count();
         while t < 60.0 && !runtime.is_complete() {
@@ -32996,6 +33960,127 @@ mod group_fallback_tests {
             assert_eq!(run.skipped, unreachable, "{mode:?}");
             assert_eq!(run.drove.len(), 18, "{mode:?}");
         }
+    }
+
+    /// A smooth group whose robot is bumped while its first leg waits on a
+    /// `runBefore`: the plan from its new place turns back on the way through
+    /// the first waypoint and finds no room, and each leg alone has a route.
+    /// The group splits at blocking-done as it does at its start, and both
+    /// legs drive.
+    #[test]
+    fn a_group_that_loses_its_route_at_blocking_done_drives_its_legs() {
+        for mode in [PlanningMode::Robot, PlanningMode::Replay] {
+            let mut runtime = turning_runtime(mode, &[(1.8, 6.0), (4.5, 7.0)], 0.0);
+            assert_eq!(runtime.group_end, [1, 1], "{mode:?}: one planning group");
+            let start = runtime.runtime_start_pose();
+            let mut t = 0.0;
+            while runtime.phase() != AutoPhase::PreBlocking {
+                let _ = runtime.tick(start, t, AutoTickInputs::default());
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                t += 0.02;
+                assert!(t < 60.0, "{mode:?}: the first leg reaches its runBefore");
+            }
+            assert_eq!(runtime.group_end, [1, 1], "{mode:?}: the start has a route");
+            let run = drive_from_at(&mut runtime, Pose2d::new(1.9, 6.2, 2.25), t);
+            assert_eq!(runtime.group_end, [0, 1], "{mode:?}: the group split");
+            assert_eq!(run.drove, [0, 1], "{mode:?}");
+            assert!(run.skipped.is_empty() && run.failed.is_empty(), "{mode:?}");
+            assert_eq!(run.end_cm, (450, 700), "{mode:?}");
+        }
+    }
+
+    /// The first leg of a group split at blocking-done is planned from where
+    /// the robot stands and faces, not from the route's authored start.
+    #[test]
+    fn a_first_leg_split_at_blocking_done_starts_where_the_robot_stands() {
+        for mode in [PlanningMode::Robot, PlanningMode::Replay] {
+            let mut runtime = turning_runtime(mode, &[(1.8, 6.0), (4.5, 7.0)], 0.0);
+            let start = runtime.runtime_start_pose();
+            let mut t = 0.0;
+            while runtime.phase() != AutoPhase::PreBlocking {
+                let _ = runtime.tick(start, t, AutoTickInputs::default());
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                t += 0.02;
+                assert!(t < 60.0, "{mode:?}: the first leg reaches its runBefore");
+            }
+            let bumped = Pose2d::new(1.9, 6.2, 2.25);
+            let _ = runtime.tick(bumped, t, AutoTickInputs::default());
+            runtime.notify_blocking_done(t);
+            while runtime.replanner().is_none() {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                t += 0.02;
+                let _ = runtime.tick(bumped, t, AutoTickInputs::default());
+                assert!(t < 60.0, "{mode:?}: the first leg has a plan");
+            }
+            assert_eq!(runtime.group_end, [0, 1], "{mode:?}: the group split");
+            let first = runtime
+                .replanner()
+                .unwrap()
+                .follower_trajectory()
+                .sample(0.0);
+            let off = crate::geometry::distance(first.position, Point2d::new(1.9, 6.2));
+            assert!(
+                off < 1e-6,
+                "{mode:?}: the plan starts {off} m from the robot"
+            );
+            let turned = wrap_pi(first.target_heading_rad - bumped.theta_rad).abs();
+            assert!(turned < 1e-6, "{mode:?}: and {turned} rad off its heading");
+        }
+    }
+
+    /// A robot still turning beside a wall as its leg starts: every plan that
+    /// carries the turn takes a corner of it into the wall, and so does the
+    /// turn's own slowing where it stands. The leg is planned as from rest.
+    #[test]
+    fn a_leg_entered_turning_beside_a_wall_has_a_plan() {
+        let runtime = turning_runtime(PlanningMode::Replay, &[(1.8, 6.0)], 0.0);
+        let (config, _) = runtime.params_at(0, runtime.start_pose);
+        let start = Pose2d::new(0.48, 6.5, 0.0);
+        let from = Point2d::new(start.x_m, start.y_m);
+        for rate in [-3.0, 3.0] {
+            let mut turning = config.clone();
+            turning.heading.initial_angular_velocity_rad_s = rate;
+            assert!(Replanner::plan_route(&turning, from).is_none(), "{rate}");
+            let ask = runtime.leg_ask(0, turning, start, 0.0);
+            let cancel = crate::worker_pool::Cancel::never();
+            let plan = plan_leg(ask, &runtime.plan_cache, &cancel);
+            assert!(plan.replanner.is_some(), "{rate}");
+            assert_eq!(plan.config.heading.initial_angular_velocity_rad_s, 0.0);
+        }
+    }
+
+    /// a robot 0.92 m square through `targets`, arriving at each at
+    /// `heading`, as one planning group whose first leg has a `runBefore`
+    fn turning_runtime(mode: PlanningMode, targets: &[(f64, f64)], heading: f64) -> AutoRuntime {
+        let build = Build {
+            mode,
+            angular_limit: true,
+            leg_by_leg: false,
+        };
+        let legs: Vec<_> = targets.iter().map(|target| (*target, SMOOTH)).collect();
+        let made = runtime(build, &legs);
+        let mut config = made.config.clone();
+        config.footprint_vertices = [(-0.46, -0.46), (0.46, -0.46), (0.46, 0.46), (-0.46, 0.46)]
+            .map(|(x, y)| Point2d::new(x, y))
+            .to_vec();
+        config.footprint_plain_circle = false;
+        let mut segments = made.segments.clone();
+        segments[0].run_before = vec!["prepare".into()];
+        for segment in &mut segments {
+            segment.rotation.keyframes = vec![crate::rotation::RotationKeyframe {
+                at_fraction: 1.0,
+                angle_rad: heading,
+                max_turn_rate_rad_s: None,
+                max_turn_acceleration_rad_s2: None,
+            }];
+        }
+        AutoRuntime::new(
+            Arc::clone(&made.pack),
+            config,
+            made.start_pose,
+            segments,
+            Alliance::Blue,
+        )
     }
 
     /// a route's whole-drive progress adds up its groups' lengths, which a
@@ -34476,6 +35561,13 @@ mod spread_turn_replan_tests {
     use super::*;
     use crate::sim_physics::{SimPhysics, SimPhysicsConfig};
     use serde_json::json;
+    use std::ops::Range;
+
+    const STOPPED: ChassisSpeeds = ChassisSpeeds {
+        vx_mps: 0.0,
+        vy_mps: 0.0,
+        omega_rad_ps: 0.0,
+    };
 
     /// A route from (3, 2) facing 0 through (6.5, `waypoint_y`), a waypoint
     /// that names no heading, to (10, 7) facing 90 deg, stopping at each, on
@@ -34551,11 +35643,12 @@ mod spread_turn_replan_tests {
     }
 
     /// Drive `robot` on a drivetrain with a 40 ms lag and a 9 m/s^2
-    /// acceleration limit until the route ends or `limit_s` passes. No
+    /// acceleration limit until the route ends or `limit_s` passes, with
+    /// something holding it back while the clock is in `held_s`. No
     /// arrival is reported from outside, so each leg ends on the core's own
     /// completion test, as on a route whose bindings hold the authored
     /// heading spec, which names no target for a free leg.
-    fn drive(robot: &mut AutoRuntime, limit_s: f64) -> Run {
+    fn drive(robot: &mut AutoRuntime, held_s: Range<f64>, limit_s: f64) -> Run {
         let start = robot.runtime_start_pose();
         let mut sim = SimPhysics::new(
             start,
@@ -34594,7 +35687,10 @@ mod spread_turn_replan_tests {
             ) {
                 robot.notify_blocking_done(t);
             }
-            pose = sim.step(command).reported_pose;
+            let blocked = held_s.contains(&t);
+            pose = sim
+                .step(if blocked { STOPPED } else { command })
+                .reported_pose;
             t += 0.02;
         }
         if robot.is_complete() {
@@ -34607,9 +35703,9 @@ mod spread_turn_replan_tests {
     /// show: the route ends with no leg missed, and the target heading the
     /// first leg reports at its end is the heading the robot ended it at,
     /// both in the runtime frame.
-    fn finish(waypoint_y: f64, replans: bool, alliance: Alliance) -> Run {
+    fn finish(waypoint_y: f64, replans: bool, held_s: Range<f64>, alliance: Alliance) -> Run {
         let mut robot = spread_turn_route(waypoint_y, replans, alliance);
-        let run = drive(&mut robot, 12.0);
+        let run = drive(&mut robot, held_s, 12.0);
         assert!(
             robot.is_complete(),
             "{alliance:?}: the route ends; at {:.2} s it is on leg {}",
@@ -34646,9 +35742,9 @@ mod spread_turn_replan_tests {
         );
     }
 
-    /// The robot falls behind its reference near the wall above the hub and
+    /// The robot is held back for 0.2 s near the wall above the hub and
     /// replans there, where the turning outline reaches the field edge, so
-    /// the replan holds the heading the robot has (about 39 deg) instead of
+    /// the replan holds the heading the robot has (about 46 deg) instead of
     /// turning to the 57.2 deg the free heading pass chose. The leg arrives
     /// at the heading its plan ends on, and the next leg turns the rest. The
     /// red run mirrors it.
@@ -34663,13 +35759,13 @@ mod spread_turn_replan_tests {
             "{}",
             chosen.to_degrees()
         );
-        let blue = finish(7.0, true, Alliance::Blue);
+        let blue = finish(7.0, true, 1.7..1.9, Alliance::Blue);
         assert!(blue.first_leg_replans > 0, "the first leg replans");
         assert!(blue.end_s < 6.0, "{}", blue.end_s);
         // the replan held: the first leg ends well short of the chosen turn
         let heading = blue.first_leg_heading_rad.to_degrees();
         assert!(heading > 0.0 && heading < 50.0, "ended at {heading}");
-        let red = finish(7.0, true, Alliance::Red);
+        let red = finish(7.0, true, 1.7..1.9, Alliance::Red);
         assert!(red.first_leg_replans > 0, "the red first leg replans");
         assert_mirrored(&blue, &red);
     }
@@ -34687,10 +35783,10 @@ mod spread_turn_replan_tests {
                 .angle_rad
                 > 0.5
         );
-        let blue = finish(7.5, false, Alliance::Blue);
+        let blue = finish(7.5, false, 0.0..0.0, Alliance::Blue);
         assert_eq!(blue.first_leg_replans, 0);
         assert!(blue.first_leg_heading_rad.abs() < 0.0524);
-        let red = finish(7.5, false, Alliance::Red);
+        let red = finish(7.5, false, 0.0..0.0, Alliance::Red);
         assert_eq!(red.first_leg_replans, 0);
         assert_mirrored(&blue, &red);
     }
@@ -36193,5 +37289,70 @@ mod fitting_heading_tests {
         };
         let (heard, unheard) = (asked(false), asked(true));
         assert!(heard > unheard && unheard >= 1, "{heard} and {unheard}");
+    }
+}
+
+#[cfg(test)]
+mod drive_reach_tests {
+    use super::*;
+
+    const TICK_S: f64 = 0.02;
+    const RAMP_MPS2: f64 = 6.0;
+
+    /// Read `ramps` ramps of 0.6 s from rest at [`RAMP_MPS2`], driven by a
+    /// robot that reaches `share` of each, and shoved at `shove_mps2` for
+    /// 0.1 s from 0.4 s into the ramp `shoved`.
+    fn read(ramps: usize, share: f64, shoved: Option<usize>, shove_mps2: f64) -> DriveReach {
+        let mut reach = DriveReach::default();
+        let mut sent = crate::follower::SentHistory::default();
+        let mut now_s = 0.0;
+        for ramp in 0..ramps {
+            let (mut x_m, mut speed_mps) = (0.0, 0.0);
+            for tick in 0..30 {
+                let into_s = tick as f64 * TICK_S;
+                reach.observe(now_s, Pose2d::new(x_m, 0.0, 0.0), &sent, RAMP_MPS2);
+                let mut command = ChassisSpeeds::ZERO;
+                command.vx_mps = RAMP_MPS2 * into_s;
+                sent.record(now_s, command);
+                let shove = if shoved == Some(ramp) && (0.399..0.499).contains(&into_s) {
+                    shove_mps2
+                } else {
+                    0.0
+                };
+                speed_mps += (share * RAMP_MPS2 + shove) * TICK_S;
+                x_m += speed_mps * TICK_S;
+                now_s += TICK_S;
+            }
+            // still between ramps
+            for _ in 0..DriveReach::STEADY_LOOPS {
+                reach.observe(now_s, Pose2d::new(x_m, 0.0, 0.0), &sent, RAMP_MPS2);
+                sent.record(now_s, ChassisSpeeds::ZERO);
+                now_s += TICK_S;
+            }
+        }
+        reach
+    }
+
+    #[test]
+    fn a_shove_on_a_ramp_says_nothing_of_the_drivetrain() {
+        let clean = read(3, 1.0, None, 0.0);
+        assert!((clean.share - 1.0).abs() < 0.02, "{clean:?}");
+        for shoved in 0..3 {
+            let reach = read(3, 1.0, Some(shoved), -20.0);
+            assert!(reach.readings > 0, "the other ramps still count");
+            assert!(reach.readings < clean.readings, "ramp {shoved}: {reach:?}");
+            assert!((reach.share - 1.0).abs() < 0.02, "ramp {shoved}: {reach:?}");
+            assert_eq!(reach.reach_after(DriveReach::READINGS_UNDER_CEILINGS), None);
+        }
+    }
+
+    #[test]
+    fn a_weak_drivetrain_reads_its_reach_around_a_shove() {
+        for shoved in [None, Some(0), Some(1), Some(2)] {
+            let reach = read(3, 0.5, shoved, -14.0)
+                .reach_after(DriveReach::READINGS_UNDER_CEILINGS)
+                .expect("half the ramp is short of it");
+            assert!((reach - 0.5 * RAMP_MPS2).abs() < 0.1, "{shoved:?}: {reach}");
+        }
     }
 }

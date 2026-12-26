@@ -66,9 +66,9 @@ describe("WPILib geometry in generated code", () => {
   });
 
   it("writes a degree start heading through each season's Rotation2d or units angle", () => {
-    expect(authored(doc, "java", "deg")).toContain("new Pose2d(1, 4, Rotation2d.fromDegrees(28.648))");
-    expect(authored(doc, "python", "deg")).toContain("Pose2d(1, 4, Rotation2d.fromDegrees(28.648))");
-    expect(authored(doc, "cpp", "deg")).toContain(`tempo::wpilib::Pose2d{${M}{1}, ${M}{4}, tempo::wpilib::units::degree_t{28.648}}`);
+    expect(authored(doc, "java", "deg")).toContain("new Pose2d(1, 4, Rotation2d.fromDegrees(28.65))");
+    expect(authored(doc, "python", "deg")).toContain("Pose2d(1, 4, Rotation2d.fromDegrees(28.65))");
+    expect(authored(doc, "cpp", "deg")).toContain(`tempo::wpilib::Pose2d{${M}{1}, ${M}{4}, tempo::wpilib::units::degree_t{28.65}}`);
   });
 
   it.each(LANGS)("reads every older or season spelling and writes WPILib back in %s", (lang) => {

@@ -3,8 +3,9 @@ title: Game pack TOML
 description: The game pack file format, with field bounds, element groups, shapes, symmetry, terrain and the coordinate origin.
 ---
 
-This sample is the REEFSCAPE 2025 field plus a practice ramp the real field doesn't
-have. To write a complete pack, see [Create a game pack](/robot-code/game-pack/).
+Set `version = 1` in `[meta]` and specify the field size and origin in
+`[field]`. This example adds a practice ramp that isn't on the real
+REEFSCAPE 2025 field. For a complete pack, see [Create a game pack](/robot-code/game-pack/).
 
 ```toml
 [meta]
@@ -42,16 +43,16 @@ minM = [10.0, 3.0]
 maxM = [11.2, 5.0]
 ```
 
-`[meta]` requires `name`, `year` and `version`. `version` is the version of this file
-format, and it must be 1. `[field]` requires `lengthM`, `widthM` and `origin`, and takes
-`symmetry` and `fieldCenterM = [x, y]` ([Units and origin](#units-and-origin)).
+`[meta]` also requires `name` and `year`. In `[field]`, `lengthM`, `widthM`
+and `origin` are required. `symmetry` and `fieldCenterM = [x, y]` are
+optional ([Units and origin](#units-and-origin)).
 
-A key the format doesn't have is a load error in every table, except the eight old
-terrain keys listed under [Terrain](#terrain). In `[[regions]]` and `[[terrain]]` the
-error names the key and the entry, as in `region 'keepOut': unknown key 'efect'`.
+Unknown keys prevent loading, except the eight old [terrain keys](#terrain).
+For `[[regions]]` and `[[terrain]]`, the error names both the entry and
+the key, as in `region 'keepOut': unknown key 'efect'`.
 
-A pack with an obstacle left out still loads with no warning, and routes are planned as
-if that obstacle weren't on the field.
+Check the obstacle list against the field. A missing obstacle produces
+no warning. A planned route may cross the missing obstacle.
 
 <span id="three-buckets-no-overloaded-words"></span>
 
@@ -63,7 +64,7 @@ if that obstacle weren't on the field.
 | `[[terrain]]` | Crossable, such as a bump or ramp. Avoided until a leg calls `.cross(...)` |
 | `[[regions]]` | Named area. `effect = "avoid"` makes it an avoid zone that is on by default, and without an effect it only labels. A leg can [`stayWithin`](/robot-code/stay-within/) one |
 
-An element takes these keys besides its shape. `effect` and `enabled` are a load error
+`effect` and `enabled` are a load error
 on an obstacle or terrain.
 
 | Key | Default | Values and use |
@@ -132,10 +133,6 @@ a new id and the same alliance.
 - `mirrorH` works on every group and shape, and the copy counts toward the 64-element
   limits.
 
-This example is the bump in the bundled REBUILT 2026 pack. On a rotational field it
-defines `bumpLeft` and `bumpRight` on blue and both get red copies. `mirror = false` or
-`symmetry = "none"` keeps only the blue pair.
-
 ## Terrain
 
 A `[[terrain]]` block takes a shape, `id`, `alliance`, `mirror`, `mirrorH`, `note` and
@@ -154,15 +151,15 @@ Lengths are meters and `rotationDeg` is degrees. `[field] origin` is required:
 | `origin` | `(0, 0)` | Bounds | Pivot |
 |---|---|---|---|
 | `alwaysBlue` | Corner on the blue driver's right, with +X toward red and +Y to the driver's left | `x` 0 to `lengthM`, `y` 0 to `widthM` | `[field] fieldCenterM = [x, y]`, default `[lengthM/2, widthM/2]` |
-| `fieldCenter` | Field center | `x` within `lengthM/2`, `y` within `widthM/2` of 0 | `[0, 0]`, and `fieldCenterM` is ignored |
+| `fieldCenter` | Field center, with +X toward blue on WPILib 2027 beta 1 and later | `x` within `lengthM/2`, `y` within `widthM/2` of 0 | `[0, 0]`, and `fieldCenterM` is ignored |
 
-The bundled packs use `alwaysBlue`. Odometry and every coordinate you write must use
-the pack's origin. Changing the WPILib year doesn't translate any of them
-([2026 vs 2027](/getting-started/wpilib-years/)).
+The bundled packs use `fieldCenter` on WPILib 2027 beta 1 and later, and
+`alwaysBlue` before it. Odometry and every coordinate you write must use the
+pack's origin. Changing WPILib versions doesn't move the ones you wrote
+([field coordinates](/getting-started/wpilib-years/#field-coordinates)).
 
 ## Loading
 
-The robot loads `src/main/deploy/tempo/game.toml` (Java and C++) or
-`deploy/tempo/game.toml` (RobotPy) unless a pack is set in code. The load order and
+The load order and
 warnings are on [GamePack](/reference/api/game-pack/#loading), and loading from a path
 or a string is under [advanced loading](/reference/api/game-pack/#advanced-loading).

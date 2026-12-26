@@ -3,8 +3,11 @@
 // packStore already imports the presets, so a value import back into packStore
 // from presets.ts would be a runtime cycle.
 //
-// The renders are PathPlanner's images/field{24,25,26}.png, unmodified, under
-// the MIT license in public/fields/LICENSE-PathPlanner.txt.
+// The renders are PathPlanner's images/field{24,25,26}.png, under the MIT
+// license in public/fields/LICENSE-PathPlanner.txt. field-<year>.png is the file
+// unmodified, with the blue wall at the left. field-<year>-center.png is the
+// same picture turned 180 degrees, with the blue wall at the right, for packs in
+// WPILib 2027's field center frame, whose +x points at the blue wall.
 
 /** the app-bundled 2026 field render. */
 export const BUILTIN_FIELD_IMAGE_2026 = "/fields/field-2026.png";
@@ -24,12 +27,22 @@ export const BUILTIN_FIELD_2025_CORNERS = { imgW: 3510, imgH: 1610, left: 0, top
 /** PathPlanner's published calibration: 196.85 px/m with no margin. */
 export const BUILTIN_FIELD_2024_CORNERS = { imgW: 3256, imgH: 1616, left: 0, top: 0, right: 3256, bottom: 1616 };
 
+type BuiltinField = { src: string; corners: typeof BUILTIN_FIELD_2026_CORNERS };
+
 /** the bundled render and its calibration for each season that has one. */
-export const BUILTIN_FIELDS_BY_YEAR: Readonly<Record<number, { src: string; corners: typeof BUILTIN_FIELD_2026_CORNERS }>> = {
+export const BUILTIN_FIELDS_BY_YEAR: Readonly<Record<number, BuiltinField>> = {
   2026: { src: BUILTIN_FIELD_IMAGE_2026, corners: BUILTIN_FIELD_2026_CORNERS },
   2025: { src: BUILTIN_FIELD_IMAGE_2025, corners: BUILTIN_FIELD_2025_CORNERS },
   2024: { src: BUILTIN_FIELD_IMAGE_2024, corners: BUILTIN_FIELD_2024_CORNERS },
 };
 
+/** each season's render turned 180 degrees, with the blue wall at the right. */
+export const BUILTIN_CENTER_FIELDS_BY_YEAR: Readonly<Record<number, BuiltinField>> = Object.fromEntries(
+  Object.entries(BUILTIN_FIELDS_BY_YEAR).map(([year, { src, corners: c }]) => [year, {
+    src: src.replace(/\.png$/, "-center.png"),
+    corners: { imgW: c.imgW, imgH: c.imgH, left: c.imgW - c.right, top: c.imgH - c.bottom, right: c.imgW - c.left, bottom: c.imgH - c.top },
+  }]));
+
 /** every image path a pack may reference without embedding a data URL. */
-export const BUILTIN_FIELD_IMAGES: readonly string[] = Object.values(BUILTIN_FIELDS_BY_YEAR).map((field) => field.src);
+export const BUILTIN_FIELD_IMAGES: readonly string[] = [BUILTIN_FIELDS_BY_YEAR, BUILTIN_CENTER_FIELDS_BY_YEAR]
+  .flatMap((fields) => Object.values(fields).map((field) => field.src));

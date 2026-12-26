@@ -1,13 +1,14 @@
 ---
 title: Arrival
 description: How a route carries speed through a waypoint, stops, or stops and waits before the next leg.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`arrival(...)` sets whether the robot carries speed through a waypoint, stops
-there, or stops and waits. It applies to the leg it follows and every later leg
-until changed.
+Put `arrival(...)` after the `to(...)` whose waypoint it describes. It
+applies there and at later waypoints until changed. The default is
+`Arrival.THROUGH`.
 
 <span id="arrival-in-composer"></span>
 
@@ -63,14 +64,20 @@ tempo::Composer::start_at(start)
 |---|---|---|
 | `Arrival.THROUGH` (default) | `Arrival::Through()` | Keep moving through the waypoint, at up to the full [carry speed](#carry-speed) |
 | `Arrival.through(fraction)` | `Arrival::through(fraction)` | The same, with the carry speed capped at `fraction`, in (0, 1] |
-| `Arrival.STOP` | `Arrival::Stop()` | Stop at the target. The next leg starts from rest |
+| `Arrival.STOP` | `Arrival::Stop()` | Stop at the target. The next leg starts from rest. A `STOP` leg ends once the robot would come to rest inside the tolerance, which can be a moment before it's still |
 | `Arrival.pause(duration)` | `Arrival::pause(seconds)` | Stop, then wait before the next leg (Java `Time`, seconds in Python and C++, nonnegative) |
 
 A fraction outside (0, 1] or a negative wait throws `IllegalArgumentException`,
-`ValueError` or `std::invalid_argument`. A route run on its own stops at its last waypoint
-whatever arrival is set there. In a Setlist, a `through` last waypoint can carry speed into
-the next `drive` ([Join speed](/reference/api/setlist/#join-speed)). A pause on the last
-waypoint isn't waited out.
+`ValueError` or `std::invalid_argument`.
+
+A route run on its own stops at the last waypoint regardless of its arrival.
+In a Setlist, a `through` last waypoint can carry speed into the next
+`drive` ([Join speed](/reference/api/setlist/#join-speed)). The robot
+doesn't wait out a pause at the last waypoint.
+
+If a command needs the robot motionless, add a
+[`waitUntil`](/robot-code/hooks-and-triggers/#wait-for-a-mechanism) with a check that reads the
+drivetrain's measured speed.
 
 ## Carry speed
 
@@ -97,15 +104,17 @@ A `through` corner that carries no speed prints
 the leg into the waypoint is too short to reach the carry speed, `through(f)`
 may change nothing and Tempo prints
 `[Tempo] arrival(through) may shape nothing at leg N: ...`. Each line prints once
-for a route.
+for a route (while it warms up, otherwise as it starts).
 
 When consecutive legs are planned together as one
 [planning unit](/reference/#terms), the path's curvature sets the speed at the
 waypoint instead
-([Which legs share a plan](/robot-code/junctions-and-presets/#when-legs-join)).
+([Which legs share a plan](/reference/api/planning/)).
 
 During a pause the robot doesn't move or turn, so an aim doesn't turn it until
 the next leg starts.
+
+A `stop` or `pause` arrival still stops the robot when the next leg is pre-planned.
 
 ## Junction
 

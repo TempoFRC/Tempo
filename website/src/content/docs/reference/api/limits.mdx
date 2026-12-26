@@ -1,14 +1,19 @@
 ---
 title: Trajectory limits
 description: LimitsConfigs, the speed, acceleration and turn-rate caps, with units and defaults.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`LimitsConfigs` caps the speeds and accelerations Tempo plans with. Pass it to
-`withLimits(...)`. Each value also takes a supplier of a plain SI number (a Java
-`DoubleSupplier` like a `LoggedTunableNumber`, or a Python or C++ callable), and the next
-route Tempo builds uses the new value ([Live tuning](/robot-code/live-tuning/)).
+Pass `LimitsConfigs` to `withLimits(...)` to cap planned speeds and
+accelerations. [Live values](/robot-code/live-tuning/) can come from an SI
+supplier, such as a Java `DoubleSupplier` (`LoggedTunableNumber`) or a
+Python or C++ callable.
+
+A change takes effect on the next route build. A route starts without
+waiting for a rebuild, so a change right before enable may not apply
+until the following route.
 
 <span id="tempotrajectoryconfig" />
 
@@ -60,8 +65,7 @@ auto limits = tempo::LimitsConfigs{}
 Each value is a plain SI number or a WPILib unit.
 
 On swerve and tank drives, Tempo derives the limits from the drive motors in the module or
-tank config when there's no `withLimits`. Setting only `maxVelocity` keeps the derived
-acceleration and cornering limits. Each value has a ceiling:
+tank config when there's no `withLimits`. Each value has a ceiling:
 
 - The ceilings are what the hardware allows with no loss: the wheel free speed, the wheel
   force at the drive current limit divided by the mass (no more than grip, COF x 9.81),
@@ -79,7 +83,17 @@ A mecanum config doesn't describe its motors, so `withLimits` is required with b
 
 On every drivetrain:
 
+- Heading feedback is added to the planned turn rate. While the robot catches up, a command
+  can turn faster than the velocity cap and change its turn rate faster than the acceleration
+  cap ([Tune path following](/robot-code/followers/#planning-limits-and-commands)).
+- If the config gives Tempo no drive motor and mass to work the ceilings out from, the
+  commands stay inside the leg's limits. The commanded speed stays inside the leg's velocity
+  limit.
+- On swerve, a leg that already plans at the drivetrain's limits may change its command 10
+  percent faster than its own acceleration and centripetal limits.
 - The centripetal cap bounds cornering speed at `v <= sqrt(centripetal / curvature)`.
+- The velocity and centripetal limits are fixed numbers on each leg, and acceleration
+  follows the motor curve. Battery sag and per-module force aren't modeled.
 - Angular values are nonnegative, and zero inherits the drivetrain cap. On a swerve drive a
   value above the drivetrain's ceiling, including infinity, plans at the ceiling. A negative
   or NaN value throws.

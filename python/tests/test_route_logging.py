@@ -471,7 +471,7 @@ def test_a_silenced_warning_prints_nothing_and_its_event_still_arrives(harness, 
     TempoLogging.silence(TempoWarning.Code.ARRIVAL, True)
     TempoLogging.silence_console(True)
     try:
-        assert _console.core_settings() == {"quiet": True, "silenced": ["arrival"]}
+        assert _console.core_settings() == {"quiet": True, "silenced": ["planWait", "arrival"]}
         capsys.readouterr()
         _run_corner(harness, 5.0)
         console = capsys.readouterr()
@@ -482,7 +482,7 @@ def test_a_silenced_warning_prints_nothing_and_its_event_still_arrives(harness, 
         TempoLogging.silence_console(False)
         TempoLogging.silence(TempoWarning.Code.ARRIVAL, False)
         TempoLogging.off()
-    assert _console.core_settings() == {"quiet": False, "silenced": []}
+    assert _console.core_settings() == {"quiet": False, "silenced": ["planWait"]}
     _run_corner(harness, 12.0)
     assert "asks for more than this drivetrain's Speed.FULL" in capsys.readouterr().err
 

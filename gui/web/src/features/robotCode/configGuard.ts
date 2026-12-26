@@ -229,10 +229,10 @@ function misplacedImport(before: string, after: string, lang: Lang): string | nu
 const MARKER = /^[\t ]*(?:\/\/|#)[\t ]*tempo:(?:begin|end)[\t ]+config(?:-imports)?[\t ]*\r?\n/gm;
 const withoutBlanks = (text: string) => text.split(/\r?\n/).filter((line) => line.trim()).join("\n");
 
-/** A file without its config block, the block's imports and every import statement. */
+/** A file without its config block, the block's imports, every import statement and a byte order mark, which a block on the first line comes after. */
 function surroundings(text: string, lang: Lang): string {
   const { block, imports } = blockRegions(text, lang, "config");
-  const lines = text.split(/(?<=\n)/);
+  const lines = text.replace(/^\uFEFF/, "").split(/(?<=\n)/);
   for (const region of [block, imports].filter((entry) => !!entry).sort((a, b) => b!.startLine - a!.startLine)) lines.splice(region!.startLine, region!.endLine - region!.startLine + 1);
   return withoutImports(lines.join(""), lang);
 }

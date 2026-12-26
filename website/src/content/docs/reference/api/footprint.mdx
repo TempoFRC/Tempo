@@ -5,8 +5,12 @@ description: withFrame, BumperConfigs, withFootprint and RobotFootprint, with un
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-Set the robot's outline for obstacle clearance with `withFrame(...)` and
-`withBumpers(...)`, or give the whole outline with `withFootprint(...)`.
+Pass the frame width (Y) first and length (X) second, without bumpers.
+Add bumper thickness separately, or use [`RobotFootprint`](#robotfootprint)
+for an outline that already includes them.
+
+Mecanum and tank drives need an outline. On swerve, the fallback is a
+circle with radius `max(module offset length) + 0.08 m`.
 
 <span id="tempobumperconfig" />
 
@@ -61,9 +65,6 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
 | `withBumpers(BumperConfigs)` | `with_bumpers(bumpers)` | The bumpers. Needs `withFrame`, and leaving it out means none |
 | `withFootprint(RobotFootprint)` | `with_footprint(outline)` | The whole outline, bumpers included, in place of frame and bumpers |
 
-Mecanum and tank drives need an outline. Swerve without one uses a circle of radius
-`max(module offset length) + 0.08 m`.
-
 ## BumperConfigs
 
 | Java | Python / C++ | Effect |
@@ -81,9 +82,9 @@ nonnegative and measured out from its frame side. The defaults are zero thicknes
 corners. The corners are `Corner.FRONT_LEFT`, `FRONT_RIGHT`, `BACK_LEFT` and `BACK_RIGHT`
 (`Corner::FrontLeft` and so on in C++).
 
-A side's own thickness beats `thickness(...)` and a corner's own shape beats
-`roundCorners(...)` and `chamferCorners(...)`, whichever was written first. Between
-`roundCorners` and `chamferCorners` the later call wins.
+A setting for one side or corner overrides the all-sides or all-corners
+setting in either order. Between `roundCorners` and `chamferCorners`, the
+last call wins.
 
 ## RobotFootprint
 

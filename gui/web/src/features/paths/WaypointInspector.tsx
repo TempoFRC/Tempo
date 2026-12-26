@@ -28,7 +28,7 @@ import { COMMAND_TIMINGS, SegmentTolerance } from "./SegmentCommands";
 import { waypointWarning } from "./planWarnings";
 import { waypointLabel } from "./pathFormat";
 import { standardControlIssue } from "./standardControl";
-import { authoredLegLimits, configuredRobotLimits, effectiveAngularLimits, pathLegLimits, presetLimits, resolvedPathLimits, type MotionLimits } from "./pathLimits";
+import { authoredLegLimits, configuredRobotLimits, effectiveAngularLimits, pathLegLimits, presetLimits, resolvedPathLimits, withinRobotLimits, type MotionLimits } from "./pathLimits";
 import { acceptLimit, accelerationLimitIssue } from "./pathLimitIssues";
 import { isHolonomic, useRobotStore } from "../robot/robotStore";
 import { WaypointNameField } from "../poses/WaypointNameField";
@@ -64,28 +64,32 @@ export function WaypointInspector({ index, issues = NO_ISSUES }: { index: number
   const positionIssue = issues.find((issue) => issue.path === `waypoints.${index}`);
   return (
     <div className="path-properties path-properties--waypoint waypoint-panel" key={w.id}>
-      <AttentionSection index={index} issues={issues} />
+      <AttentionSection index={index} issues={issues} position={positionIssue} />
       <PositionSection index={index} w={w} issue={positionIssue} />
       {index > 0 && <DriveSections index={index} w={w} />}
     </div>
   );
 }
 
-/** the waypoint's blocking issues and the core's bias warnings, each as a note. */
-function AttentionSection({ index, issues }: { index: number; issues: readonly PathIssue[] }) {
+/**
+ * the waypoint's blocking issues and the core's bias warnings, each a line in
+ * the danger color. The `position` issue reads in full under X and Y, so its
+ * line here names the field and says what is wrong in a few words.
+ */
+function AttentionSection({ index, issues, position }: { index: number; issues: readonly PathIssue[]; position?: PathIssue }) {
   const measure = useMeasurements();
   const biasWarning = useBiasWarning(index);
   const waypoints = useEditorStore((s) => s.waypoints);
   const differential = useRobotStore((s) => s.config.drivetrainType === "differential");
   const startIssue = index === 0 ? startBiasIssue(waypoints, differential) : null;
   const notes: { key: string; text: string; testid?: string }[] = [
-    ...issues.map((issue) => ({ key: issue.id, text: measure.text(issue.message) })),
+    ...issues.map((issue) => ({ key: issue.id, text: issue === position && issue.brief ? `Position: ${issue.brief}` : measure.text(issue.message) })),
     ...(biasWarning ? [{ key: "bias", text: biasWarning, testid: "bias-warning" }] : []),
     ...(startIssue ? [{ key: "start-bias", text: startIssue.replace(/^\[Tempo\] leg 1: a/, "A"), testid: "start-bias-issue" }] : []),
   ];
   if (notes.length === 0) return null;
   return <PanelSection title="Needs attention" count={notes.length} sectionId="attention" testid="wp-attention">
-    {notes.map((note) => <p key={note.key} className="right-panel__note right-panel__note--warning" role="alert" data-testid={note.testid}>{note.text}</p>)}
+    {notes.map((note) => <p key={note.key} className="isec__error" role="alert" data-testid={note.testid}>{note.text}</p>)}
   </PanelSection>;
 }
 
@@ -129,7 +133,7 @@ function PositionSection({ index, w, issue }: { index: number; w: Waypoint; issu
 
   return (
     <PanelSection title="Position" sectionId="position" testid="wp-position">
-      <PanelRow label={`Position (${measure.unit("m")})`} row="position">
+      <PanelRow label="Position" row="position">
         <span className="waypoint-panel__pair">
           <UnitLengthField label="X" inlineLabel compact valueM={w.x} unit={units} ariaLabel="waypoint x" style={{ margin: 0, minWidth: 0 }}
             invalid={issue != null} describedBy={issue ? errorId : undefined} onChangeM={(m) => moveWaypoint(index, m, w.y)} />
@@ -201,7 +205,7 @@ function HeadingRows({ index, w }: { index: number; w: Waypoint }) {
       <NumberField value={rotation} step={1} detent={45} si="rad" ariaLabel="heading angle" width={120}
         onChange={(n) => set({ fixedRad: n })} onUnset={index > 0 ? () => set("any") : undefined} />
     </PanelRow>}
-    {mode === "face" && <PanelRow label={`${name("heading.face")} (${measure.unit("m")})`} row="face-point">
+    {mode === "face" && <PanelRow label={name("heading.face")} row="face-point">
       <span className="waypoint-panel__pair" role="group" aria-label={`${name("heading.facing")} point`}>
         <UnitLengthField label="X" inlineLabel compact valueM={face.x} unit={units} ariaLabel="face x" style={{ margin: 0, minWidth: 0 }}
           onChangeM={(m) => set({ facePoint: { x: m, y: face.y } })} />
@@ -298,11 +302,13 @@ interface LegLimits {
   options: { value: string; label: string; limits: MotionLimits | null; disabled?: boolean }[];
   /** the limits the choice selects, before speed zones. */
   selected: MotionLimits;
-  /** the limits the drive here gets, speed zones included. */
+  /** the limits the drive here runs with: speed zones included, within the robot's Speed.FULL. */
   effective: MotionLimits;
   defaults: MotionLimits;
-  /** a speed zone lowers this drive below its selected limits. */
+  /** a speed zone or the robot's Speed.FULL lowers this drive below its selected limits. */
   limited: boolean;
+  /** the robot's Speed.FULL is what lowers it. */
+  robotLowered: boolean;
   /** the drivetrain turns independently of its travel, so angular limits apply. */
   holonomic: boolean;
   choose: (value: string) => void;
@@ -326,14 +332,16 @@ function useLegLimits(index: number, w: Waypoint): LegLimits {
   const path = { maxV, maxA, maxC, maxOmega, maxAlpha, robotLimits, waypoints, constraintZones };
   const authored = authoredLegLimits(path, robot);
   const selected = authored[index];
-  const effective = pathLegLimits(path, robot)[index];
+  const zoned = pathLegLimits(path, robot)[index];
+  const effective = withinRobotLimits(zoned, robot);
   const presets = SPEED_LEVELS.map((preset) => ({
     value: preset, label: preset[0] + preset.slice(1).toLowerCase(), limits: presetLimits(preset, robot),
     disabled: accelerationLimitIssue(presetLimits(preset, robot).maxA) !== undefined,
   }));
   const selectedAngular = effectiveAngularLimits(selected);
   const effectiveAngular = effectiveAngularLimits(effective);
-  const limited = effective.maxV < selected.maxV || effective.maxA < selected.maxA
+  const robotLowered = effective.maxV < zoned.maxV || effective.maxA < zoned.maxA || effective.maxC < zoned.maxC;
+  const limited = robotLowered || effective.maxV < selected.maxV || effective.maxA < selected.maxA
     || effectiveAngular.maxOmega < selectedAngular.maxOmega || effectiveAngular.maxAlpha < selectedAngular.maxAlpha;
   const update = (patch: Partial<Waypoint>) => updateWaypoint(index, patch);
   const clear = { preset: null, maxVel: null, maxAccel: null, maxCentripetal: null, maxAngVel: null, maxAngAccel: null };
@@ -379,7 +387,7 @@ function useLegLimits(index: number, w: Waypoint): LegLimits {
     state.endGesture();
     if (value === "custom") holdCustom();
   };
-  return { source, options, selected, effective, defaults, limited, holonomic: isHolonomic(config.drivetrainType), choose, setLimit };
+  return { source, options, selected, effective, defaults, limited, robotLowered, holonomic: isHolonomic(config.drivetrainType), choose, setLimit };
 }
 
 /** `limits` as a waypoint's custom limits; an angular limit the limits leave open stays blank. */
@@ -414,12 +422,11 @@ function LegSection({ index, w, limits }: { index: number; w: Waypoint; limits: 
   );
 }
 
-/** the Speed choice, the custom limits it opens, and the lower limits a speed zone imposes. */
+/** the Speed choice, the custom limits it opens, and the lower limits a speed zone or the robot imposes. */
 function SpeedRows({ w, limits }: { w: Waypoint; limits: LegLimits }) {
   const measure = useMeasurements();
-  const { source, options, defaults, limited, effective, choose, setLimit } = limits;
+  const { source, options, defaults, limited, robotLowered, effective, choose, setLimit } = limits;
   const angularUnit = useSettingsStore((s) => s.angularUnit);
-  const unit = (si: string) => measure.unit(si);
   const custom = source === "custom";
   // a blank angular limit takes the path's default, or the robot's where the path sets none.
   const angular = effectiveAngularLimits(defaults);
@@ -436,10 +443,11 @@ function SpeedRows({ w, limits }: { w: Waypoint; limits: LegLimits }) {
           }}
           onChange={choose} />
       </PanelRow>
-      {custom && <div role="group" aria-label="Custom limits" data-testid="limit-values">
+      {custom && <div role="group" aria-label="Custom limits" data-testid="limit-values"
+        className={limits.holonomic ? "limit-rows limit-rows--angular" : "limit-rows"}>
         {([["Velocity", "max vel", "maxVel", "maxV", "m/s"], ["Acceleration", "max accel", "maxAccel", "maxA", "m/s²"],
           ["Centripetal", "max centripetal here", "maxCentripetal", "maxC", "m/s²"]] as const).map(([label, aria, key, limit, si]) =>
-          <PanelRow key={key} label={`${label} (${unit(si)})`}>
+          <PanelRow key={key} label={label}>
             {/* a blank custom value uses Default limits, which its placeholder shows. */}
             <OptionalNumberField ariaLabel={aria} si={si} width={120} displayPrecision={2}
               placeholder={measure.value(defaults[limit] ?? 0, si, 2)} value={w[key] ?? null}
@@ -448,7 +456,7 @@ function SpeedRows({ w, limits }: { w: Waypoint; limits: LegLimits }) {
         {limits.holonomic && <div role="group" aria-label="Custom rotation limits">
           {([["Angular velocity", "max angular velocity", "maxAngVel", "rad/s"],
             ["Angular acceleration", "max angular acceleration", "maxAngAccel", "rad/s²"]] as const).map(([label, aria, key, si]) =>
-            <PanelRow key={key} label={`${label} (${unit(si)})`}>
+            <PanelRow key={key} label={label}>
               <OptionalNumberField key={angularUnit} ariaLabel={aria} si={si} width={120} displayPrecision={2}
                 placeholder={Number.isFinite(blank[key]) && blank[key] > 0 ? measure.value(blank[key], si, 2) : "robot"}
                 value={w[key] == null ? null : w[key]} onChange={(value) => {
@@ -457,15 +465,15 @@ function SpeedRows({ w, limits }: { w: Waypoint; limits: LegLimits }) {
             </PanelRow>)}
         </div>}
       </div>}
-      {limited && <div role="status" data-testid="zone-limits">
-        <PanelRow label="Speed zone" row="zone-limits"><LimitValues limits={effective} /></PanelRow>
+      {limited && <div role="status" data-testid={robotLowered ? "robot-limits" : "zone-limits"}>
+        <PanelRow label={robotLowered ? "Robot limits" : "Speed zone"} row={robotLowered ? "robot-limits" : "zone-limits"}><LimitValues limits={effective} /></PanelRow>
       </div>}
     </div>
   );
 }
 
 /** a drive's three linear limits, labelled, as each Speed choice lists them. */
-function LimitValues({ limits }: { limits: MotionLimits }) {
+export function LimitValues({ limits }: { limits: MotionLimits }) {
   const measure = useMeasurements();
   const value = (n: number, unit: string) => <span>{measure.value(n, unit, 2)} <small>{measure.unit(unit)}</small></span>;
   return <span className="limit-values">
@@ -549,7 +557,7 @@ function RotationSection({ index }: { index: number }) {
   const poses = usePoseStore((s) => s.poses);
   const markers = useMemo(() => all.filter((marker) => marker.segment === index).sort((a, b) => a.at - b.at), [all, index]);
   const words = {
-    angle: (rad: number) => measure.format(rad, "rad", 0),
+    angle: (rad: number) => measure.format(rad, "rad"),
     pose: (id: string) => poses[id]?.name,
     point: (x: number, y: number) => `${measure.value(x, "m", 2)}, ${measure.value(y, "m", 2)} ${measure.unit("m")}`,
   };

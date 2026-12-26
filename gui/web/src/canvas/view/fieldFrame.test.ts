@@ -85,8 +85,9 @@ describe("a pack's field frame", () => {
     expect(blueEnd({ ...centerPack(), shapes: [tagged("b", "blue", 5), tagged("r", "red", 5)] })).toBe("low");
   });
 
-  it("finds blue at low x on every bundled pack", () => {
-    for (const pack of PRESETS) expect([pack.id, blueEnd(pack)]).toEqual([pack.id, "low"]);
+  it("finds blue at low x on the bundled corner packs and at high x on the field center ones", () => {
+    expect(PRESETS.filter((pack) => pack.origin === "fieldCenter")).toHaveLength(3);
+    for (const pack of PRESETS) expect([pack.id, blueEnd(pack)]).toEqual([pack.id, pack.origin === "fieldCenter" ? "high" : "low"]);
   });
 });
 

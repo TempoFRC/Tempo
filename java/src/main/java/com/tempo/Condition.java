@@ -388,11 +388,26 @@ public final class Condition {
      * {@code slots} has not met it.
      */
     int resumeSlot(java.util.List<java.util.function.BooleanSupplier> slots) {
+        return checkSlot(slots, resumeHeld);
+    }
+
+    /** The serializer and the runtime number checks by object identity in first-use order. */
+    private static int checkSlot(java.util.List<java.util.function.BooleanSupplier> slots,
+            java.util.function.BooleanSupplier check) {
         for (int i = 0; i < slots.size(); i++) {
-            if (slots.get(i) == resumeHeld) return i;
+            if (slots.get(i) == check) return i;
         }
-        slots.add(resumeHeld);
+        slots.add(check);
         return slots.size() - 1;
+    }
+
+    /** The slots this tree reads, with a resumed watch's held check numbered last. */
+    long treeSlots(java.util.List<java.util.function.BooleanSupplier> slots) {
+        if (kind == Kind.PREDICATE) return 1L << checkSlot(slots, predicate);
+        long mask = 0;
+        for (Condition part : parts) mask |= part.treeSlots(slots);
+        if (resume) mask |= 1L << resumeSlot(slots);
+        return mask;
     }
 
     /** whether this runWhile continues the watch of its run's connecting drive. */
@@ -484,18 +499,7 @@ public final class Condition {
             }
             case INSIDE -> node.addProperty("inside", name);
             case MATCH_TIME -> node.addProperty("matchTime", value);
-            case PREDICATE -> {
-                // one check object read in several places answers in one slot.
-                int slot = -1;
-                for (int i = 0; i < slots.size(); i++) {
-                    if (slots.get(i) == predicate) slot = i;
-                }
-                if (slot < 0) {
-                    slot = slots.size();
-                    slots.add(predicate);
-                }
-                node.addProperty("when", slot);
-            }
+            case PREDICATE -> node.addProperty("when", checkSlot(slots, predicate));
             case AND, OR -> {
                 com.google.gson.JsonArray all = new com.google.gson.JsonArray();
                 for (Condition part : parts) all.add(part.tree(slots));

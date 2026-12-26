@@ -1,6 +1,6 @@
 ---
 title: Conditions
-description: Start a hook, an aim or a Setlist branch on distance, match time, a field zone or a sensor.
+description: Trigger a command or aim by distance, elapsed time, field position or sensor state.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -10,16 +10,13 @@ import Fail from '../../../components/Fail.astro';
 
 <span id="run-with-a-condition"></span>
 
-A `Condition` starts a [hook](/robot-code/hooks-and-triggers/) (a command attached to a
-waypoint) at a point along the drive, at a match time, in a field zone or on a sensor reading.
-Some conditions are moments that happen once, like `progress` or `entered`. The others are
-states that hold or don't on each loop, like `inside` or `when`. All of them are listed in the
-[Condition reference](/reference/api/condition/).
+Use `run` to start a [hook](/robot-code/hooks-and-triggers/) once. Use
+`runWhile` to keep it active while a state is true.
 
-This drive raises the elevator with 1 m of path left and lights the LEDs red 1 s into the
-auto. It lights them green while the robot is within 1.5 m of `REEF_KR` and holding a coral.
-The poses are from [Routes & waypoints](/robot-code/writing-routines/#a-four-segment-routine),
-plus `REEF_G` from [Write the first auto](/getting-started/first-auto/#1-create-the-route).
+Here the elevator starts with 1 m left. The red LEDs turn on 1 s into the
+auto. The LEDs turn green while the robot holds a coral within 1.5 m of `REEF_KR`.
+The poses come from [Routes & waypoints](/robot-code/writing-routines/#a-four-segment-routine)
+and [Write the first auto](/getting-started/first-auto/#1-create-the-route).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -72,19 +69,17 @@ Python and C++ take meters and seconds.
 
 ## Where a condition goes
 
-`run(condition, cmd)` after a `to(...)` watches the condition while the robot drives to that
-waypoint and starts the command the first time it holds. A [`matchTime`](#match-time) condition
-is watched for the whole route.
+Put `run(condition, cmd)` after `to(...)`. It starts the command the first
+time the condition holds on that drive. A [`matchTime`](#match-time) trigger
+watches the whole route.
 
-`runWhile(condition, cmd)` takes states only. It watches from the start of that drive until the
-route ends. It starts the command each time the state comes to hold and interrupts it when the
-state stops holding.
+Use a moment like `entered` or `progress` with `run`. For
+[`runWhile`](/robot-code/hooks-and-triggers/#run-while-a-state-holds), use
+a state like `inside` or `when`.
 
-Conditions also start an aim with [`aimTarget`](/robot-code/headings/), a hook on a whole
-[Setlist run](/robot-code/setlists/#commands-for-this-run-only), and a Setlist `when(...)` branch.
-Each one accepts a different set of conditions, listed in
-[Accepted by](/reference/api/condition/#accepted-by), and throws if you pass one it doesn't
-take.
+[`aimTarget`](/robot-code/headings/), hooks on a [Setlist run](/robot-code/setlists/#commands-for-this-run-only)
+and Setlist `when(...)` branches each accept different conditions. Passing
+an unsupported one throws. Check the [Condition reference](/reference/api/condition/#accepted-by).
 
 ## Distance and progress
 
@@ -112,28 +107,16 @@ route.to(REEF_KR)
   </Fragment>
 </CodeTabs>
 
-`progress(f)` is the fraction of the planned path to the waypoint that the robot has covered.
-It's measured at the robot's nearest point on the current plan. `run(f, cmd)` is shorthand for
-`run(Condition.progress(f), cmd)`.
+Use `progress(f)` for the fraction of planned path distance covered.
+`run(f, cmd)` is short for `run(Condition.progress(f), cmd)`.
 
-`remaining(d)` fires when the planned path left to the target is `d` or less. That distance is
-the length of the path, so on a detour around the reef it's longer than the straight line.
-
-After a [replan](/concepts/replanning/) that rejoins the planned path, which is the default,
-`progress` keeps reading along that path. With `ReplanMode.NEW_PATH` it reads against the new
-path and keeps the distance already covered.
+Use `remaining(d)` to trigger with `d` or less of the path left.
 
 <span id="position-triggers-and-arrival"></span>
 
-Position triggers are `progress` (with its shorthand `run(f, ...)`), `remaining`, the start of a
-[`run(from, to, ...)` window](/robot-code/hooks-and-triggers/#while-driving) and `passed`.
-They all fire by the time the robot arrives. The ones that haven't fired yet fire on that loop
-in the order they were written, before `runAfter`.
-
-If the drive ends without arriving, its unreached positions don't fire and they don't carry
-over to the next waypoint. That covers `giveUpAfter`, `endWhen`, a
-[stall](/robot-code/fail-cases/#stalls) and a
-[missed arrival](/robot-code/fail-cases/#missed-arrivals).
+`progress`, `remaining`, `passed` and the start of a
+[`run(from, to, ...)` window](/robot-code/hooks-and-triggers/#while-driving)
+fire no later than arrival.
 
 <span id="geometry-and-timing"></span>
 
@@ -141,22 +124,20 @@ Distances and zones are measured from the robot's center.
 
 ## Match time
 
-`matchTime(t)` holds from `t` seconds after the auto started. It counts up and doesn't read the
-Driver Station countdown. In a Setlist every route counts from the auto's first loop, and a
-route run on its own counts from its own first loop.
+`matchTime(t)` becomes true `t` seconds after the auto starts. It counts
+up from the first loop of the Setlist or standalone route, not down with
+the Driver Station clock.
 
-A `matchTime` trigger fires on whichever drive of its route is running when the time comes,
-whether the robot is moving or stopped at a waypoint. A time that has already passed fires on
-the route's first loop. A route that ends first never fires it. A time late in the auto
-needs a route that's still running then, or a
-[Setlist run](/robot-code/setlists/#commands-for-this-run-only) that lasts that long.
+If the route ends first, the trigger never fires. Attach a late trigger
+to a [Setlist run](/robot-code/setlists/#commands-for-this-run-only) or a
+route still running at that time.
 
 <span id="zone-and-element-ids"></span>
 
 ## Field zones
 
-The zone conditions need a region in the pack. The REEFSCAPE 2025 pack has none, so the
-examples on this page add a `stationApproach` region at the left coral station:
+Add `stationApproach` at the left coral station. REEFSCAPE 2025 has no
+regions by default:
 
 ```toml
 [[regions]]
@@ -193,20 +174,14 @@ route.to(REEF_G)
   </Fragment>
 </CodeTabs>
 
-`entered(id)` and `exited(id)` fire on the loop the robot's center crosses into or out of a
-region. `inside(id)` holds on every loop the center is in the region. If the drive starts inside a
-region, `inside` holds from the first loop and `entered` fires only if the robot leaves and
-comes back in. Conditions are checked once per loop, so the robot can cross a zone narrower
-than one loop of travel without it registering.
+`entered(id)` and `exited(id)` fire when the robot's center crosses the
+boundary. `inside(id)` stays true while the center is in the region.
 
-These three take a [region](/robot-code/game-pack/#regions-and-avoid-zones) that isn't an
-avoid zone, which in the pack file is a `[[regions]]` entry with no `effect`. An avoid zone,
-obstacle or terrain id throws when the hook is added, and so does an id the pack doesn't have.
+Use a [region](/robot-code/game-pack/#regions-and-avoid-zones) with no
+`effect` for these three. Avoid zones don't count.
 
-`passed(id)` takes any element in the pack. It fires when the robot is level with the center of
-the element, measured along the straight line from where the drive started to its target. It
-also fires at arrival if that comes first. An element at or past the target only fires at
-arrival, and Tempo prints a warning for it when it plans the route.
+`passed(id)` accepts any pack element. It fires as the robot draws level
+with the element's center along the straight line from start to target.
 
 ## Sensors
 
@@ -231,8 +206,8 @@ route.to(STATION_LEFT)
   </Fragment>
 </CodeTabs>
 
-`when(check)` calls the check once per loop and uses the result as it is, with no debounce. If
-your sensor is noisy, filter it in your own code.
+`when(check)` reads the sensor once per loop without debouncing it. Filter
+noisy readings in your code.
 
 <span id="combine-conditions"></span>
 
@@ -267,21 +242,11 @@ tempo::Condition away_from_station = !at_station;
   </Fragment>
 </CodeTabs>
 
-`near(point, d)` holds while the robot is within `d` of the point. The point is mirrored with
-the route for the other alliance.
+`near(point, d)` holds within `d` of a point. The point mirrors with the route.
 
-`and`, `or` and `not` combine states, which are `near`, `inside`, `matchTime`, `when` and
-their combinations. `and` and `or` also take a plain check in place of a
-`Condition.when(...)`, as in Java's `.and(intake::hasPiece)`. A moment (`progress`,
-`remaining`, `passed`, `entered` or `exited`) or `always` throws in a combination, so put a
-moment on its own `run`.
-
-<LangOnly langs="python">
-
-Python spells them `&`, `|` and `~` (or `and_`, `or_`, `not_`). A `Condition` can't be used
-with the `and`, `or` and `not` keywords or in an `if`, and those raise a `TypeError`.
-
-</LangOnly>
+Combine states (`near`, `inside`, `matchTime`, `when`) with `and`, `or`
+and `not`. Java's `and` and `or` also accept a plain check, as in
+`.and(intake::hasPiece)`. In Python, use `and_` or `or_` for a plain check.
 
 <LangOnly langs="cpp">
 
@@ -295,22 +260,26 @@ plain check.
 <IfItFails>
 <Fail symptom="A zone trigger never fires" href="#field-zones">
 
-Check the id against the loaded pack first. An `entered` on a leg that starts inside the zone doesn't fire unless the robot leaves and comes back in, so use `inside` there. A zone narrower than one loop of travel can also be missed, and it needs to be wider.
+Check the id. Use `inside` if the leg starts in the zone. `entered` won't
+fire until the robot exits and returns. Widen a zone the robot can cross
+in a single loop.
 
 </Fail>
 <Fail symptom="A run(condition, ...) never fires" href="#where-a-condition-goes">
 
-The condition may have first held after the robot passed that waypoint. Attach it to the leg where it becomes true. A state (`near`, `inside`, `matchTime`, `when`) that should be watched across later legs can go on `runWhile`, which doesn't take moments.
+Attach the condition to the leg where it first holds. To keep checking a
+state on later legs, use `runWhile`.
 
 </Fail>
 <Fail symptom="A passed trigger fires only at arrival" message="[Tempo] passed(hub) on the way to waypoint 1 fires on arrival: hub projects to 2.10 of the way there, which ends at 1.00" href="#field-zones">
 
-The element projects at or past the target. Pass an element that lies between the leg's start and its target.
+The element projects at or beyond the target. Pick one between the start and target.
 
 </Fail>
 <Fail symptom="A progress trigger moves after a replan" href="#distance-and-progress">
 
-With `ReplanMode.NEW_PATH`, `progress` reads against the new path. For a fixed place on the field use `near`, a zone or a sensor.
+`ReplanMode.NEW_PATH` measures progress on the new path. For a fixed
+location, use `near`, a zone or a sensor.
 
 </Fail>
 <Fail symptom="Combining conditions raises a TypeError" message="[Tempo] a Condition is tested by the route, not by Python's and, or and not; combine conditions with & | ~, or with .and_(), .or_() and .not_()" href="#combining-conditions" langs="python">

@@ -1,20 +1,19 @@
 ---
 title: Terrain crossings
-description: Letting a leg drive over a bump or ramp from the game pack, and capping the speed on it.
+description: Cross a bump or ramp at a chosen point, heading and speed.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
-import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Routes go around terrain like bumps and ramps unless a leg is allowed to cross it. The
-examples use the left bump of the bundled REBUILT 2026 pack, because the
+Put `cross(...)` after `to(...)` on the leg that crosses a bump or ramp.
+These examples use `bumpLeft` from REBUILT 2026. The
 [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack) has no terrain.
 
 ## Cross it
 
-This route drives over `bumpLeft` on its second leg and goes around terrain on the third.
+The second leg crosses `bumpLeft`. The third goes around terrain.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -65,26 +64,23 @@ auto bump_cross = tempo::Composer::start_at(2.0, 5.55, 0.0)
   </Fragment>
 </CodeTabs>
 
-`cross(...)` applies to the `to(...)` before it, and several `cross` calls on one leg are
-crossed in the order written. The id has to be a `[[terrain]]` entry in the loaded pack
-([Create a game pack](/robot-code/game-pack/#terrain)). Any other id throws when the `cross`
-call runs.
+Use a `[[terrain]]` id from the [loaded pack](/robot-code/game-pack/#terrain). Multiple crossings on one leg run in the order you add them.
 
-The robot's speed at each end of a crossing leg is set by that waypoint's
-[arrival](/robot-code/junctions-and-presets/#arrivals), so a leg after a `STOP` starts from
-rest. If a ramp needs momentum to get over, leave the waypoint before it on the default
-`THROUGH` or give it a `through(...)` arrival like the example's.
+If the robot's center starts or ends on the terrain, that leg can drive
+anywhere on it without `cross`.
 
-A leg that starts or ends with the robot's center on a piece of terrain can drive anywhere on
-it without `cross`.
+The [arrival](/robot-code/junctions-and-presets/#arrivals) at each end of
+the leg controls entry and exit speed. A `STOP` before a ramp means a start
+from rest. To carry speed onto the ramp, use the default `THROUGH` or
+`through(...)` as above.
 
-Crossings can also be set on the Paths screen in Tempo's GUI.
+In the GUI, set crossings on **Paths**.
 
 ## Crossing depth and targets
 
-If the straight line of the leg already passes over the terrain, the robot crosses where the
-line does. Otherwise it crosses at the nearest edge. `crossingDepth` moves the nearest-edge
-point inward, and `target` sets the point:
+The robot crosses where the straight line between waypoints intersects
+the terrain. If the line misses, the default is the nearest edge. Use
+`crossingDepth` to move inward from that edge or `target` to pick a point:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -127,33 +123,20 @@ route.to(5.60, 5.55).cross(centered);
   </Fragment>
 </CodeTabs>
 
-`crossingDepth` (`crossing_depth`) is in meters, or a `Distance` in Java. It goes from 0 at
-the near edge up to the terrain's center.
+Pick a target on the terrain. You can't combine a target with a positive
+depth. The robot drives straight through the target at its incoming heading
+unless you supply a heading.
 
-<LangOnly langs="python">
+With a heading, the robot stops at both ends of the leg. It turns before
+entering the terrain and holds that heading until its center clears it.
+Missing the target or heading fails the leg and starts
+[`runOnFailure`](/robot-code/fail-cases/).
 
-Python needs the heading as a keyword, `target(x, y, heading_rad=h)`.
-
-</LangOnly>
-
-The robot drives a straight line through the target. If you give it a heading, it turns before
-it reaches the terrain and holds that heading until its center is past the terrain. Without
-one it keeps the heading it came in with.
-
-The target has to be on the terrain, and it can't be used with a positive depth. A target with
-a heading also makes the robot stop at the waypoints on both ends of the leg. If no route
-reaches the target, the leg is skipped. A missed target or heading fails the leg, and the leg
-runs its [`runOnFailure`](/robot-code/fail-cases/) command.
-
-A crossing without a target that no route reaches is left out, and the leg drives around the
-terrain. Tempo prints a `[Tempo]` line with the terrain id and the reason
-([Crossing console lines](/reference/api/regions/#crossing-console-lines)). The tolerances
-and every `target` form are under [Terrain](/reference/api/regions/#terrain).
+See [Terrain](/reference/api/regions/#terrain) for target types and tolerances.
 
 ## Speed caps on terrain
 
-Without a cap the robot crosses at the leg's limits. To set one, add a `TerrainConfigs` to
-your config:
+To lower the leg's speed limit on terrain, add `TerrainConfigs` to the config:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -192,26 +175,26 @@ inline const tempo::TempoConfig kConfig = tempo::TempoConfig{}
   </Fragment>
 </CodeTabs>
 
-A cap applies only inside the terrain, on a leg that crosses it. If the cap is lower than the
-speed a ramp needs to get over, the robot can get stuck on it. The other options are in the
-[TerrainConfigs reference](/reference/api/terrain/).
+The cap applies only inside the terrain on a crossing leg. Otherwise the
+leg's limits apply. See [TerrainConfigs](/reference/api/terrain/) for more options.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="The robot drives around the bump" message="[Tempo] leg 2 (target 5.60, 5.55): crossing 'bumpLeft' cannot be reached: {reason}; the leg drives to its target without crossing it" href="/reference/api/regions/#crossing-console-lines">
 
-No route reaches the crossing, so it was left out. The reason after `cannot be reached:` names what blocked it.
+An unreachable crossing without a target can be skipped. Read the reason
+after `cannot be reached:`.
 
 </Fail>
 <Fail symptom="A leg with a crossing target is skipped" message="[Tempo] leg 2 (target 5.60, 5.55): crossing 'bumpLeft' cannot be reached: {reason}; a crossing with a target has no fallback, so the leg has no route" href="#crossing-depth-and-targets">
 
-The target isn't reachable, and a targeted crossing has no fallback. Move the target onto the terrain where the robot fits.
+A targeted crossing has no fallback. Move the target where the robot fits on the terrain.
 
 </Fail>
 <Fail symptom="The robot stops on a ramp" href="#speed-caps-on-terrain">
 
-The terrain cap is lower than the speed the ramp needs. Raise the cap for that terrain id.
+Check whether the terrain cap is too low for the climb.
 
 </Fail>
 </IfItFails>

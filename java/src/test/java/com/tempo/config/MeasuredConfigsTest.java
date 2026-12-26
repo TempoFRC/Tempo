@@ -139,6 +139,8 @@ class MeasuredConfigsTest {
     /** what {@code saved()} returns and prints with {@code content} as the file on the robot. */
     private static String[] savedWith(java.nio.file.Path file, String content) throws Exception {
         java.nio.file.Files.writeString(file, content);
+        // a line an earlier test left queued prints before the capture starts
+        com.tempo.internal.TempoConsole.flush();
         java.io.PrintStream err = System.err;
         var captured = new java.io.ByteArrayOutputStream();
         System.setErr(new java.io.PrintStream(captured, true, java.nio.charset.StandardCharsets.UTF_8));

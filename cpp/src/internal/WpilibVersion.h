@@ -14,11 +14,16 @@ inline constexpr int kLocalWpilibMinor = 424242;
 
 /// a WPILib version: the release it names and whether the text names commits
 /// after that release. A local WPILib build (2027.424242.0.0) names no release;
-/// it carries minor version kLocalWpilibMinor and is a development build. Reads WPILib's spelling (2027.0.0-alpha-7, with an
-/// optional -<commits>-g<hash> and -dirty) and RobotPy's (2027.0.0a7, with an
-/// optional .postN or a fourth release component).
+/// it carries minor version kLocalWpilibMinor and is a development build. Reads
+/// WPILib's spellings (2027.0.0-alpha-7, and 2027.1-1.0-beta for
+/// year.image-major.minor and the stage, each with an optional -<commits>-g<hash>
+/// and -dirty) and RobotPy's (2027.0.0a7, with an optional .postN or a fourth
+/// release component).
 struct WpilibVersion {
     int year = 0;
+    /// the SystemCore image version of a 2027.1-1.0-beta spelling, whose major and
+    /// minor versions are `minor` and `patch`; 0 for every other spelling.
+    int image = 0;
     int minor = 0;
     int patch = 0;
     /// "alpha", "beta" or "rc"; empty for a release.
@@ -61,8 +66,9 @@ struct WpilibVerdict {
 
 /// check an artifact built for `built` against a robot running `running`, naming
 /// the fix from `supported`. A release runs on the same or a later release of its
-/// year; a pre-release matches only the same pre-release. The rules and messages match
-/// Java's WpilibVersionGuard through tests/fixtures/api/wpilibVersionGuard.json.
+/// year; a pre-release matches only the same pre-release. A version that names a
+/// SystemCore image runs on the same year, image and major version from its own minor
+/// version up, whatever the stage. The rules and messages match Java's WpilibVersionGuard through tests/fixtures/api/wpilibVersionGuard.json.
 WpilibVerdict compare_wpilib_versions(std::string_view built, std::string_view running,
                                       const std::vector<WpilibLine>& supported);
 

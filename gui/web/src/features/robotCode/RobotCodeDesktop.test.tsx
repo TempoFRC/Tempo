@@ -24,6 +24,9 @@ import { DEPOT_RUN, DEPOT_SWEEP } from "../../code/testFixtures";
 import { setLiveUpdate, setMasterLive } from "../sync/liveUpdate";
 import { insertedDestinations } from "../../test/destinations";
 import { trackPlainSource } from "../sync/plainSource";
+import { useConstantStore } from "../robot/constantStore";
+import { useCodeDrafts } from "./codeDrafts";
+import { changeCode, codeValue } from "../../test/codeView";
 
 vi.mock("../sync/liveUpdate", async (load) => ({ ...await load<typeof import("../sync/liveUpdate")>(),
   setLiveUpdate: vi.fn(async () => {}), setMasterLive: vi.fn(async () => {}) }));
@@ -55,6 +58,7 @@ beforeEach(() => {
   useCodeSyncStore.setState({ master: true, live: {}, status: {}, pending: {}, notices: [] });
   useReadBackStore.setState({ status: {}, removed: null });
   useCodeScreenStore.setState(useCodeScreenStore.getInitialState(), true);
+  useCodeDrafts.setState({ drafts: {} });
   useCodeActivity.setState({ entries: [] });
   useSetupMigration.setState({ unread: null });
   useEditorStore.setState({ screen: { view: "code" } });
@@ -853,4 +857,58 @@ it("gives each piece its file in the setup guide's Files step, and lists in Revi
   await waitFor(() => expect(within(pieces()[2]).getByRole("button", { name: "Create a file…" })).toBeEnabled());
   expect(useSettingsStore.getState().robotCode.java.homes).toEqual({});
   expect(source("frc/robot/AutoPoses.java")).toContain("public final class AutoPoses {");
+});
+
+it("reads and lists only the constants files of the open robot project", async () => {
+  const other = join(folder, "OtherRobot", "src/main/java");
+  mkdirSync(join(other, "frc/robot"), { recursive: true });
+  writeFileSync(join(other, "frc/robot/Constants.java"),
+    "package frc.robot;\npublic class Constants {\n  public static final double massKg = 54;\n  public static final double widthM = 0.7;\n}\n");
+  useConstantStore.setState({ connection: { root: other, paths: ["frc/robot/Constants.java"], auto: true }, catalog: null, error: null, loading: false });
+  try {
+    render(<RobotCodeScreen />);
+    await waitFor(() => expect(chip("RobotContainer.java")).toBe("2 changes"));
+    expect(rows()).not.toContain("Constants.java");
+    expect(desktop.calls.filter(({ cmd, args }) => cmd === "read_code_file" && String(args?.root).startsWith(join(folder, "OtherRobot")))).toEqual([]);
+    fireEvent.click(screen.getByRole("button", { name: "Setup guide" }));
+    for (const step of ["Next: Files", "Next: Drivetrain", "Next: Field & sensors"]) fireEvent.click(screen.getByRole("button", { name: step }));
+    expect(screen.getByText("Connect a constants file on the Robot screen")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    // the project the files belong to lists them again.
+    act(() => useSettingsStore.getState().update({ codebaseDir: other }));
+    await waitFor(() => expect(rows()).toContain("Constants.java"));
+  } finally {
+    useConstantStore.setState({ connection: null, catalog: null, error: null, loading: false });
+  }
+});
+
+
+it("opens a selected file instead of leaving the setup guide over it", async () => {
+  render(<RobotCodeScreen />);
+  fireEvent.click(screen.getByRole("button", { name: "Setup guide" }));
+  expect(screen.getByRole("region", { name: "Setup guide" })).toBeInTheDocument();
+  fireEvent.click(file("FieldPoses.java"));
+  expect(screen.queryByRole("region", { name: "Setup guide" })).toBeNull();
+  expect(await screen.findByRole("region", { name: "FieldPoses.java code" })).toBeInTheDocument();
+});
+
+
+it("keeps an edited Robot config draft out of writes and requires Live update off to apply it", async () => {
+  render(<RobotCodeScreen />);
+  await waitFor(() => expect(chip("TempoSetup.java")).toBe("1 change"));
+  fireEvent.click(file("TempoSetup.java"));
+  const template = source("frc/robot/RobotContainer.java");
+  fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+  const editor = screen.getByRole("textbox", { name: "TempoSetup.java draft editor" });
+  changeCode(editor, codeValue(editor).replace(".withMass(54)", ".withMass(61)"));
+  expect(screen.getByRole("button", { name: "Write 3 changes" })).toBeEnabled();
+  expect(existsSync(join(code, "frc/robot/TempoSetup.java"))).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "Review draft" }));
+  act(() => useCodeSyncStore.setState({ master: true, live: { setup: { scope: "", enabled: true } } }));
+  expect(screen.getByRole("button", { name: "Apply to Robot" })).toBeDisabled();
+  expect(screen.getByText("Turn off Robot config Live update to apply a draft.")).toBeInTheDocument();
+  expect(source("frc/robot/RobotContainer.java")).toBe(template);
+  expect(useRobotStore.getState().config.mass).toBe("54 kg");
 });

@@ -3,25 +3,28 @@
 // page that covers it.
 import { bookPageFor } from '../nav';
 const groups: [string, [string, string][]][] = [
-  ['Shape a route', [
-    ['Face a target or aim while driving', '/robot-code/headings/'],
-    ['Stay inside or keep out of part of the field', '/robot-code/stay-within/'],
+  ['Plan a route', [
+    ['Add waypoints', '/robot-code/writing-routines/'],
+    ['Face a target while driving', '/robot-code/headings/'],
+    ['Keep out of part of the field', '/robot-code/stay-within/'],
     ['Cross a bump or ramp', '/robot-code/terrain/'],
   ]],
-  ['Run mechanisms', [
-    ['Run an intake or shooter during a route', '/robot-code/hooks-and-triggers/'],
-    ['Let a vision align drive the last stretch', '/robot-code/arrive-with/'],
-    ['Chain routes into one auto', '/robot-code/setlists/'],
+  ['Run commands', [
+    ['Run an intake or shooter on a route', '/robot-code/hooks-and-triggers/'],
+    ['Run a command from a sensor', '/robot-code/conditions/'],
+    ['Finish a drive with vision alignment', '/robot-code/arrive-with/'],
   ]],
-  ['Run autos', [
-    ['Pick an auto from the dashboard', '/robot-code/auto-chooser/'],
+  ['Run an auto', [
+    ['Combine routes and commands', '/robot-code/setlists/'],
+    ['Choose an auto on the dashboard', '/robot-code/auto-chooser/'],
     ['Run one auto on both alliances', '/concepts/alliance-flip/'],
-    ['Recover after the robot is bumped', '/concepts/replanning/'],
+    ['Rejoin the path after a push', '/concepts/replanning/'],
   ]],
   ['Test and fix', [
     ['Test an auto in simulation', '/robot-code/testing-autos/'],
     ['Look up a route method', '/reference/api/composer/'],
-    ['Fix a console error', '/troubleshooting/'],
+    ['Look up a console error', '/error-messages/'],
+    ['Find a fix by symptom', '/troubleshooting/'],
   ]],
 ];
 ---

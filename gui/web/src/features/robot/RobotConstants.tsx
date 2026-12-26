@@ -27,7 +27,8 @@ function reading(value: number, unit: string): string {
  * Robot constants: the connected constants files, the properties bound to
  * their constants, suggestions matched by name and unit, and the Bind dialog.
  * Desktop only, since the files are read from the robot project. Generated
- * Java references a bound constant; Python and C++ write its value.
+ * Java references a bound constant; Python and C++ write its value, or the
+ * name the config file already writes for it.
  */
 export function RobotConstantBindings() {
   const measure = useMeasurements();
@@ -114,7 +115,7 @@ export function RobotConstantBindings() {
 
   return <section className="robot-config__settings-section robot-constants" aria-label="Robot constants">
     <div className="robot-constants__head">
-      <h2>Robot constants<InfoHint text={`Bound properties follow values in the connected files. ${language === "java" ? "Generated code uses the selected references." : "Generated code writes their values."} Editing a property directly removes its binding. Raw numeric constants need a source unit.`} /></h2>
+      <h2>Robot constants<InfoHint text={`Bound properties follow values in the connected files. ${language === "java" ? "Generated code uses the selected references." : "Generated code writes their values, or the names the config file already writes."} Editing a property directly removes its binding. Raw numeric constants need a source unit.`} /></h2>
       <span className="robot-constants__status" title="Tempo looks for classes full of static final numbers, like Constants.java and CTRE's TunerConstants.java">
         {!connected ? "No constants files" : catalog ? `Found ${fileNames} · ${catalog.constants.filter((entry) => entry.value !== undefined).length} constants` : "Reading constants…"}
       </span>

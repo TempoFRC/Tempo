@@ -23,11 +23,12 @@ export interface MenuItem {
  * command's move.
  */
 export function Menu({
-  items, trigger, align = "right", label = "more actions",
+  items, trigger, align = "right", side = "below", label = "more actions",
 }: {
   items: MenuItem[];
   trigger?: (open: boolean, toggle: () => void) => React.ReactNode;
   align?: "left" | "right";
+  side?: "above" | "below";
   label?: string;
 }) {
   const [open, setOpen] = React.useState(false);
@@ -83,7 +84,7 @@ export function Menu({
           aria-label={label}
           onKeyDown={walk}
           style={{
-            position: "absolute", top: "calc(100% + 4px)", [align]: 0, zIndex: 30,
+            position: "absolute", [side === "above" ? "bottom" : "top"]: "calc(100% + 4px)", [align]: 0, zIndex: 30,
             minWidth: 160, background: "var(--tempo-panel)", border: "1px solid var(--tempo-line)",
             borderRadius: "var(--radius-md)", boxShadow: "var(--shadow-menu)", overflow: "hidden", padding: "4px",
           }}

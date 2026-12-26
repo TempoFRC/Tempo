@@ -10,6 +10,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:ui": "node tests/editor.ui.mjs",
+    "test:ui:learn": "node tests/learn.ui.mjs",
+    "test:ui:persistence": "node tests/editorPersistence.ui.mjs",
     "test:ui:bias": "node tests/biasDrag.ui.mjs",
     "test:ui:waypoint": "node tests/waypointDrag.ui.mjs"
   },

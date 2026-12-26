@@ -99,7 +99,7 @@ pub fn segments_intersect(a: Point2d, b: Point2d, c: Point2d, d: Point2d) -> boo
 /// coordinate is NaN, whose place no box bounds (`f64::min` and `f64::max`
 /// pass over a NaN, so the comparisons alone would read the other end's box).
 #[inline]
-fn boxes_apart(a: Point2d, b: Point2d, c: Point2d, d: Point2d) -> bool {
+pub(crate) fn boxes_apart(a: Point2d, b: Point2d, c: Point2d, d: Point2d) -> bool {
     let known = |p: Point2d| !p.x_m.is_nan() && !p.y_m.is_nan();
     if !(known(a) && known(b) && known(c) && known(d)) {
         return false;
@@ -108,6 +108,27 @@ fn boxes_apart(a: Point2d, b: Point2d, c: Point2d, d: Point2d) -> bool {
         || c.x_m.max(d.x_m) + TOUCH_M < a.x_m.min(b.x_m)
         || a.y_m.max(b.y_m) + TOUCH_M < c.y_m.min(d.y_m)
         || c.y_m.max(d.y_m) + TOUCH_M < a.y_m.min(b.y_m)
+}
+
+/// The least and greatest coordinates of `vertices`, NaN where one is, and
+/// for no vertices.
+#[inline]
+pub(crate) fn vertices_box(vertices: &[Point2d]) -> (Point2d, Point2d) {
+    let Some((&first, rest)) = vertices.split_first() else {
+        let unknown = Point2d::new(f64::NAN, f64::NAN);
+        return (unknown, unknown);
+    };
+    let (mut min, mut max) = (first, first);
+    let mut unknown = first.x_m.is_nan() || first.y_m.is_nan();
+    for v in rest {
+        unknown |= v.x_m.is_nan() || v.y_m.is_nan();
+        min = Point2d::new(lower(min.x_m, v.x_m), lower(min.y_m, v.y_m));
+        max = Point2d::new(upper(max.x_m, v.x_m), upper(max.y_m, v.y_m));
+    }
+    if unknown {
+        min.x_m = f64::NAN;
+    }
+    (min, max)
 }
 
 /// A directed segment from `s` to `e` and the places of points against it.
@@ -657,6 +678,12 @@ fn segment_crosses_polygon(start: Point2d, end: Point2d, vertices: &[Point2d]) -
         return index.crosses(start, end);
     }
     let n = vertices.len();
+    // every edge and the inside lie in the vertices' box, so a chord whose
+    // box is apart from it meets neither ([`boxes_apart`])
+    let (min, max) = vertices_box(vertices);
+    if boxes_apart(start, end, min, max) {
+        return false;
+    }
     let line = Line::new(start, end);
     let side = |v: Point2d| line.clear_side(v);
     let first = vertices.first().map_or(0, |&v| side(v));
@@ -1063,13 +1090,21 @@ pub fn distance_squared(a: Point2d, b: Point2d) -> f64 {
 ///
 /// used by circle-crossing and by the follower's tracking-error computation.
 pub fn distance_point_to_segment(p: Point2d, start: Point2d, end: Point2d) -> f64 {
+    distance_squared_to_segment(p, start, end).sqrt()
+}
+
+/// [`distance_point_to_segment`] squared. The square root is monotone, so the
+/// root of the least of these over some segments is the least distance to
+/// them, to the last bit.
+#[inline]
+pub(crate) fn distance_squared_to_segment(p: Point2d, start: Point2d, end: Point2d) -> f64 {
     let dx = end.x_m - start.x_m;
     let dy = end.y_m - start.y_m;
     let len_sq = dx * dx + dy * dy;
 
     // degenerate segment (start == end): just point-to-point distance.
     if len_sq < 1e-18 {
-        return distance(p, start);
+        return distance_squared(p, start);
     }
 
     // project (p - start) onto (end - start), normalized by the segment's
@@ -1078,7 +1113,7 @@ pub fn distance_point_to_segment(p: Point2d, start: Point2d, end: Point2d) -> f6
     let t = t.clamp(0.0, 1.0);
 
     let projected = Point2d::new(start.x_m + t * dx, start.y_m + t * dy);
-    distance(p, projected)
+    distance_squared(p, projected)
 }
 
 /// The signed gap between a closed outline (a polygon of either winding,
@@ -1273,8 +1308,9 @@ fn polygon_nears(a: &[Point2d], b: &[Point2d], b_bounds: (Point2d, Point2d), lim
 fn boundary_distance(p: Point2d, vertices: &[Point2d]) -> f64 {
     let n = vertices.len();
     (0..n)
-        .map(|i| distance_point_to_segment(p, vertices[i], vertices[(i + 1) % n]))
+        .map(|i| distance_squared_to_segment(p, vertices[i], vertices[(i + 1) % n]))
         .fold(f64::INFINITY, f64::min)
+        .sqrt()
 }
 
 /// [`outline_shape_clearance`] between two closed polygons
@@ -1908,6 +1944,27 @@ pub(crate) mod tests {
             assert_eq!(exact_side(area, (p, q, r)), Some(want), "case {case}");
         }
         assert!(near > 1_000, "{near} cases near a line");
+    }
+
+    /// a polygon's box holds its corners, and tells nothing of a polygon
+    /// with a corner that is nowhere or of none
+    #[test]
+    fn a_box_holds_its_vertices_or_is_unknown() {
+        let at = |x: f64, y: f64| Point2d::new(x, y);
+        let ring = [at(1.0, 5.0), at(-2.0, 3.0), at(4.0, -1.0)];
+        assert_eq!(vertices_box(&ring), (at(-2.0, -1.0), at(4.0, 5.0)));
+        let far = (at(100.0, 100.0), at(101.0, 101.0));
+        assert!(boxes_apart(far.0, far.1, at(-2.0, -1.0), at(4.0, 5.0)));
+        for hole in 0..3 {
+            for nowhere in [at(f64::NAN, 0.0), at(0.0, f64::NAN)] {
+                let mut ring = ring;
+                ring[hole] = nowhere;
+                let (min, max) = vertices_box(&ring);
+                assert!(!boxes_apart(far.0, far.1, min, max));
+            }
+        }
+        let (min, max) = vertices_box(&[]);
+        assert!(!boxes_apart(far.0, far.1, min, max));
     }
 
     fn polygon(points: &[(f64, f64)]) -> Shape {

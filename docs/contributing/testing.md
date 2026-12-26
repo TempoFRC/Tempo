@@ -16,7 +16,8 @@ Robot acceptance and release approval remain separate from these build gates.
 
 ## Per-language suites
 
-Each parenthesized command starts at the repository root:
+Run from the repository root. For C++, [refresh the native library](#c-native-library-and-headers)
+before running CTest.
 
 ```sh
 (cd rust && cargo test -p tempo-core)
@@ -28,6 +29,8 @@ ctest --test-dir cpp/build --output-on-failure
 Useful variants are `cargo test -p tempo-core <name> -- --nocapture` for one test with
 output, `./gradlew test --tests "com.tempo.ComposerTest"` for one class, and
 `./gradlew test --rerun-tasks` to rerun cached tests.
+
+### C++ native library and headers
 
 Before the C++ gate, build the release Rust library, configure CMake and build
 the tests. CMake discovers the native file at configure time and copies it next
@@ -69,6 +72,8 @@ season's unpacked WPILib C++ headers.
 to `java/build/cpp-dist/wpilib-headers`, so copy each season out before staging
 the other.
 
+### Rust unit and integration tests
+
 Release-mode compilation is also a gate, so `cargo test --release -p tempo-core` must
 build. Debug-only test hooks are `#[cfg(debug_assertions)]` and every call site must carry
 the same guard for release builds to compile.
@@ -79,6 +84,8 @@ through the whole pipeline and the `*_conformance.rs` suites pin cross-binding a
 control-stack behavior. Some are sha pins and not behavior tests (see
 [pins-and-surfaces.md](pins-and-surfaces.md)).
 
+### Java tests and WPILib selection
+
 Java tests run with `-Djna.library.path=build/native/<jnaPrefix>` set by the
 Gradle test task (add it manually in an IDE). Static state is cleared per test with
 `Tempo.resetForTesting()` in `@BeforeEach` because tests sharing a JVM interfere
@@ -87,8 +94,10 @@ through the global config and pack handles otherwise.
 Java selects 2027 when Gradle runs on JDK 25 or newer, otherwise 2026, and
 `-PwpilibYear=2026|2027` makes the choice explicit. A 2027 build requires JDK 25.
 `build` includes the C++ header-closure and WPILib adapter compile checks in
-addition to Java tests. The default 2027 bundle is `alpha8` (see
+addition to Java tests. The default 2027 bundle is `beta1` (see
 [wpilib-years.md](wpilib-years.md#the-bundle-rows) before changing the bundle).
+
+### Python and RobotPy simulation
 
 For Python, build the release native first, install the `test` extra
 (`pip install -e ./python[test]`, which names `pytest` and
@@ -106,8 +115,8 @@ The script's third stage is `python/robot_sim/`, run on the RobotPy interpreter.
 It runs whole robot programs (`TimedRobot` and command-based) under RobotPy's HAL
 simulation, each test in a fresh interpreter, one 20 ms loop per
 `wpilib.simulation.stepTiming`. It reads the alliance from `DriverStationSim`,
-picks autos on the published chooser, presses controller buttons, and runs every
-Python block of the docs site in a robot. Routes plan in replay mode
+picks autos on the published chooser, presses controller buttons, and tests
+the runnable RobotPy 2026 docs examples. Routes plan in replay mode
 (`TEMPO_PLANNING_MODE=replay`), so results do not depend on how fast the planning
 workers run, but tests marked `background_planning` plan on the workers as a robot
 does. A run given a test path or another bare argument leaves the stage out.
@@ -120,12 +129,12 @@ outside `python/`:
 TEMPO_SIM_TEMPO=installed python -I -m pytest <checkout>/python/robot_sim
 ```
 
-The session fails if `tempo` then resolves inside the checkout. Blocks of the docs
-that cannot run are listed in `test_docs_snippets.py` by page and a line of the
-block, with the reason, and a broken one is a strict xfail, so it fails once it runs.
-The stage runs on RobotPy 2026 and on the 2027 pre-releases from one source tree,
-reaching RobotPy through `robot_sim/robots/_year.py`, and on 2027 it skips the docs
-blocks, which are RobotPy 2026 code.
+In installed mode, the session fails if `tempo` resolves inside the checkout.
+`test_docs_snippets.py` identifies examples by page and a line of code.
+`PLACEHOLDERS` explains each skip. A block in `BROKEN` is a strict xfail,
+so an unexpected pass fails the suite. The simulation uses
+`robot_sim/robots/_year.py` to run on both RobotPy 2026 and the 2027
+pre-releases. It skips the docs examples on 2027.
 
 The same suite gates RobotPy 2027. Point `TEMPO_WPI_PYTHON` at an interpreter
 with one of the 2027 pre-releases in `CHECKED_2027`
@@ -139,7 +148,9 @@ commands2 calls, as robot code for that year does, so Tempo reading a command
 under the wrong year's spelling fails a test. Write new tests against
 `_robotpy`, never against one year's spelling.
 
-`wasm` is a separate workspace and is not covered by the core command:
+### WebAssembly and preview parity
+
+The core command doesn't cover the separate `wasm` workspace:
 
 ```sh
 cargo test --manifest-path rust/wasm/Cargo.toml
@@ -349,7 +360,7 @@ The robot resolves `com.tempo` only from `java/build/vendordep-stage/maven/`.
 `Tempo.json` is generated because its platform list depends on which artifacts
 were built, and it's ignored by git. Add `-PtempoAdapterSanitize` to the last
 `gradle` command to build with AddressSanitizer and UndefinedBehaviorSanitizer.
-The tests also compile and run the C++ snippets on the docs site (see below).
+The [C++ robot simulation](#the-c-robot-simulation) also tests the docs examples.
 `ProcessExitTest.cpp` runs the test binary again with `--tempo-exit-probe`.
 The probe binds a drivetrain, schedules a named Setlist, and returns from
 `main` with nothing reset, and the test fails unless it exits within 30 s. A
@@ -378,14 +389,14 @@ NetworkTables, and Tempo's logging consumers.
   point-to-point, a disable during a hook, disabled warm-up, background
   planning, a differential drivetrain, and game pack selection from code,
   `deploy/tempo/` and the bundled default.
-- `DocsSnippetsTest.cpp` pastes every C++ snippet on the docs site between
-  `docs-snippet:` markers into a robot that supplies the names the page assumes,
-  compiles it, and runs its auto. `DocsSnippetsCurrent.EverySnippetIsCurrent`
-  fails when a marked snippet is no longer on its page or a page has a C++
-  snippet with no test and no reason in `kExcused`. The website's
-  `check-cpp-snippets` makes the same comparison in `npm run check`, so a page
-  edit fails the website gate before the robot simulation runs. A snippet that
-  cannot run as written keeps a `DISABLED_` test stating what it hits.
+- `DocsSnippetsTest.cpp` wraps examples in a robot that supplies the names
+  the page assumes. Enabled tests compile and run those examples.
+  `DocsSnippetsCurrent.EverySnippetIsCurrent` compares C++ fences with
+  `docs-snippet:` blocks and exceptions in `kExcused`. It fails on a
+  missing marked snippet or an unaccounted-for fence. A `DISABLED_` test
+  records why a snippet can't run as written. The website's
+  `check:cpp-snippets` compares normalized text only; it doesn't compile
+  or run the robot.
 - `WpilibVersionGuardTest.cpp` checks the archive's WPILib version check
   against a mismatched version and against the WPILib the program links.
 
@@ -475,14 +486,12 @@ The editor and the docs site have their own gates in the same checkout:
 
 - The editor builds fresh production wasm with `wasm-pack` and runs
   TypeScript, Vitest and the no-skip parity guard. The production
-  `gui/wasm/web/` package feeds the browser and desktop bundles. The commands
-  are in [its README](../../gui/README.md).
-- The docs site uses Node 24. In `website/`, install with
-  `SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm ci`, run `npm run check` against the root
-  binding sources, then install Chromium and run `npm run test:ui` against the
-  static site. The browser gate covers navigation, production search, language
-  tabs and copying, local fonts, and phone/desktop layout. It serves the
-  existing `website/dist/` without creating another build directory.
+  `gui/wasm/web/` package feeds the browser and desktop bundles. See
+  [the editor README](../../gui/README.md) for commands.
+- For the docs site use Node 24. In `website/`, run
+  `SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm ci`, then `npm run check` against
+  the binding sources. Install Chromium and run `npm run test:ui` against
+  `website/dist/`. See [the site checks](docs-site.md#gates) for coverage.
 
 Editor parity tests read the binding sources from the monorepo, and `TEMPO_CORE`
 selects another checkout. Missing inputs can skip tests, so check that the

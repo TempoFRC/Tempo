@@ -1,14 +1,26 @@
 import type { Lang } from "../../planner/types";
 import type { WpilibYear } from "../../code/wpilibNames";
-import { javaWpilibName } from "../../code/wpilibNames";
+import { javaCommandName } from "../../code/wpilibNames";
+import { useSettingsStore } from "../settings/settingsStore";
 import { sourceMask } from "../../code/existing";
+import { supplierParameter } from "../../code/factoryReferences";
 import { useBindingsStore } from "../bindings/bindingsStore";
 import { cppCommandHandles, cppSensorNames } from "../bindings/cppNames";
-import type { Placement } from "./where";
+import { placement, type Placement } from "./where";
 import type { TypedNames } from "../sync/syncPayload";
 import { codeReferenceName } from "../robot/robotStore";
 
 const indent = (text: string, spaces: string) => text.split("\n").map((line) => line ? spaces + line : line).join("\n");
+
+/**
+ * where the body names `name` itself: never as a member after `.` or `::`,
+ * which is a Tempo method such as `.to(` or `Step::drive(`. In Java `call`
+ * picks a method's `name()` (true) or a field's bare `name` (false), two
+ * members a class can hold at once.
+ */
+function usePattern(name: string, call?: boolean): RegExp {
+  return new RegExp(`(?<![\\w$.]|::)${name}(?![\\w$])${call === true ? "(?=\\(\\))" : call === false ? "(?!\\s*\\()" : ""}`, "g");
+}
 
 /**
  * New files receive real commands and predicates as constructor or factory arguments: each
@@ -18,6 +30,8 @@ const indent = (text: string, spaces: string) => text.split("\n").map((line) => 
  */
 export function autosClassSource(imports: string, body: string, lang: Lang, year: WpilibYear, target: Placement, typed?: TypedNames): string {
   const { commands, sensors } = useBindingsStore.getState().bindings;
+  // robot code's commands, of the framework the project uses.
+  const command = javaCommandName(year, useSettingsStore.getState().commandsVersion);
   const mask = sourceMask(body, lang).code;
   const parameters: string[] = [];
   const parameterNames = new Set<string>();
@@ -27,24 +41,35 @@ export function autosClassSource(imports: string, body: string, lang: Lang, year
   const typedRefs = (names: readonly string[] | undefined, java: boolean) =>
     (names ?? []).map((name) => ({ codeRefs: { [lang]: java && lang === "java" ? name : codeReferenceName(name) } as Record<Lang, string> }));
   const typedCommands = typedRefs(typed?.commands, false);
-  for (const [kind, bindings] of [["command", commands], ["sensor", sensors],
-    ["sensor", typedRefs(typed?.conditions, true)], ["command", typedCommands]] as const) {
+  const entries = [["command", commands], ["sensor", sensors],
+    ["sensor", typedRefs(typed?.conditions, true)], ["command", typedCommands]] as const;
+  // Java: a field the body names, whose method of the same name then takes a parameter of its own.
+  const javaFields = new Set(lang !== "java" ? [] : entries.flatMap(([, bindings]) => bindings.map((binding) => binding.codeRefs.java ?? "")
+    .filter((ref) => ref && !ref.endsWith("()") && usePattern(ref, false).test(mask))));
+  for (const [kind, bindings] of entries) {
     for (const binding of bindings) {
       const ref = binding.codeRefs[lang];
       if (!ref) continue;
       const name = ref.replace(/\(\)$/, "");
-      if (!new RegExp(`\\b${name}\\b`).test(mask) || parameterNames.has(name)) continue;
+      const method = lang === "java" && ref.endsWith("()");
+      if (!usePattern(name, lang === "java" ? method : undefined).test(mask)) continue;
+      if (lang === "java" && method) {
+        // the method's own parameter, called where the body calls the method.
+        if (parameterNames.has(`${name}()`)) continue;
+        parameterNames.add(`${name}()`);
+        const parameter = javaFields.has(name) ? supplierParameter(name, (candidate) => parameterNames.has(candidate) || usePattern(candidate).test(mask)) : name;
+        parameterNames.add(parameter);
+        parameters.push(`${kind === "sensor" ? "java.util.function.BooleanSupplier"
+          : `java.util.function.Supplier<${command}>`} ${parameter}`);
+        const matches = [...sourceMask(implementation, lang).code.matchAll(usePattern(name, true))];
+        for (const match of matches.reverse()) implementation = implementation.slice(0, match.index)
+          + `${parameter}.${kind === "sensor" ? "getAsBoolean" : "get"}` + implementation.slice(match.index + match[0].length);
+        continue;
+      }
+      if (parameterNames.has(name)) continue;
       parameterNames.add(name);
       if (lang === "java") {
-        const type = kind === "sensor" ? "java.util.function.BooleanSupplier"
-          : ref.endsWith("()") ? `java.util.function.Supplier<${javaWpilibName("edu.wpi.first.wpilibj2.command.Command", year)}>`
-            : javaWpilibName("edu.wpi.first.wpilibj2.command.Command", year);
-        parameters.push(`${type} ${name}`);
-        if (ref.endsWith("()")) {
-          const matches = [...sourceMask(implementation, lang).code.matchAll(new RegExp(`\\b${name}\\(\\)`, "g"))];
-          for (const match of matches.reverse()) implementation = implementation.slice(0, match.index)
-            + `${name}.${kind === "sensor" ? "getAsBoolean" : "get"}()` + implementation.slice(match.index + match[0].length);
-        }
+        parameters.push(`${kind === "sensor" ? "java.util.function.BooleanSupplier" : command} ${name}`);
       } else if (lang === "python") parameters.push(name);
       // C++ passes a waypoint command by the handle robot code owns, a typed one by the name typed.
       else if (bindings === typedCommands) parameters.push(`::tempo::CommandHandle ${name}`);
@@ -56,7 +81,7 @@ export function autosClassSource(imports: string, body: string, lang: Lang, year
   }
   if (lang === "cpp") {
     for (const name of cppCommandHandles(commands, cppSensorNames(sensors)).values()) {
-      if (new RegExp(`\\b${name}\\b`).test(mask) && !parameterNames.has(name)) {
+      if (usePattern(name).test(mask) && !parameterNames.has(name)) {
         parameters.push(`::tempo::CommandHandle ${name}`);
       }
     }
@@ -70,7 +95,12 @@ export function autosClassSource(imports: string, body: string, lang: Lang, year
   if (lang === "python") {
     const names = [...body.matchAll(/^\s*(\w+)\s*=\s*\(?(?:Composer|Setlist)\b/gm)].map((match) => match[1]);
     const assignments = names.map((name) => `        self.${name} = ${name}`).join("\n");
-    return `${imports}\n\n\nclass ${target.className}:\n    def __init__(self${parameters.length ? ", " + parameters.join(", ") : ""}):\n${indent(implementation || "pass", "        ")}\n${assignments}\n`;
+    // waypoints in a module of the team's are imported as the class is created: that module may import this one at its top.
+    const poses = placement("poses", "python", useSettingsStore.getState().robotCode.python);
+    const module = poses?.connected ? poses.path.replace(/\.py$/, "").replaceAll("/", ".") : null;
+    const late = module ? imports.split("\n").filter((line) => line.startsWith(`from ${module} import `)) : [];
+    const top = imports.split("\n").filter((line) => !late.includes(line)).join("\n");
+    return `${top}\n\n\nclass ${target.className}:\n    def __init__(self${parameters.length ? ", " + parameters.join(", ") : ""}):\n${indent([...late, implementation].filter(Boolean).join("\n") || "pass", "        ")}\n${assignments}\n`;
   }
   extraImports.add("#include <tuple>");
   extraImports.add("#include <utility>");

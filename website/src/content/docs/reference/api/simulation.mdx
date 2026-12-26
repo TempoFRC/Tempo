@@ -1,22 +1,24 @@
 ---
 title: Simulation
 description: Run a route headless against a simulated robot, read its timing and tracking error, assert bounds and add realism.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`SimRun` drives a Composer route against a point-mass robot, without WPILib simulation,
-and records each tick. `SimAssert` checks bounds on one run, and `Realism` adds motor lag,
-an acceleration limit, odometry noise and loop jitter. The classes are in `com.tempo.sim`
-(Java), `tempo.sim` (Python) and `<tempo/sim/SimRun.h>` (C++). The guide is
-[Test an auto](/robot-code/testing-autos/).
+Run `SimRun.of(route).go()` in a [test or desktop tool](/robot-code/testing-autos/),
+never in the robot loop. It blocks until the route ends or 60 simulated
+seconds pass. It doesn't schedule commands.
+
+Find `SimRun`, `SimAssert` and `Realism` in `com.tempo.sim` (Java),
+`tempo.sim` (Python) or `<tempo/sim/SimRun.h>` (C++).
 
 ## Running a route
 
-Tempo must be configured with the robot and a matching pack
-([test setup](/reference/api/tempo/#registries-and-tests)), and these coordinates
-need the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack).
+[Configure the test](/reference/api/tempo/#registries-and-tests) with
+your robot and the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack)
+for these coordinates.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -60,11 +62,9 @@ frc::Pose2d finalPose = tempo::wpi::final_pose(run);
   </Fragment>
 </CodeTabs>
 
-`go()` schedules no command and blocks until the route ends or 60 simulated seconds pass,
-so call it from tests and desktop tools and never from the robot loop. The model ticks at
-50 Hz. At an `arriveWith` handover it places the robot at the waypoint, at rest and at
-the waypoint's heading if it has one, without running the command. The placement
-doesn't count as tracking error.
+The model ticks at 50 Hz. At an `arriveWith` handoff it places the robot at
+rest at the waypoint, using the waypoint heading if present. It doesn't
+run the command or count this placement as tracking error.
 
 | Java | Python | C++ | Result |
 |---|---|---|---|
@@ -81,16 +81,10 @@ doesn't count as tracking error.
 | `firedAny(name)` | `fired_any(name)` | `fired_any(name)` | Whether a hook with that name fired |
 | `firstFiredAt(name)` | `first_fired_at(name)` | `first_fired_at(name)` | When it first fired, s. NaN when it never did |
 
-<LangOnly langs="python">
-
-Python results are properties, read without parentheses.
-
-</LangOnly>
-
-Reading a result before `go()` throws `call go() first`. A `Frame` holds the
-time, `pose` (the reported `Pose2d`), `command` (the commanded `ChassisSpeeds`) and the
-tracking error. The time and error are `timeS` and `errorM` in Java and `time_s` and
-`error_m` in Python and C++.
+Reading a result before `go()` throws `call go() first`. Each `Frame`
+holds the reported `pose` (`Pose2d`), `command` (`ChassisSpeeds` on 2026,
+`ChassisVelocities` on 2027), time and tracking error. The last two fields
+are `timeS` and `errorM` in Java and `time_s` and `error_m` in Python and C++.
 
 <LangOnly langs="cpp">
 
@@ -169,9 +163,7 @@ tempo::SimAssert::that(std::move(route))
 | `firesInOrder(names...)` | `fires_in_order(*names)` / `fires_in_order({names})` | Those hooks fire in that relative order. Others may fire between |
 
 `check()` runs the route once and returns the `SimRun`. When a bound is broken it
-throws `AssertionError` (`std::runtime_error` in C++) naming the first one. Bounds that weren't set aren't checked. A skipped leg shortens the
-run and `endsWithin` can then pass on the wrong endpoint, so also compare `finalPose()`
-with the authored end ([Test an auto](/robot-code/testing-autos/)).
+throws `AssertionError` (`std::runtime_error` in C++) naming the first one. Bounds that weren't set aren't checked.
 
 A `Fired` records a hook decision without running the command. It holds the time, the
 command, its name, the leg and the auto's phase (`timeS` and `segmentIndex` in Java,
@@ -216,14 +208,7 @@ run.with_realism(tempo::Realism::typical().with_seed(7)).go();
 | `loopJitter(s)` | `loop_jitter` | Sigma on the loop period. 0 is a fixed 20 ms | 0.002 s |
 | `seed(long)` | `with_seed(n)` | Noise seed | 42 |
 
-`Realism.none()` is the default, with no lag, clamp, noise or jitter. Each modifier
-returns a new `Realism`.
-
-<LangOnly langs="python cpp">
-
-In Python and C++ the seed method is `with_seed`, because `seed` is the field name.
-
-</LangOnly>
+Each modifier returns a new `Realism`.
 
 With noise, `frames()` hold the reported pose the follower saw and
 `finalPose()` the true one. The same seed and inputs give the same frames in Java,

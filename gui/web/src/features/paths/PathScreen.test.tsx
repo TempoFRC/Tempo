@@ -7,7 +7,7 @@ import { placeItemAt } from "./pathItems";
 import { navigate } from "../../app/router";
 import { PlannerContext } from "../../planner/plannerContext";
 import { useEditorStore } from "./pathEditorStore";
-import { useProjectStore, type PathProject } from "../../workspace/projectStore";
+import { followOtherTabs, useProjectStore, type PathProject } from "../../workspace/projectStore";
 import { usePackStore, packDocFromGamePack } from "../packs/packStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useRobotStore } from "../robot/robotStore";
@@ -50,7 +50,7 @@ const key = (k: string, init: KeyboardEventInit = {}) => act(() => { window.disp
 beforeEach(() => {
   vi.useRealTimers();
   localStorage.clear();
-  useProjectStore.setState({ paths: { p1: project }, autos: {}, hydrated: true });
+  useProjectStore.setState({ paths: { p1: project }, autos: {}, hydrated: true, saving: {}, externalPathVersions: {} });
   useEditorStore.setState(useEditorStore.getInitialState(), true);
   usePackStore.setState(usePackStore.getInitialState(), true);
   useRobotStore.setState(useRobotStore.getInitialState(), true);
@@ -116,9 +116,9 @@ test("Mirror left/right replans, updates editable code, and supports undo and sa
   useSettingsStore.setState({ defaultLang: "java" });
   const p = makePlanner();
   renderScreen(p);
-  await waitFor(() => expect(p.planPreview).toHaveBeenCalled());
+  await waitFor(() => expect(p.planRouted).toHaveBeenCalled());
   const before = useEditorStore.getState().waypoints;
-  const calls = p.planPreview.mock.calls.length;
+  const calls = p.planRouted.mock.calls.length;
   expect(screen.getByRole("button", { name: "Mirror left/right" })).toHaveTextContent(/^Mirror$/);
   expect(screen.getByRole("button", { name: "Mirror left/right" })).toHaveAttribute("title", expect.stringContaining("Mirror the path"));
   // the mirror sits at the header's right.
@@ -126,7 +126,7 @@ test("Mirror left/right replans, updates editable code, and supports undo and sa
   fireEvent.click(screen.getByRole("button", { name: "Mirror left/right" }));
   expect(useEditorStore.getState().waypoints[0].y).toBeCloseTo(project.fieldWid - 2);
   expect(useEditorStore.getState().waypoints[1].y).toBeCloseTo(project.fieldWid - 6);
-  await waitFor(() => expect(p.planPreview.mock.calls.length).toBeGreaterThan(calls));
+  await waitFor(() => expect(p.planRouted.mock.calls.length).toBeGreaterThan(calls));
   fireEvent.click(codeTab());
   await waitFor(() => expect(codeValue((screen.getByLabelText("path code") as HTMLElement))).toContain(`.to(8, ${2.069})`));
   fireEvent.click(tools().getByRole("button", { name: "undo" }));
@@ -139,17 +139,17 @@ test("Mirror left/right replans, updates editable code, and supports undo and sa
 test("the Position mirror icon changes only the selected waypoint and supports undo", async () => {
   const p = makePlanner();
   renderScreen(p);
-  await waitFor(() => expect(p.planPreview).toHaveBeenCalled());
+  await waitFor(() => expect(p.planRouted).toHaveBeenCalled());
   fireEvent.click(screen.getByTestId("wp-row-1"));
   const original = useEditorStore.getState().waypoints;
-  const calls = p.planPreview.mock.calls.length;
+  const calls = p.planRouted.mock.calls.length;
   const button = within(screen.getByTestId("editor-panel").querySelector<HTMLElement>("[data-waypoint-head]")!).getByRole("button", { name: "Mirror waypoint left/right" });
   expect(button.querySelector("svg")).not.toBeNull();
   fireEvent.click(button);
   expect(useEditorStore.getState().waypoints[0]).toEqual(original[0]);
   expect(useEditorStore.getState().waypoints[1].y).toBeCloseTo(project.fieldWid - original[1].y);
   expect(Number((screen.getByLabelText("waypoint y") as HTMLInputElement).value)).toBeCloseTo(2.069, 12);
-  await waitFor(() => expect(p.planPreview.mock.calls.length).toBeGreaterThan(calls));
+  await waitFor(() => expect(p.planRouted.mock.calls.length).toBeGreaterThan(calls));
   fireEvent.click(tools().getByRole("button", { name: "undo" }));
   expect(useEditorStore.getState().waypoints).toEqual(original);
   fireEvent.click(tools().getByRole("button", { name: "redo" }));
@@ -355,7 +355,7 @@ test("an unreachable crossing target clears the previous preview and stops playb
     useEditorStore.getState().updateWaypoint(1, { crossings: [{ terrainId: "bumpLeft", allowanceM: 0, target: { xM: 4.5, yM: 5.5 } }] });
   });
   await waitFor(() => expect(screen.getByTestId("plan-status")).toHaveAttribute("data-state", "blocked"));
-  expect(within(screen.getByTestId("plan-status")).getByRole("note")).toHaveAttribute("title", expect.stringContaining("required point is blocked"));
+  expect(screen.getByTestId("plan-status")).toHaveTextContent("required point is blocked");
   expect(useEditorStore.getState().plan).toBeNull();
   expect(useEditorStore.getState().planStamp).toBeNull();
   expect(useEditorStore.getState().playing).toBe(false);
@@ -371,6 +371,8 @@ test("sits on the shared layout: the field with its tools and timeline, and the 
   expect(within(waypoints).getByTestId("wp-row-1")).toHaveTextContent("Waypoint 1");
   expect(within(screen.getByTestId("editor-canvas")).getByTestId("field-canvas")).toBeInTheDocument();
   expect(within(screen.getByTestId("editor-canvas")).getByRole("toolbar", { name: "Path tools" })).toBeInTheDocument();
+  // the accent fill follows data-tool, which the active tool carries.
+  expect(tools().getByRole("button", { pressed: true })).toHaveAttribute("data-tool", "select");
   expect(screen.getByTestId("editor-footer")).toBeInTheDocument();
   expect(within(screen.getByRole("tablist", { name: "Panel" })).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Properties", "Code"]);
   expect(screen.queryByText("Edit layout")).toBeNull();
@@ -488,9 +490,11 @@ test("the Path section holds Alliance, Reset odometry, Speed and Curve, and Defa
   const head = limits.querySelector<HTMLButtonElement>(":scope > button")!;
   expect(head).toHaveTextContent("Default limits");
   if (head.getAttribute("aria-expanded") === "false") fireEvent.click(head);
-  for (const [aria, label] of [["max velocity", "Velocity (m/s)"], ["max acceleration", "Accel. (m/s²)"], ["max centripetal", "Centrip. (m/s²)"]]) {
+  // each label is spelled out, and the unit shows once, after the box.
+  for (const [aria, label, unit] of [["max velocity", "Velocity", "m/s"], ["max acceleration", "Acceleration", "m/s²"], ["max centripetal", "Centripetal", "m/s²"]]) {
     const row = within(limits).getByLabelText(aria).closest(".right-panel__row")!;
-    expect(row).toHaveTextContent(label);
+    expect(row.textContent).toBe(`${label}${unit}`);
+    expect(row.closest(".limit-rows")).not.toBeNull();
   }
   for (const [label, origin] of [["Red", "red"], ["Neutral", "neutral"], ["Blue", "blue"]]) {
     fireEvent.click(within(group).getByRole("radio", { name: label }));
@@ -629,7 +633,7 @@ test("a leg bar in the footer selects its leg", () => {
 test("the plan status lives over the field", async () => {
   const p = makePlanner();
   renderScreen(p);
-  await waitFor(() => expect(p.planPreview).toHaveBeenCalled());
+  await waitFor(() => expect(p.planRouted).toHaveBeenCalled());
   const status = await screen.findByTestId("plan-status");
   expect(screen.getByTestId("editor-canvas")).toContainElement(status);
 });
@@ -657,6 +661,28 @@ test("leaving for another screen flushes the path first, with no Back button", (
   act(() => { navigate({ view: "home" }); });
   expect(useProjectStore.getState().paths.p1.waypoints[0]).toMatchObject({ x: 4, y: 4 });
   expect(useEditorStore.getState().screen).toEqual({ view: "home" });
+});
+
+test("a dirty draft does not overwrite a path changed by another tab", () => {
+  renderScreen();
+  const stop = followOtherTabs();
+  try {
+    act(() => useEditorStore.getState().moveWaypoint(0, 4, 4));
+    const remote = { ...useProjectStore.getState().paths.p1, name: "Saved in second tab" };
+    const key = "tempo.paths.v2", newValue = JSON.stringify({ p1: remote });
+    act(() => {
+      localStorage.setItem(key, newValue);
+      window.dispatchEvent(new StorageEvent("storage", { storageArea: localStorage, key, newValue }));
+    });
+    expect(useEditorStore.getState().waypoints[0]).toMatchObject({ x: 4, y: 4 });
+    act(() => { expect(navigate({ view: "home" })).toBe(false); });
+    expect(localStorage.getItem(key)).toBe(newValue);
+    fireEvent.click(screen.getByRole("button", { name: "Path changed in another tab" }));
+    fireEvent.click(screen.getByRole("button", { name: "Load saved path" }));
+    expect(useEditorStore.getState().dirty).toBe(false);
+    expect(useEditorStore.getState().waypoints[0]).toMatchObject({ x: 2, y: 2 });
+    expect(useEditorStore.getState().pathName).toBe(remote.name);
+  } finally { stop(); }
 });
 
 test("Delete removes the selected waypoint; with nothing selected it does nothing", () => {
@@ -747,27 +773,30 @@ test("a pack load failure blocks the preview without drawing unchecked geometry"
   p.loadPack.mockRejectedValue(new Error("bad pack"));
   renderScreen(p);
   await screen.findByText("Unable to plan route");
-  expect(within(screen.getByTestId("plan-status")).getByRole("note")).toHaveAttribute("title", expect.stringContaining("bad pack"));
+  expect(screen.getByTestId("plan-status")).toHaveTextContent("bad pack");
   expect(p.planRouted).not.toHaveBeenCalled();
   expect(p.planPreview).not.toHaveBeenCalled();
   expect(useEditorStore.getState().plan).toBeNull();
 });
 
-test("with no active pack the preview still renders (geometry-only) with the notice", async () => {
+test("with no active pack the preview still renders, on an empty field, with the notice", async () => {
   const p = makePlanner();
   renderScreen(p);
-  await waitFor(() => expect(p.planPreview).toHaveBeenCalled());
+  // a swerve robot always turns under limits, which only the routed planner plans
+  await waitFor(() => expect(p.planRouted).toHaveBeenCalled());
   await screen.findByText("No game pack selected");
-  expect(p.loadPack).not.toHaveBeenCalled();
+  expect(p.loadPack).toHaveBeenCalledTimes(1);
+  expect(p.loadPack.mock.calls[0][0]).toContain('name = "Preview"');
+  expect(p.planPreview).not.toHaveBeenCalled();
 });
 
 test("changing the alliance replans, because the router sees a different field", async () => {
   const p = makePlanner();
   renderScreen(p);
-  await waitFor(() => expect(p.planPreview).toHaveBeenCalled());
-  const before = p.planPreview.mock.calls.length;
+  await waitFor(() => expect(p.planRouted).toHaveBeenCalled());
+  const before = p.planRouted.mock.calls.length;
   fireEvent.click(within(screen.getByRole("radiogroup", { name: "Alliance" })).getByRole("radio", { name: "Red" }));
-  await waitFor(() => expect(p.planPreview.mock.calls.length).toBeGreaterThan(before));
+  await waitFor(() => expect(p.planRouted.mock.calls.length).toBeGreaterThan(before));
 });
 
 test("editing named extensions or command effects replans with the new footprint", async () => {
@@ -828,7 +857,7 @@ test("a routing failure clears the old route and stops playback without a fallba
   p.planRouted.mockRejectedValue(new Error("routing unavailable"));
   act(() => { useEditorStore.getState().moveWaypoint(1, 9, 6); useEditorStore.getState().setPlaying(true); });
   await screen.findByText("Unable to plan route");
-  expect(within(screen.getByTestId("plan-status")).getByRole("note")).toHaveAttribute("title", "routing unavailable");
+  expect(screen.getByTestId("plan-status")).toHaveTextContent("Unable to plan routerouting unavailableTry again");
   expect(p.planPreview).not.toHaveBeenCalled();
   expect(useEditorStore.getState().plan).toBeNull();
   expect(useEditorStore.getState().playing).toBe(false);

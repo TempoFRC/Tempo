@@ -177,3 +177,10 @@ test("a key-name error with nothing quoted still finds its key", () => {
 test("an error that matches nothing reports no line rather than a wrong one", () => {
   expect(locateError(PACK, "something went wrong")).toEqual({ line: null, exact: false });
 });
+
+test("a key-name error finds its key when the key is quoted", () => {
+  const quoted = PACK.replace("widthM = ", '"widthM" = ');
+  expect(quoted).toContain('"widthM" = ');
+  const at = locateError(quoted, "field.widthM must be finite and positive");
+  expect(quoted.split("\n")[at.line!]).toContain('"widthM"');
+});

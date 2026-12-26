@@ -1,6 +1,6 @@
 ---
 title: Routes & waypoints
-description: Build a route from field poses, shape its curves with a Bias, and check where it ends.
+description: Add waypoints and commands to a route, then check its end pose.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -8,14 +8,13 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-A `Composer` is one route. `startAt` sets where it starts, and each `to(...)` adds a waypoint,
-which the robot drives to in order.
+Set the start pose with `Composer.startAt(...)`. Each `to(...)` adds a
+waypoint. The drive to that waypoint is one leg.
 
-The example on this page is the start of a REEFSCAPE 2025 auto. The robot scores its preload
-on the reef, drives to the left coral station for another coral, scores it on the reef, and
-goes back to the station. To run it, load the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack) and
-[connect the drivetrain](/getting-started/wpilib-wiring/) first.
+[Connect the drivetrain](/getting-started/wpilib-wiring/) and load the
+[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack) first.
+This route scores twice on the reef and returns to the left coral station
+after each score.
 
 <span id="a-four-segment-routine"></span>
 
@@ -127,19 +126,19 @@ routine.speed(tempo::Speed::Careful).to(STATION_LEFT)
   </Fragment>
 </CodeTabs>
 
-The poses are written for blue, and Tempo mirrors the route when the robot is on red
-([Alliance flipping](/concepts/alliance-flip/)).
+Call [`routine.schedule()`](/robot-code/scheduling/) to run the route.
 
-`resetOdometry(true)` resets the pose estimator to the start pose when the auto starts.
-`arrival(Arrival.STOP)` makes the robot stop at every waypoint, because it scores or intakes
-at each one.
+The route uses blue poses. On red, Tempo [mirrors them](/concepts/alliance-flip/)
+before `resetOdometry(true)` resets the pose estimator to the start pose.
 
-The drive to each waypoint is called a leg. The `runAfter` command after a `to(...)` runs once
-the robot arrives at that waypoint.
+With `arrival(Arrival.STOP)`, the robot stops at each waypoint before
+running the `runAfter` command. These [hooks](/robot-code/hooks-and-triggers/)
+can't require the drivetrain.
 
-`speed(Speed.CAREFUL)` slows the legs to the station. `speed(Speed.FULL)` goes back to full
-speed for the leg to the reef. The first trip to the station also tightens
-[`arriveWithin`](/robot-code/junctions-and-presets/#arrival-tolerance) to 2 cm and 1.5 degrees.
+The robot drives to the station at `Speed.CAREFUL` and back to the reef at
+`Speed.FULL`. Only the first station visit uses the tighter
+[arrival tolerance](/robot-code/junctions-and-presets/#arrival-tolerance)
+of 2 cm and 1.5 degrees.
 
 <LangOnly langs="python">
 
@@ -149,35 +148,25 @@ Angles are radians in Python, so the poses and `arrive_within` use `math.radians
 
 <LangOnly langs="cpp">
 
-`arrive_within` takes meters and radians as plain numbers. The `_m` and `_deg` literals need
-[no `using` line](/reference/#geometry-and-units).
+`arrive_within` takes meters and radians as plain numbers.
 
 </LangOnly>
 
-To drive the route, call `routine.schedule()`. [Schedule and cancel](/robot-code/scheduling/)
-covers the other ways to start and stop it.
-
-The commands attached to a route are called [hooks](/robot-code/hooks-and-triggers/). They
-can't require the drivetrain, because the route is driving it. A `runAfter` command still runs
-when the robot ends a leg outside its arrival tolerance. Have your scoring command check that
-the robot is in position ([Missed arrivals](/robot-code/fail-cases/#missed-arrivals)).
-
 ## Which legs an option changes
 
-Speed, arrival and curve style stay in effect for later legs until you change them. Put
-`speed(...)` before the `to(...)` it applies to. Put `arrival(...)` and `curve(...)` after the
-`to(...)` of the first leg they change, or before the first `to(...)` to set them for every
-leg, as the example does with `arrival(Arrival.STOP)`.
+- Put `speed(...)` before the `to(...)` it affects.
+- Put `arrival(...)` and `curve(...)` after the first `to(...)` they affect,
+  or before the first waypoint to apply them from the start.
 
-Commands, rotation targets and `arriveWithin` apply only to the leg they follow, so the tight
-`arriveWithin` on the first station trip doesn't change the others. The
-[option scope table](/reference/api/composer/#option-scope) lists every option.
+All three settings carry over until changed. Commands, rotation targets and
+`arriveWithin` apply only to the leg they follow. See the
+[option scope table](/reference/api/composer/#option-scope) for other options.
 
 ## Shape the curve with a Bias
 
-A `Bias` sets the direction the robot travels through a waypoint, and a longer reach holds
-that direction longer. It's the same as dragging a bias handle on the Paths screen in Tempo
-GUI.
+Pass a `Bias` to `to(...)` to set the direction of travel through a waypoint.
+A longer reach holds that direction longer, like dragging a bias handle
+on the **Paths** screen.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -193,8 +182,6 @@ Composer.startAt(START)
     // Arrive at (8.0, 6.0) facing 90 deg, coming in from below.
     .to(8.0, 6.0, Rotation2d.fromDegrees(90), Bias.toward(Math.PI / 2, Meters.of(0.5)));
 ```
-`Bias.toward` takes the direction as an `Angle`, a `Rotation2d` or radians, and the reach as a
-`Distance` or meters.
   </Fragment>
   <Fragment slot="python">
 ```python
@@ -208,8 +195,6 @@ from tempo import Angles, Bias, Composer
     # Arrive at (8.0, 6.0) facing 90 deg, coming in from below.
     .to(8.0, 6.0, Angles.deg(90), Bias.toward(math.pi / 2, 0.5)))
 ```
-`Bias.toward` takes the direction in radians or as a `Rotation2d`, and the reach in meters.
-`Angles.deg(...)` converts degrees to radians.
   </Fragment>
   <Fragment slot="cpp">
 ```cpp
@@ -223,22 +208,16 @@ routine.to(5.0, 3.0, tempo::Bias::Toward(30_deg, 0.8_m))
     // Arrive at (8.0, 6.0) facing 90 deg, coming in from below.
     .to(8.0, 6.0, std::numbers::pi / 2, tempo::Bias::Toward(std::numbers::pi / 2, 0.5));
 ```
-`Bias::Toward` also takes radians and meters as plain numbers, and a WPILib `Rotation2d`.
   </Fragment>
 </CodeTabs>
 
-The bias goes last in `to(...)`, after the position or pose. Write the direction for blue,
-like the poses, because it mirrors with the route.
+Put the bias last, after the position or pose. Its direction mirrors with
+the route, so use the blue direction here.
 
-On the last waypoint, a bias sets the direction the robot is traveling as it arrives, for
-example straight into a scoring position
-([Approach direction](/robot-code/headings/#approach-direction)).
+To clear a field element, Tempo shortens the reach without changing the
+direction. If no reach clears, it drops the bias and routes around the obstacle.
 
-### Start bias
-
-A bias passed to `startAt(...)` sets the direction the robot leaves the start in. It only
-applies when the robot is stopped at the start pose. A robot that's already moving keeps
-going the way it's moving.
+Pass a bias to `startAt(...)` to set the departure direction.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -264,34 +243,10 @@ auto routine = tempo::Composer::start_at(START, tempo::Bias::Toward(-20_deg, 0.6
   </Fragment>
 </CodeTabs>
 
-### When a bias would collide
-
-If a bias would send the robot into a field element, Tempo keeps the direction and shortens
-the reach until the path clears. If no reach clears, the bias is dropped and the leg routes
-around the obstacle. Each case prints its own warning that names the leg:
-
-```text
-[Tempo] leg 2: the bias at this waypoint was shortened to clear an obstacle.
-[Tempo] leg 2: the bias at this waypoint would collide, so the path routes around it without the bias.
-```
-
-To clear the warning, shorten the reach or turn the direction. [Bias](/reference/api/bias/)
-lists every warning.
-
-<span id="tank-drives"></span>
-
-### Differential drives
-
-A differential drive always faces along its path, so on its routes a bias also sets which way
-the robot faces at a waypoint. A start bias has to point forward or backward along the robot's
-starting heading, because the robot can't drive sideways. Any other start bias fails the route
-when it freezes.
-
 ## Drive straight lines
 
-`curve(CurveStyle.STRAIGHT)` makes legs straight lines, for example along a wall. If a field
-element is in the way, the leg goes around it in straight lines. A straight leg takes no
-bias, and one given to it is ignored without a warning.
+Use `curve(CurveStyle.STRAIGHT)` to drive straight between waypoints.
+A detour around a field element still uses straight segments.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -335,10 +290,9 @@ tempo::Composer::start_at(START_LEFT)
 
 ## Build a route in a loop
 
-`to(...)` also works on a route kept in a variable, so a loop can add the waypoints. Add every
-waypoint before the route is first used. The route
-[freezes](/reference/api/composer/#freeze-and-errors) at that point and a later `to(...)`
-throws.
+Call `to(...)` in a loop to add waypoints before the route's first use.
+After the route [freezes](/reference/api/composer/#freeze-and-errors), another
+`to(...)` throws.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -372,13 +326,12 @@ for (const auto& waypoint : std::array{REEF_IR, STATION_LEFT, REEF_KR, STATION_L
 
 ## Check the result
 
-Build routes when the robot starts up, after `Tempo.configure(...)`. A typo in a `stayWithin`,
-`cross` or condition id, or a misplaced option, then throws in the pits instead of during a match.
-`Composer.startAt` throws before `Tempo.configure(...)`, so don't build a route in a static or
-field initializer that runs first.
+Build routes at startup after `Tempo.configure(...)` to catch misplaced
+options and unknown `stayWithin`, `cross` or condition ids.
 
-Other checks, such as a hook that requires the drivetrain, run when the route freezes on its first use. `SimRun` simulates a route without a robot, and a `SimRun`
-test of each auto catches those. This gets the pose the route ends at:
+Run each route in [SimRun](/robot-code/testing-autos/) to check its end pose
+and catch errors that only appear at freeze, such as a hook requiring
+the drivetrain.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -408,19 +361,18 @@ auto end = tempo::wpi::final_pose(run);
   </Fragment>
 </CodeTabs>
 
-If the end pose is more than a few centimeters from the last waypoint, the route isn't
-reaching it. [Test an auto](/robot-code/testing-autos/) has the other checks, like a route's
-time, the commands it fires and a red-alliance run.
+Compare the end pose with the last waypoint. They should be within a few
+centimeters of each other.
 
 ## If it fails...
 
 <IfItFails>
-<Fail symptom="A bias was shortened or dropped" message="[Tempo] leg 2: the bias at this waypoint was shortened to clear an obstacle." href="#when-a-bias-would-collide">
+<Fail symptom="A bias was shortened or dropped" message="[Tempo] leg 2: the bias at this waypoint was shortened to clear an obstacle." href="#shape-the-curve-with-a-bias">
 
-The bias pointed the robot into a field element. Shorten the reach or turn the direction.
+Shorten the reach or change the direction to clear the field element.
 
 </Fail>
-<Fail symptom="A differential-drive route fails at its first command()" message="[Tempo] leg 1: a differential drivetrain leaves its start along its heading, so a start bias must point along the start heading or straight back from it; turn the bias or remove it" href="#differential-drives">
+<Fail symptom="A differential-drive route fails at its first command()" message="[Tempo] leg 1: a differential drivetrain leaves its start along its heading, so a start bias must point along the start heading or straight back from it; turn the bias or remove it" href="/robot-code/differential-drive/#headings-on-tank">
 
 Point the start bias forward or backward along the starting heading, or remove it.
 

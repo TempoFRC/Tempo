@@ -45,7 +45,7 @@ export function SegmentTolerance({ index }: { index: number }) {
       {w.tolerance
         ? <PanelRow label="Position · rotation">
           {/* the position error, then the rotation error. */}
-          <span className="waypoint-panel__pair">
+          <span className="waypoint-panel__inline waypoint-panel__tolerance">
             <NumberField ariaLabel={`${name} position error`} label="Position error" value={w.tolerance.transM} step={0.01} si="m" width={64}
               onChange={(n) => update({ tolerance: { ...w.tolerance!, transM: Math.max(0, n) } })} />
             <NumberField ariaLabel={`${name} rotation error`} label="Rotation error" value={toleranceRadians(w.tolerance)} step={1} si="rad" width={64}
@@ -54,7 +54,7 @@ export function SegmentTolerance({ index }: { index: number }) {
         </PanelRow>
         : <PanelRow label="Position · rotation">
           <span className="waypoint-panel__value" data-testid="tolerance-default">
-            {measure.format(ROBOT_TOLERANCE.transM, "m")} · {measure.format(ROBOT_TOLERANCE.rotRad, "rad", 0)}</span>
+            {measure.format(ROBOT_TOLERANCE.transM, "m")} · {measure.format(ROBOT_TOLERANCE.rotRad, "rad")}</span>
         </PanelRow>}
     </div>
   );

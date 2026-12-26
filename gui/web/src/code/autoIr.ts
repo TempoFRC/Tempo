@@ -1,5 +1,6 @@
 import type { QuantityText } from "../units/measurements";
-import { buildCommandCallMap, type CommandCallMap } from "../features/bindings/extensionResolve";
+import { buildCommandCallMap, type CommandCallMap, type EffectMap, type ResolvedEffect } from "../features/bindings/extensionResolve";
+import { pathClears, runFootprintBindings } from "../features/autos/runFootprint";
 import { NO_SENSORS, type SensorLookup, type SensorLookupEntry } from "../features/bindings/sensorLookup";
 import { codeReferenceName, type FreshCommandPtrFactoryIdentifier } from "../features/robot/robotStore";
 import type { PathProject, AutoProject } from "../workspace/projectStore";
@@ -42,6 +43,19 @@ export interface AutoCodegenLookup {
   readonly sensors?: SensorLookup;
   /** the saved waypoints a drive-to step's link names in code; the workspace's when omitted. */
   readonly poses?: PoseLibrary;
+  /** Library's footprint effects, by command alias; without them no run's footprint is bound. */
+  readonly effects?: EffectMap;
+}
+
+/** a Library command and the footprint effect robot code binds it to (`Tempo.commands().bind`). */
+export interface FootprintBindingIr {
+  readonly id: string;
+  /** the name Library keys the effect by, which the binding is registered under. */
+  readonly alias: string;
+  readonly codeRefs: NamedCommandLookupEntry["codeRefs"];
+  /** C++: the handle robot code passes the command by (cppCommandHandles). */
+  readonly cppHandle?: string;
+  readonly effect: ResolvedEffect;
 }
 
 export interface ComposerDefinitionIr {
@@ -85,9 +99,6 @@ export interface RunCommandIr {
   readonly at?: ConditionIr;
   readonly from?: number;
   readonly to?: number;
-  /** a window's command that runs as it ends, and its C++ handle. */
-  readonly onEnd?: CommandReferenceIr;
-  readonly onEndCppHandle?: string;
   readonly end?: EndConditionIr;
   readonly seconds?: number;
 }
@@ -176,8 +187,15 @@ export interface AutoSourceUnitIr {
    * (cppCommandHandles).
    */
   readonly cppCommands: readonly CppCommandIr[];
-  /** validation issues the source is written despite (RENDERED_ISSUE_CODES). */
-  readonly heldIssues: readonly GenerationIssue[];
+  /**
+   * the commands robot code binds to their footprint, in the order the source
+   * meets them, each once: every command with a footprint effect a run adds
+   * itself (runFootprintBindings), and where one of them is a Set, every
+   * Clear the source's paths run as their own commands. Bindings are global
+   * to robot code, so a bound Set carries into any path's legs that carry no
+   * extension, as in the preview, until a Clear the robot knows ends it.
+   */
+  readonly footprints: readonly FootprintBindingIr[];
 }
 
 const LANGUAGE_NAMES: Readonly<Record<Lang, string>> = { java: "Java", python: "Python", cpp: "C++" };
@@ -199,10 +217,10 @@ const REFERENCE_ISSUE_CODES: ReadonlySet<string> = new Set<SetlistRouteIssue["co
 
 /**
  * validation issues the code still renders with. The editor holds Copy and
- * Save on them; buildAutoCodegenIr returns them as `heldIssues`.
+ * Save on them, and the autos file validates each auto for them.
  */
 const RENDERED_ISSUE_CODES: ReadonlySet<string> = new Set([
-  "invalid_command_ref", "route_frame_mismatch", "empty_auto", "empty_group", "to_off_field",
+  "invalid_command_ref", "route_frame_mismatch", "empty_auto", "empty_group", "to_off_field", "stop_command",
 ]);
 
 function lowerCamel(value: string, fallback: string): string {
@@ -399,7 +417,8 @@ export function buildAutoCodegenIr(
     return { ok: false, issues: referenceIssues.map(generationIssue) };
   }
   // an issue of one language's names is checked again as that language is written.
-  const structuralIssues = validation.filter((value) => !RENDERED_ISSUE_CODES.has(value.code) && value.language == null);
+  // a notice never stops the code.
+  const structuralIssues = validation.filter((value) => !value.notice && !RENDERED_ISSUE_CODES.has(value.code) && value.language == null);
   if (structuralIssues.length > 0) {
     return { ok: false, issues: structuralIssues.map(generationIssue) };
   }
@@ -466,6 +485,18 @@ export function buildAutoCodegenIr(
   let visitSetlist: (project: AutoProject) => SetlistDefinitionIr | null;
   let statementsForNode: (node: SetlistNode, depth: number, host: AutoProject) => AutoStatementIr[];
 
+  const footprints = new Map<string, FootprintBindingIr>();
+  const bindFootprints = (commands: readonly NamedCommandLookupEntry[]): void => {
+    for (const command of commands) {
+      if (footprints.has(command.id)) continue;
+      footprints.set(command.id, { id: command.id, alias: commandAlias(command), codeRefs: command.codeRefs, effect: lookup.effects!.get(commandAlias(command))!,
+        ...(cppHandles.has(command.id) ? { cppHandle: cppHandles.get(command.id)! } : {}) });
+    }
+  };
+  const noteFootprint = (step: RunStep, path: RunPath): void => {
+    if (lookup.effects) bindFootprints(runFootprintBindings(step, path, lookup.namedCommands, lookup.effects));
+  };
+
   const runForNode = (node: SetlistNode, depth: number, host: AutoProject): AutoRunIr | null => {
     if (!checkNode(node, depth)) return null;
     switch (node.kind) {
@@ -473,6 +504,7 @@ export function buildAutoCodegenIr(
         const definition = visitComposer(node.composerId, node.id);
         if (!definition) return null;
         const commands = node.commands?.length ? runCommandsFor(node, definition.path) : undefined;
+        noteFootprint(node, definition.path);
         return {
           kind: "runComposer", definitionId: definition.id, symbol: definition.symbol, occurrenceId: node.id,
           ...(commands ? { commands } : {}),
@@ -491,6 +523,7 @@ export function buildAutoCodegenIr(
           return null;
         }
         const commands = node.commands?.length ? runCommandsFor(node, toRunPath(node)) : undefined;
+        noteFootprint(node, toRunPath(node));
         return {
           kind: "runTo", occurrenceId: node.id, x: node.x, y: node.y, headingRad: node.headingRad ?? null, bias: node.bias ?? null,
           ...(node.code ? { code: node.code.text } : node.poseId ? { poseId: node.poseId } : {}), ...(commands ? { commands } : {}),
@@ -622,16 +655,10 @@ export function buildAutoCodegenIr(
         if (!at) continue;
         value.at = at;
       }
+      // a stored command to run as the window stops is a held issue (stop_command); no binding's `run` takes one.
       if (entry.phase === "during") {
         value.from = entry.from;
         value.to = entry.to;
-        if (entry.onEnd != null) {
-          const onEnd = commandReference(entry.onEnd, node.id);
-          if (!onEnd) continue;
-          value.onEnd = onEnd;
-          const handle = cppHandles.get(onEnd.id);
-          if (handle) value.onEndCppHandle = handle;
-        }
       }
       if (entry.phase === "endWhen") {
         if (entry.untilSensor) {
@@ -776,6 +803,12 @@ export function buildAutoCodegenIr(
     }
     return `composer:${definition.id}:${definition.path.updatedAt}`;
   }).join("|");
+  // a binding holds in all of robot code, so a bound Set carries into any path's legs that carry no
+  // extension, as it does in the preview, until a Clear the robot knows ends it.
+  if (lookup.effects && [...footprints.values()].some((binding) => binding.effect.kind === "set")) {
+    bindFootprints(orderedDefinitions.flatMap((definition) => definition.kind === "composer"
+      ? pathClears(definition.path, lookup.namedCommands, lookup.effects!) : []));
+  }
   // a linked target is written by its waypoint's constant, which follows the waypoint's name and place in the library.
   const poses = lookup.poses ?? workspacePoseLibrary();
   const linked = new Set(orderedDefinitions.flatMap((definition) => definition.kind === "setlist"
@@ -798,6 +831,6 @@ export function buildAutoCodegenIr(
       id: command.id, label: command.label, alias: commandAlias(command), factory: command.codeRefs.cpp.trim(),
       ...(cppHandles.has(command.id) ? { handle: cppHandles.get(command.id)! } : {}),
     }))),
-    heldIssues: Object.freeze(validation.filter((value) => RENDERED_ISSUE_CODES.has(value.code) || value.language != null).map(generationIssue)),
+    footprints: Object.freeze([...footprints.values()]),
   }) };
 }

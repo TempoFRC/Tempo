@@ -75,3 +75,21 @@ describe("Java auto members", () => {
     expect(javaAutoMembers(" \n\t")).toBe("");
   });
 });
+
+describe("Java auto members with bound footprints", () => {
+  it("runs the binds in one instance initializer before the fields that run their commands", () => {
+    const body = [
+      "Composer route = Composer.startAt(new Pose2d(1, 1, new Rotation2d(0))).to(3, 1);",
+      'Tempo.commands().bind("Intake", intake, CommandEffect.set(RobotExtension.rect(0.5, 0, 0, 0)));',
+      'Tempo.commands().bind("Stow", stow, CommandEffect.clear());',
+      'Setlist score = Setlist.named("Score").drive(route).runBefore(intake);',
+    ].join("\n\n");
+    expect(javaAutoMembers(body)).toBe([
+      "public final Composer route = Composer.startAt(new Pose2d(1, 1, new Rotation2d(0))).to(3, 1);",
+      '{\n    Tempo.commands().bind("Intake", intake, CommandEffect.set(RobotExtension.rect(0.5, 0, 0, 0)));\n'
+        + '    Tempo.commands().bind("Stow", stow, CommandEffect.clear());\n}',
+      'public final Setlist score = Setlist.named("Score").drive(route).runBefore(intake);',
+    ].join("\n\n"));
+    expect(() => javaAutoMembers("intake.schedule();")).toThrow("unsupported top-level statement");
+  });
+});

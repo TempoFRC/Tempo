@@ -93,10 +93,13 @@ class TempoPrebakeTest {
         return captured.toString(StandardCharsets.UTF_8);
     }
 
-    /** the commands of a route's first {@code loops} ticks from its start, on the active pack. */
+    /**
+     * the commands of a route's first {@code loops} ticks from its start, on the active pack. The
+     * route is over open floor whichever origin the bundled pack measures from.
+     */
     private static List<CoreSpeeds> drivePlainRoute(int loops) {
         List<CoreSpeeds> speeds = new ArrayList<>();
-        try (TempoAuto auto = Composer.startAt(wpiPose(3.0, 2.0, 0.0)).to(6.5, 2.4).build()) {
+        try (TempoAuto auto = Composer.startAt(wpiPose(6.0, 2.0, 0.0)).to(7.4, 2.2).build()) {
             CorePose start = auto.coordination().runtimeStartPose();
             for (int i = 0; i < loops; i++) {
                 speeds.add(auto.tick(start, 0.02 * i));

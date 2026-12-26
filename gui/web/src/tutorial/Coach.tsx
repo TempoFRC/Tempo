@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
-import { onModalPortalKeyDown } from "../components/layout/Modal";
+import { Modal, onModalPortalKeyDown } from "../components/layout/Modal";
 import { availableLessons } from "./lessons";
 import { openPracticeFile, practiceCodeFile, practiceProject } from "./practiceProject";
 import { attemptCompleted, decodeProgress } from "./progress";
@@ -95,6 +95,7 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
   const measure = useMeasurements(authoredStep?.unitsScope ?? "editor");
   const card = useRef<HTMLElement>(null);
   const pill = useRef<HTMLDivElement>(null);
+  const coachHeading = useRef<HTMLHeadingElement>(null);
   // the pill moves to the stage's bottom while it would cover the target.
   const [pillLow, setPillLow] = useState(false);
   const request = useRef<AbortController | null>(null);
@@ -111,6 +112,9 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
   const stepIndex = lesson && authoredStep ? lesson.steps.indexOf(authoredStep) : 0;
   const wrap = step?.action.kind === "wrap";
 
+  useEffect(() => {
+    if (lesson) coachHeading.current?.focus();
+  }, [lesson?.id]);
   useEffect(() => {
     const url = new URL(location.href);
     if (lesson) url.searchParams.set("lesson", lesson.id); else url.searchParams.delete("lesson");
@@ -174,7 +178,7 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
       }
     };
     const update = () => {
-      const openDialog = [...document.querySelectorAll<HTMLElement>('.tempo-modal[role="dialog"]')].at(-1) ?? null;
+      const openDialog = [...document.querySelectorAll<HTMLElement>('.tempo-modal[role="dialog"]:not(.tutorial-reset *)')].at(-1) ?? null;
       setDialog(openDialog);
       const areas = fieldAreas(openDialog);
       setFields((old) => sameBoxes(old, areas) ? old : areas);
@@ -204,7 +208,10 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
       const pillBox = pill.current && !pill.current.hasAttribute("data-low") ? box(pill.current) : null;
       if (pillBox) setPillLow(!!rect && overlap(pillBox, rect) > 0);
       else if (pill.current && rect) {
-        const top = { ...box(pill.current), top: (document.querySelector('[data-testid="app-main"]')?.getBoundingClientRect().top ?? 48) + 52 };
+        // the pill's place when not low: centred in the header, or under it below 900px (tutorial.css).
+        const head = document.querySelector('[data-testid="app-main"]')?.getBoundingClientRect().top ?? 48;
+        const own = box(pill.current);
+        const top = { ...own, top: window.matchMedia?.("(max-width: 899px)").matches ? head + 52 : (head - own.height) / 2 };
         setPillLow(overlap(top, rect) > 0);
       } else setPillLow(false);
     };
@@ -250,6 +257,7 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
   const action: LessonAction | undefined = control?.recovery ? { kind: "click" } : step?.action;
   const goal = say(control?.goal ?? step?.goal ?? "");
   const ring = target && { left: target.left - 3, top: target.top - 3, width: target.width + 6, height: target.height + 6 };
+  const [resetLesson, setResetLesson] = useState<string | null>(null);
   const overlay = lesson && record && step ? <>
       {!collapsed && !wrap && ring && <>
         {/* the shade covers the window except the field areas and the target, which stay bright and take the pointer. */}
@@ -274,7 +282,7 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
           Step {stepIndex + 1} of {lesson.steps.length}. {goal} {!control?.recovery && step.why && say(step.why)}
         </p>
         {!collapsed && <div className="tutorial-coach__body">
-          <h2>{goal}</h2>
+          <h2 ref={coachHeading} tabIndex={-1}>{goal}</h2>
           {!control?.recovery && step.why && <p className="tutorial-coach__why">{say(step.why)}</p>}
           {step.action.kind === "edit-file" && <PracticeFile action={step.action} />}
           {feedback && <p className="tutorial-coach__feedback" data-passed={passed || undefined} role={passed ? undefined : "status"}>{say(feedback)}</p>}
@@ -290,7 +298,7 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
               : <Button size="sm" variant="primary" onClick={show}>Show me</Button>}
             <span className="tutorial-coach__hint">Moves on when you do it</span>
           </div>
-          <div className="tutorial-coach__links"><button onClick={() => runtime.open(lesson.id, true)}>Reset lesson</button><button onClick={() => runtime.advance(true)}>Skip step</button></div>
+          <div className="tutorial-coach__links"><button onClick={() => setResetLesson(lesson.id)}>Reset lesson</button><button onClick={() => runtime.advance(true)}>Skip step</button></div>
         </div>}
       </section>
     </> : null;
@@ -302,6 +310,11 @@ export function Coach({ runtime }: { runtime: TutorialRuntime }) {
       <Button size="sm" onClick={() => exitLearn(runtime)}>Exit lesson</Button>
     </div>}
     {dialog?.isConnected ? createPortal(overlay, dialog) : overlay}
+    {lesson && lesson.id === resetLesson && <div className="tutorial-reset"><Modal title="Reset lesson?" message="This clears the current attempt."
+      onClose={() => setResetLesson(null)} footer={<>
+        <Button onClick={() => setResetLesson(null)}>Cancel</Button>
+        <Button variant="danger" onClick={() => { setResetLesson(null); runtime.open(lesson.id, true); }}>Reset lesson</Button>
+      </>} /></div>}
   </>;
 }
 
@@ -350,13 +363,18 @@ export function LearnHeader({ runtime }: { runtime: TutorialRuntime }) {
   const input = useRef<HTMLInputElement>(null);
   const lessons = availableLessons();
   const done = lessons.filter((item) => runtime.progress.value.lessons[item.id]?.completed).length;
+  const lesson = useStore(runtime.state, (state) => state.lesson);
   return <>
-    <Button className="learn-header__exit" iconLeft={<Icon name="arrow-left" />} onClick={() => exitLearn(runtime)}>Back to Tempo</Button>
+    <Button className="learn-header__exit" data-lesson-active={!!lesson || undefined} iconLeft={<Icon name="arrow-left" />}
+      onClick={() => exitLearn(runtime)}>Back to Tempo</Button>
     <h1 className="learn-header__title">Learn Tempo</h1>
     <span className="learn-header__count">{done} of {lessons.length} lessons done</span>
     <span className="learn-header__spacer" />
-    <Button onClick={() => downloadPractice(runtime)}>Download practice</Button>
-    <Button onClick={() => input.current?.click()}>Restore practice</Button>
+    {lesson && <div className="learn-header__lessons"><Button onClick={() => runtime.picker()}>Lessons</Button></div>}
+    <div className="learn-header__backup">
+      <Button onClick={() => downloadPractice(runtime)}>Download practice</Button>
+      <Button onClick={() => input.current?.click()}>Restore practice</Button>
+    </div>
     <input ref={input} type="file" hidden aria-label="Restore practice file" accept=".json,application/json" onChange={async (event) => {
       const file = event.currentTarget.files?.[0]; event.currentTarget.value = "";
       if (!file) return;
@@ -381,14 +399,31 @@ export function LessonPicker({ runtime }: { runtime: TutorialRuntime }) {
   const sessionOnly = useStore(runtime.state, (state) => state.sessionOnly);
   const restoreError = useStore(restoreState, (state) => state.error);
   const notice = runtime.progress.notice ?? (sessionOnly ? "Progress is session only. Download practice keeps a copy." : null);
+  const finished = useStore(runtime.state, (state) => state.finishedLesson);
+  const lessons = availableLessons();
+  const records = runtime.progress.value.lessons;
+  const next = finished ? lessons[lessons.findIndex((item) => item.id === finished.id) + 1] : undefined;
+  const inProgress = lessons.find((item) => records[item.id] && !attemptCompleted(item, records[item.id]));
+  const suggested = inProgress ?? lessons.find((item) => !records[item.id]?.completed);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!lesson) (start.current ?? heading.current)?.focus();
+  }, [lesson, finished]);
   return <section className="learn-picker" aria-label="Choose a lesson" data-lesson-open={lesson ? true : undefined}>
     <div className="learn-picker__head">
-      <h2>Choose a lesson</h2>
+      <h2 ref={heading} tabIndex={-1}>{finished ? "Lesson complete" : "Choose a lesson"}</h2>
       <p>Lessons run in a practice workspace, so your own paths and autos stay untouched.</p>
+      {!lesson && (finished ? <div className="learn-picker__actions">
+        {next && <Button ref={start} variant="primary" onClick={() => runtime.open(next.id, attemptCompleted(next, records[next.id]))}>Next lesson</Button>}
+        <Button onClick={() => exitLearn(runtime)}>Back to your project</Button>
+      </div> : suggested && <div className="learn-picker__actions">
+        <Button ref={start} variant="primary" onClick={() => runtime.open(suggested.id)}>{inProgress ? "Resume" : "Start here"}: {say(suggested.title)}</Button>
+      </div>)}
       {notice && <p className="tutorial-notice" role="status">{notice}</p>}
       {restoreError && <p className="tutorial-notice" role="alert">{restoreError}</p>}
     </div>
-    <div className="learn-picker__list">{availableLessons().map((item, index) => {
+    <div className="learn-picker__list">{lessons.map((item, index) => {
       const saved = runtime.progress.value.lessons[item.id];
       const repeat = attemptCompleted(item, saved);
       const state = saved?.completed ? "completed" : saved ? "saved" : "new";

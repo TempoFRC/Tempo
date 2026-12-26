@@ -17,6 +17,7 @@ export const vendordep = {
   alpha6: descriptor('Tempo-wpilib2027-alpha6.json'),
   alpha7: descriptor('Tempo-wpilib2027-alpha7.json'),
   alpha8: descriptor('Tempo-wpilib2027-alpha8.json'),
+  beta1: descriptor('Tempo-wpilib2027-beta1.json'),
 };
 
 // Release files are assets of the GitHub releases in the TempoFRC/Tempo
@@ -35,6 +36,7 @@ export const offlineBundle = {
   alpha6: offline('Tempo-offline-wpilib2027-alpha6.zip'),
   alpha7: offline('Tempo-offline-wpilib2027-alpha7.zip'),
   alpha8: offline('Tempo-offline-wpilib2027-alpha8.zip'),
+  beta1: offline('Tempo-offline-wpilib2027-beta1.zip'),
 };
 
 // Desktop bundles carry fixed names in every release, so

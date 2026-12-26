@@ -14,7 +14,8 @@ import { robotFilesCurrent, robotFilesWritable, useRobotFilesWritable, workspace
 import { useProjectStore, type AutoProject, type PathProject } from "../../workspace/projectStore";
 import { definitionSources, definitionStatements, emitDocumentCode, parseAutoCode, parsePathCode } from "../../code";
 import type { SourceFormat } from "../../code/sourceFormat";
-import { sourceMask } from "../../code/existing";
+import { activePackOrigin } from "../packs/packStore";
+import { sourceMask, statementSpelling, withoutWhitespace } from "../../code/existing";
 import { buildCommandCallMap, buildEffectMap } from "../bindings/extensionResolve";
 import { buildNamedCommandLookup } from "../bindings/commandLookup";
 import { buildSensorLookup } from "../bindings/sensorLookup";
@@ -23,7 +24,7 @@ import { emptySetlistGroup } from "../autos/tree";
 import { useRobotStore, type RobotConfig } from "../robot/robotStore";
 import { robotSetupCode } from "../robot/code/robotSetupCode";
 import { defaultPathLimits, importedPathLimits, pathLimitsForCode, type DefaultPathLimits } from "../robot/defaultLimits";
-import { readConnectedConstants, sourceConstantValues } from "../robot/constantStore";
+import { readConnectedConstants, sourceConstantScope } from "../robot/constantStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { isPathOpen, useEditorStore } from "../paths/pathEditorStore";
 import { useAutoEditorStore } from "../autos/autoEditorStore";
@@ -178,13 +179,14 @@ const skeleton = (source: string, lang: Lang, symbols: Iterable<string>) => {
     text = lang === "java"
       ? text.replace(new RegExp(`\\bpublic\\s+final\\s+(?:Composer|Setlist)\\s+${name}\\s*;`, "g"), "")
         .replace(new RegExp(`\\bthis\\s*\\.\\s*${name}\\s*=\\s*${name}\\s*;`, "g"), "")
-      : lang === "python" ? text.replace(new RegExp(`\\bself\\s*\\.\\s*${name}\\s*=\\s*${name}\\b`, "g"), "")
+      // a formatter wraps the assigned name in parentheses when the line is too long.
+      : lang === "python" ? text.replace(new RegExp(`\\bself\\s*\\.\\s*${name}\\s*=\\s*(?:\\(\\s*${name}\\s*\\)|${name}\\b)`, "g"), "")
         : text.replace(new RegExp(`\\bstd\\s*::\\s*move\\s*\\(\\s*${name}\\s*\\)`, "g"), "");
   }
   text = lang === "java" ? text.replace(/^\s*import\s[^;]*;/gm, "")
     : lang === "python" ? text.replace(/^from\s+\S+\s+import\s*\([^)]*\)/gm, "").replace(/^(?:from|import)\s[^\n]*/gm, "")
       : text.replace(/^\s*#\s*include[^\n]*/gm, "");
-  return text.replace(/\s+/g, "").replace(/,{2,}/g, ",").replace(/\(,/g, "(").replace(/,\)/g, ")");
+  return withoutWhitespace(text, lang, (run) => run.replace(/,{2,}/g, ",").replace(/\(,/g, "(").replace(/,\)/g, ")"));
 };
 
 const SETLIST_NAME = /\bSetlist\s*(?:\.|::)\s*named\s*\(\s*"((?:[^"\\]|\\.)*)"/;
@@ -193,8 +195,10 @@ const setlistName = (text: string) => SETLIST_NAME.exec(text)?.[1];
 const SETLIST_HEAD = /\bSetlist\s*(?:(?:\.|::)\s*named\s*\(|[({])/;
 const isComposer = (text: string, lang: Lang) => lang === "java" ? /^\s*Composer\b/.test(text)
   : !SETLIST_HEAD.test(text.split(/[\n;]/)[0]) && /\bComposer\s*(?:\.|::)/.test(text);
-/** a definition's source with every use of its own symbol masked and whitespace dropped, so a rename alone compares equal. */
-const masked = (text: string, symbol: string) => text.replace(new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "g"), "\u0000").replace(/\s+/g, "");
+/** `code` with every use of `symbol` written as `to`. */
+const respelled = (code: string, symbol: string, to: string) => code.replace(new RegExp(`\\b${escapeRegExp(symbol)}\\b`, "g"), to);
+/** a definition as definitions are compared, with every use of its own symbol in code masked, so a rename alone compares equal. */
+const masked = (text: string, symbol: string, lang: Lang) => statementSpelling(text, lang, (run) => respelled(run, symbol, "\u0000"));
 
 /** the ids of the paths and autos an auto's steps use. */
 function references(auto: AutoProject): { paths: Set<string>; autos: Set<string> } {
@@ -281,7 +285,7 @@ export function planReadBack(written: string, source: string, file: string, cont
   const canonical = (target: Owner, doc: PathProject | AutoProject) => {
     const emitted = target.kind === "path" ? emitDocumentCode("path", doc as PathProject, lang, { effects, calls, sensors, ...format })
       : emitDocumentCode("auto", doc as AutoProject, lang, { auto: autoLookup, ...format });
-    return emitted.ok ? emitted.regions.filter((region) => region.kind === "authored").map((region) => region.text).join("").replace(/\s+/g, "") : null;
+    return emitted.ok ? statementSpelling(emitted.regions.filter((region) => region.kind === "authored").map((region) => region.text).join(""), lang) : null;
   };
   const parseAs = (text: string, target: Owner, paths = context.paths) => target.kind === "path"
     ? parsePathCode(text, lang, { current: target.current, effects, calls, sensors })
@@ -292,7 +296,7 @@ export function planReadBack(written: string, source: string, file: string, cont
     if (generated === undefined) return true;
     // the workspace still generates the same statement in the same format.
     const now = context.generated.get(symbol);
-    if (now !== undefined && now.replace(/\s+/g, "") === generated.replace(/\s+/g, "")) return false;
+    if (now !== undefined && statementSpelling(now, lang) === statementSpelling(generated, lang)) return false;
     const target = owner(symbol);
     const then = parseAs(generated, target);
     if (!then.ok) return true;
@@ -309,8 +313,8 @@ export function planReadBack(written: string, source: string, file: string, cont
   const added = [...after.keys()].filter((symbol) => !before.has(symbol));
   const renamedFrom = new Map<string, string>();
   for (const previous of removed) {
-    const statement = masked(writtenSources.get(previous)!.text, previous);
-    let matches = added.filter((symbol) => !renamedFrom.has(symbol) && masked(sources.get(symbol)!.text, symbol) === statement);
+    const statement = masked(writtenSources.get(previous)!.text, previous, lang);
+    let matches = added.filter((symbol) => !renamedFrom.has(symbol) && masked(sources.get(symbol)!.text, symbol, lang) === statement);
     if (matches.length !== 1) {
       const name = setlistName(writtenSources.get(previous)!.text);
       matches = name === undefined ? [] : added.filter((symbol) => !renamedFrom.has(symbol) && setlistName(sources.get(symbol)!.text) === name);
@@ -319,11 +323,11 @@ export function planReadBack(written: string, source: string, file: string, cont
   }
   for (const [next, previous] of renamedFrom) renamedTo.set(previous, next);
   /** a definition's text as it would read under the symbols Tempo wrote: its own masked, renamed ones it uses put back. */
-  const asWritten = (text: string, own: string) => {
-    let result = text.replace(new RegExp(`\\b${escapeRegExp(own)}\\b`, "g"), "\u0000");
-    for (const [next, previous] of renamedFrom) if (next !== own) result = result.replace(new RegExp(`\\b${escapeRegExp(next)}\\b`, "g"), previous);
-    return result.replace(/\s+/g, "");
-  };
+  const asWritten = (text: string, own: string) => statementSpelling(text, lang, (run) => {
+    let result = respelled(run, own, "\u0000");
+    for (const [next, previous] of renamedFrom) if (next !== own) result = respelled(result, next, previous);
+    return result;
+  });
   const deleted = removed.filter((symbol) => ![...renamedFrom.values()].includes(symbol));
   const created = added.filter((symbol) => !renamedFrom.has(symbol));
 
@@ -335,7 +339,7 @@ export function planReadBack(written: string, source: string, file: string, cont
     if (previous === undefined || before.get(previous) === statement) continue;
     // a definition that differs only by renamed symbols changes no document but the renamed one's code name,
     // which leaves any Tempo change not yet written in place.
-    const renameOnly = asWritten(sources.get(symbol)!.text, symbol) === masked(writtenSources.get(previous)!.text, previous);
+    const renameOnly = asWritten(sources.get(symbol)!.text, symbol) === masked(writtenSources.get(previous)!.text, previous, lang);
     if (renameOnly && previous === symbol) continue;
     const target = owner(previous);
     if (!renameOnly && tempoChanged(previous)) {
@@ -382,9 +386,10 @@ export function planReadBack(written: string, source: string, file: string, cont
     // a name the file leaves as Tempo wrote it keeps the workspace's name, which may be newer.
     const then = writtenSources.has(previous) ? parsePathCode(writtenSources.get(previous)!.text, lang, { current: target.current, effects, calls, sensors }) : null;
     const name = then?.ok && then.doc.name === parsed.doc.name ? target.current.name : parsed.doc.name;
-    // the file's symbol is the code name only when the file renamed the definition; otherwise Tempo's stays.
+    // the file's symbol is the code name when the file renamed the definition; otherwise Tempo's stays. A path
+    // the file renamed through `Composer.named(...)` alone keeps the file's symbol, which would follow the name.
     const doc: PathProject = { ...(parsed.doc as PathProject), id: target.current.id, name,
-      codeName: previous !== symbol ? symbol : target.current.codeName };
+      codeName: previous !== symbol ? symbol : target.current.codeName ?? (name !== target.current.name ? symbol : undefined) };
     if (doc.codeName === undefined) delete doc.codeName;
     nextPaths[doc.id] = doc;
     plan.paths.push(doc);
@@ -414,7 +419,9 @@ export function planReadBack(written: string, source: string, file: string, cont
     if (name !== current.name && names.has(name)) throw conflict(`${file} names an auto "${name}", which Tempo already has. Rename one of them to continue.`);
     names.delete(current.name);
     names.add(name);
-    const doc: AutoProject = { ...(parsed.doc as AutoProject), name, codeName: renamed ? symbol : current.codeName };
+    // an auto the file renamed through its Setlist's name alone keeps the file's symbol, as a path does.
+    const doc: AutoProject = { ...(parsed.doc as AutoProject), name,
+      codeName: renamed ? symbol : current.codeName ?? (name !== current.name ? symbol : undefined) };
     if (doc.codeName === undefined) delete doc.codeName;
     nextAutos[doc.id] = doc;
     plan.autos.push(doc);
@@ -503,11 +510,19 @@ export function adoptedBaseline(written: string, lang: Lang, previous: Readonly<
   return result;
 }
 
+/** The path and the auto open in an editor, which read-back neither renames nor removes. */
+function openDocuments(): { path: string | null; auto: string | null } {
+  const editor = useEditorStore.getState();
+  return { path: isPathOpen(editor) ? editor.pathId : null,
+    auto: editor.screen.view === "auto" ? useAutoEditorStore.getState().auto?.id ?? null : null };
+}
+
 /** The current workspace's read-back context; `generated` is the autos code this workspace writes now. */
 function currentContext(lang: Lang, inserted: boolean): ReadBackContext {
   const projects = useProjectStore.getState();
   const editor = useEditorStore.getState();
   const autoEditor = useAutoEditorStore.getState();
+  const open = openDocuments();
   const payload = autosFileCode(lang);
   const settings = useSettingsStore.getState();
   const target = placement("autos", lang, settings.robotCode[lang]);
@@ -518,17 +533,18 @@ function currentContext(lang: Lang, inserted: boolean): ReadBackContext {
     format: { year: settings.wpilibYear, angleUnit: settings.angularUnit, ...autosFormat(settings.robotCode[lang], lang) },
     unsavedPath: isPathOpen(editor) && editor.dirty ? editor.pathId : null,
     unsavedAuto: autoEditor.dirty ? autoEditor.auto?.id ?? null : null,
-    openPath: isPathOpen(editor) ? editor.pathId : null,
-    openAuto: editor.screen.view === "auto" ? autoEditor.auto?.id ?? null : null,
+    openPath: open.path,
+    openAuto: open.auto,
   };
 }
 
 /** The file text and workspace a status was decided for; an unchanged pair keeps its status without planning again. */
 const decided = new Map<ReadBackKind, { key: string; source: string; written: string; workspace: readonly unknown[]; wins: boolean; status: ReadBackStatus | null }>();
 
+// a removal waits while its document is open in an editor, so closing the editor is a change to decide on again.
 const workspaceToken = (): readonly unknown[] => [useProjectStore.getState().paths, useProjectStore.getState().autos,
-  useEditorStore.getState().dirty, useAutoEditorStore.getState().dirty, useBindingsStore.getState().bindings,
-  useRobotStore.getState().config, useSettingsStore.getState(), usePoseStore.getState().poses];
+  useEditorStore.getState().dirty, useAutoEditorStore.getState().dirty, openDocuments().path, openDocuments().auto,
+  useBindingsStore.getState().bindings, useRobotStore.getState().config, useSettingsStore.getState(), usePoseStore.getState().poses];
 
 /** A check the workspace overtook; whatever was shown stays until the next check decides. */
 export const KEEP = Symbol("keep the shown read-back status");
@@ -610,12 +626,14 @@ async function readBack(kind: ReadBackKind, options: ReadBackOptions, plan: (con
     const projects = useProjectStore.getState();
     const editor = useEditorStore.getState(), autoEditor = useAutoEditorStore.getState();
     const robot = useRobotStore.getState().config;
+    const open = openDocuments();
     let paths = projects.paths;
     // turning the read-back off, or stopping its file, while it runs leaves the workspace as it was.
     const stillCurrent = () => robotFilesCurrent(generation) && !draftHeld() && readBackRuns(kind)
       && useSettingsStore.getState() === settings && useProjectStore.getState().paths === paths
       && useProjectStore.getState().autos === projects.autos && useEditorStore.getState().dirty === editor.dirty
-      && useAutoEditorStore.getState().dirty === autoEditor.dirty && useRobotStore.getState().config === robot;
+      && useAutoEditorStore.getState().dirty === autoEditor.dirty && useRobotStore.getState().config === robot
+      && openDocuments().path === open.path && openDocuments().auto === open.auto;
     const unchanged = async () => stillCurrent() && await readCodeFile(root, path) === source;
     const pathsSaved = () => { paths = useProjectStore.getState().paths; };
     let result: ReadBackResult;
@@ -923,9 +941,11 @@ export async function readBackSetupFile(options: ReadBackOptions = {}): Promise<
     if (wrote === undefined) return null;
     const robot = useRobotStore.getState().config;
     const catalog = await readConnectedConstants(root);
+    // a block's names are the file's: its imports and the scopes around it.
+    const scope = catalog ? sourceConstantScope(source, catalog, lang) : undefined;
     const discover = (text: string) => {
       try {
-        const found = discoverRobotConfig(text, lang, robot, catalog ? sourceConstantValues(text, catalog) : undefined, text === edited ? held : text, source);
+        const found = discoverRobotConfig(text, lang, robot, scope?.values, text === edited ? held : text, source, scope);
         if (!found) throw new Error(`${file} no longer holds the robot config.`);
         return found;
       } catch (error) { throw new ReadBackError("blocked", error instanceof Error ? error.message : String(error)); }
@@ -1006,16 +1026,20 @@ export async function readBackPosesFile(options: ReadBackOptions = {}): Promise<
     if (wrote === undefined) return null;
     const settings = useSettingsStore.getState();
     const before = usePoseStore.getState().poses;
-    const written = posesFile(sortedPoses(before), lang, settings.wpilibYear, settings.robotCode[lang], { angleUnit: settings.angularUnit });
+    const written = posesFile(sortedPoses(before), lang, settings.wpilibYear, settings.robotCode[lang],
+      { angleUnit: settings.angularUnit, origin: activePackOrigin() });
     if (!written) return null;
     const generated = inClass ? written.body : written.text;
     let plan: PosePlan;
     try {
+      // a stored record is read as it is, so only links of the right shape count.
+      const links = Array.isArray(owned.poseLinks)
+        ? owned.poseLinks.filter((link) => typeof link?.id === "string" && typeof link.name === "string") : undefined;
       plan = planPoseReadBack(wrote, edited, file, lang, generated, sortedPoses(before), useProjectStore.getState().paths, fileWins, (name) => {
         let id = `source-${name}`;
         while (Object.hasOwn(before, id)) id += "-pose";
         return id;
-      });
+      }, links);
     } catch (error) {
       if (error instanceof PoseReadBackError) throw new ReadBackError(error.state, error.message, error.versions);
       throw error;
@@ -1028,7 +1052,7 @@ export async function readBackPosesFile(options: ReadBackOptions = {}): Promise<
     for (const pose of plan.poses) next[pose.id] = before[pose.id] ? { ...pose, updatedAt: now } : { ...pose, createdAt: now, updatedAt: now };
     for (const id of plan.removed) delete next[id];
     if (!await savePoses(next, () => stillCurrent() && usePoseStore.getState().poses === before)) return KEEP;
-    const adopted: WrittenFile = inClass ? { poses: edited } : { text: source };
+    const adopted: WrittenFile = inClass ? { poses: edited, poseLinks: plan.links } : { text: source, poseLinks: plan.links };
     adoptWritten(key, adopted, "poses");
     if (!plan.imported.length) return plan.tempoChanged ? null : { state: "imported", file, message: `${file} matches Tempo.` };
     const after = usePoseStore.getState().poses;
@@ -1066,16 +1090,19 @@ function namedDifferences<T>(tempos: ReadonlyMap<string, T>, files: ReadonlyMap<
  * Tempo's value and the file's. Null when both state the same config, read
  * as read-back reads them. `wrote` is the record a take-over keeps of
  * Tempo's block; a file's version read-back could not import against it is
- * `unreadable`. `root` is the folder the file's constants are read from.
+ * `unreadable`. `root` is the folder the file's constants are read from, and
+ * `containing` the file that holds the block, whose imports and scopes give
+ * its names their meaning.
  */
-export async function setupDifference(held: string, tempos: string, wrote: string, lang: Lang, root: string, file: string): Promise<HeldDifference | null> {
+export async function setupDifference(held: string, tempos: string, wrote: string, lang: Lang, root: string, file: string, containing = held): Promise<HeldDifference | null> {
   if (held === tempos) return null;
   const robot = useRobotStore.getState().config;
   const settings = useSettingsStore.getState();
   try {
     const catalog = await readConnectedConstants(root);
+    const scope = catalog ? sourceConstantScope(containing, catalog, lang) : undefined;
     const discover = (text: string) => {
-      const found = discoverRobotConfig(text, lang, robot, catalog ? sourceConstantValues(text, catalog) : undefined);
+      const found = discoverRobotConfig(text, lang, robot, scope?.values, text, containing, scope);
       if (!found) throw new Error(`${file} holds no robot config Tempo can read.`);
       return found;
     };
@@ -1122,7 +1149,7 @@ export function autosDifference(held: string, tempos: string, lang: Lang, file: 
   links: readonly { id: string; symbol: string }[]): HeldDifference | null {
   const lines = namedDifferences(definitionStatements(tempos, lang), definitionStatements(held, lang), (a, b) => a === b, file);
   if (!lines.length) {
-    if (tempos.replace(/\s+/g, "") === held.replace(/\s+/g, "")) return null;
+    if (withoutWhitespace(tempos, lang) === withoutWhitespace(held, lang)) return null;
     lines.push("The code around the paths and autos differs.");
   }
   try {

@@ -514,19 +514,34 @@ function commandAliasOf(expr: Expr, lang: CodeLang, calls: CommandCallMap, what:
   return name;
 }
 
+/**
+ * The refusal of `.run(from, to, command, second)`. The bindings' four-argument
+ * run takes two plain actions, so a window written with two commands does not
+ * compile. The message names the call that runs the second at the window's end.
+ */
+export function windowTakesOneCommand(call: Call): CodeError {
+  const [, to, , second] = call.args;
+  const written = second.kind === "name" ? second.name
+    : second.kind === "chain" && second.receiver == null && second.head == null && second.calls.length === 1
+      && second.calls[0].args.length === 0 ? `${second.calls[0].name}()` : "command";
+  const at = to.kind === "number" && Number.isFinite(to.value) ? r(to.value) : "to";
+  return new CodeError(call.line, "A run window takes one command: `.run(from, to, command)`. "
+    + `Run another as the window ends with its own call, \`.run(${at}, ${written})\`.`);
+}
+
 function runEvent(call: Call, lang: CodeLang, calls: CommandCallMap): EventMarker {
-  expectArity(call, [2, 3, 4], ".run");
+  if (call.args.length === 4) throw windowTakesOneCommand(call);
+  expectArity(call, [2, 3], ".run");
   const fraction = (expr: Expr) => {
     const value = expectNumber(expr, "The path fraction");
     if (value < 0 || value > 1) throw new CodeError(expr.line, "A run fraction must be in [0, 1].");
     return value;
   };
-  if (call.args.length >= 3) {
+  if (call.args.length === 3) {
     const from = fraction(call.args[0]), to = fraction(call.args[1]);
     if (to < from) throw new CodeError(call.line, "A run window must satisfy 0 <= from <= to <= 1.");
     return { id: "", name: commandAliasOf(call.args[2], lang, calls, "The command"), phase: "during",
-      ...(from === 0 ? {} : { from }), ...(to === 1 ? {} : { to }),
-      ...(call.args.length === 4 ? { onEnd: commandAliasOf(call.args[3], lang, calls, "The end action") } : {}) };
+      ...(from === 0 ? {} : { from }), ...(to === 1 ? {} : { to }) };
   }
   const event: EventMarker = { id: "", name: commandAliasOf(call.args[1], lang, calls, "The command"), phase: "at" };
   if (call.args[0].kind === "number") return { ...event, fraction: fraction(call.args[0]) };
@@ -590,7 +605,14 @@ function applyOption(leg: LegSpec, call: Call, lang: CodeLang, calls: CommandCal
     case "aimTarget": leg.rotTargets.push(aimTargetOf(call)); return;
     case "facing": case "holdHeading":
       throw rotationReplaced(call.line, `\`.${call.name}(...)\``);
-    case "stayWithin": leg.keepIn = keepInOf(one()); return;
+    case "stayWithin": {
+      const region = keepInOf(one());
+      // Composer adds each region to the leg's keep-in list; a waypoint here holds one.
+      if (leg.keepIn) throw new CodeError(call.line,
+        `The path editor keeps one \`.${call.name}\` region per waypoint, and this waypoint already has one. Keep one of them, or keep this Composer in the robot project.`, true);
+      leg.keepIn = region;
+      return;
+    }
     case "runBefore": leg.events.push(eventOf(call, "before", lang, calls)); return;
     case "run": leg.events.push(runEvent(call, lang, calls)); return;
     case "runAfter": leg.events.push(eventOf(call, "after", lang, calls)); return;
@@ -897,15 +919,38 @@ function resolveWholeLegAim(leg: LegSpec, heading: Waypoint["heading"] | undefin
   leg.heading = { facePoint: facing.aim };
 }
 
-function mergeEvents(specs: EventMarker[], current: EventMarker[] | undefined): EventMarker[] | undefined {
+/** the name a condition checks as `lang` writes it. A typed condition is stored in one spelling, a
+ *  Java method's with its (), which Python and C++ write without them. */
+function conditionName(condition: NonNullable<EventMarker["condition"]>, lang: CodeLang): string {
+  return condition.kind === "when" ? typedConditionName(condition.name ?? "", lang) : condition.name ?? "";
+}
+
+/** an event as its call spells it in `lang`, so two events with equal keys write the same code there. */
+function eventKey(event: EventMarker, lang: CodeLang): string {
+  if (event.phase === "during") return `during:${event.name}:${r(event.from ?? 0)}:${r(event.to ?? 1)}`;
+  if (event.phase !== "at") return `${event.phase}:${event.name}`;
+  const condition = event.condition;
+  if (!condition) return `at:${event.name}:${r(event.fraction ?? 0.5)}`;
+  return `at:${event.name}:${condition.kind}:${condition.kind === "remaining" || condition.kind === "matchTime" ? r(condition.value ?? 0) : conditionName(condition, lang)}`;
+}
+
+/**
+ * the leg's events from its run calls, matched by position to the current
+ * document's. An event the code spells as stored stays as stored; any other
+ * takes every field from the code and keeps the id. A stored command to run
+ * as a window stops is in no call, so it stays with its window's command, and
+ * a condition the code still names keeps its stored spelling.
+ */
+function mergeEvents(specs: EventMarker[], current: EventMarker[] | undefined, lang: CodeLang): EventMarker[] | undefined {
   if (specs.length === 0 && (current == null || current.length === 0)) return current;
   return specs.map((spec, index) => {
     const cur = current?.[index];
-    if (cur != null && cur.name === spec.name && cur.phase === spec.phase) {
-      if (spec.phase !== "at") return cur;
-      return { ...cur, fraction: keepNumber(cur.fraction, spec.fraction ?? 0.5, r) };
-    }
-    return compact({ ...spec, id: cur?.id ?? uid("ev") });
+    if (cur != null && eventKey(cur, lang) === eventKey(spec, lang)) return cur;
+    const onEnd = cur?.phase === "during" && spec.phase === "during" && cur.name === spec.name ? cur.onEnd : undefined;
+    const condition = cur?.condition && spec.condition && cur.condition.kind === spec.condition.kind
+      && conditionName(cur.condition, lang) === conditionName(spec.condition, lang) && cur.condition.value === spec.condition.value
+      ? cur.condition : spec.condition;
+    return compact({ ...spec, id: cur?.id ?? uid("ev"), onEnd, condition });
   });
 }
 
@@ -1062,7 +1107,7 @@ function mergeWaypoint(
   }
 
   // event markers.
-  const events = mergeEvents(leg.events, cur?.events);
+  const events = mergeEvents(leg.events, cur?.events, lang);
   if (events !== cur?.events) w.events = events;
   if (events === undefined) w = without(w, "events");
 

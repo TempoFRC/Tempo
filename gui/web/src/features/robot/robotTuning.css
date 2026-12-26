@@ -2,6 +2,10 @@
 .robot-tuning__group { display: grid; gap: 6px; min-width: 0; }
 .robot-tuning__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 36px; }
 .robot-tuning__row > span:first-child { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); font-size: var(--fs-small); }
+/* a number row's unit sits in a fixed slot, and a row with no unit keeps the slot empty, so the boxes share one right edge whatever the unit's width. */
+.robot-tuning__number { --unit-slot: 44px; display: inline-flex; }
+.robot-tuning__number[data-unit] > span > span:last-child { min-width: var(--unit-slot); }
+.robot-tuning__number:not([data-unit]) { padding-right: calc(var(--unit-slot) + 5px); }
 .robot-tuning__table { display: grid; gap: 6px; justify-items: start; min-width: 0; }
 .robot-tuning__table-row { display: grid; grid-template-columns: minmax(72px, 1fr) repeat(var(--columns, 2), 72px); align-items: center; gap: 6px; width: 100%; color: var(--text-muted); font-size: var(--fs-small); }
 .robot-tuning__table-row--curve { grid-template-columns: minmax(40px, 1fr) repeat(var(--columns, 2), 112px) 76px; }

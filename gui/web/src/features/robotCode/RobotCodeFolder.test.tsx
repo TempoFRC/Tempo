@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { RobotCodeSettings } from "./RobotCodeSettings";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useCodeScreenStore } from "./codeScreenStore";
+import { useProjectStore } from "../../workspace/projectStore";
 
 // the robot code folder is chosen in Settings > Robot code.
 const native = vi.fn();
@@ -92,4 +93,16 @@ test("a pending pick cannot overwrite a folder changed meanwhile", async () => {
   act(() => useSettingsStore.setState({ codebaseDir: "/replacement" }));
   await act(async () => { resolve("/new robot/src/main/java"); });
   expect(useSettingsStore.getState().codebaseDir).toBe("/replacement");
+});
+
+
+test("a pending pick cannot link a replacement workspace with the same folder setting", async () => {
+  let resolve!: (value: string) => void;
+  picker(() => new Promise<string>((done) => { resolve = done; }));
+  useSettingsStore.setState({ codebaseDir: "" });
+  render(<RobotCodeSettings />);
+  fireEvent.click(screen.getByRole("button", { name: "Choose…" }));
+  act(() => useProjectStore.setState((state) => ({ generation: state.generation + 1 })));
+  await act(async () => { resolve("/old selection/src/main/java"); });
+  expect(useSettingsStore.getState().codebaseDir).toBe("");
 });

@@ -1,33 +1,33 @@
 # Bundled and deployed game packs
 
-How a game pack is written, parsed, registered, generated into every binding,
-baked into each artifact, and chosen on a robot. Read it before editing anything
-under `assets/fields/`, adding a season, or changing which pack an artifact
-loads by default.
+To [add a game](#adding-a-game), register its TOML in
+`assets/fields/manifest.tsv`. To [change a season's default](#changing-the-season-default),
+edit `assets/fields/DEFAULT`. A pack selected in robot code or deployed to
+the robot [takes precedence](#choosing-a-pack-on-the-robot).
 
 ## The pieces
 
 | File or tool | Role |
 | --- | --- |
-| `assets/fields/<id>.toml` | A bundled pack, one per registered game |
+| `assets/fields/<id>.toml` | A bundled pack, one per registered game, from the blue corner |
+| `assets/fields/center/<id>.toml` | The same pack from the field center, generated from it |
 | `assets/fields/manifest.tsv` | The registry: which ids ship, with game name and year |
 | `assets/fields/DEFAULT` | Which registered id each artifact WPILib year loads by default |
 | `tools/packs/sync-bundled-pack.py` | Generates enum identities and embedded copies for Java, Python, C++ and the editor |
+| `tools/packs/turn_pack.py` | Moves a pack between the two frames |
 | `tools/packs/test_bundled_packs.py` | Unit tests for the registry rules and the generator |
 | `rust/core/src/field.rs` | `parse_game_pack`, the only parser; every binding and the wasm build call it |
-| `website/src/content/docs/reference/formats/game-pack-toml.mdx` | The user-facing format reference |
+| [Game-pack TOML](../../website/src/content/docs/reference/formats/game-pack-toml.mdx) | Keys and examples for teams |
 
-Bindings never parse TOML themselves. Java (`GamePack.fromToml`), Python
-(`GamePack.from_toml`) and C++ (`GamePack::from_toml`) pass the text to the core
-through `tempo_load_pack`, and the editor passes it to the wasm `PackHandle` and
-`parse_pack`. A pack the core accepts is accepted everywhere. Java and Python cap
-pack text at 4 MiB (`MAX_PACK_BYTES` in `GamePack.java` and `game_pack.py`).
+Java (`GamePack.fromToml`), Python (`GamePack.from_toml`) and C++
+(`GamePack::from_toml`) pass TOML to the same Rust parser through
+`tempo_load_pack`. The editor uses the wasm `PackHandle` and `parse_pack`.
+Java and Python cap pack text at 4 MiB (`MAX_PACK_BYTES` in
+`GamePack.java` and `game_pack.py`).
 
 ## The TOML format
 
-The public format has a single schema version, `SUPPORTED_SCHEMA_VERSION = 1` in
-`field.rs`. The reference page documents every key for teams, and this section covers
-what the parser does with them.
+`field.rs` accepts one schema version: `SUPPORTED_SCHEMA_VERSION = 1`.
 
 ```toml
 [meta]
@@ -100,8 +100,25 @@ answer, because `.cross(id)` needs terrain and zone containment needs a region.
 `origin` is `"alwaysBlue"` (corner origin, `x` in `[0, lengthM]`) or
 `"fieldCenter"` (`x` within `lengthM/2` of zero). For `alwaysBlue` the mirror
 pivot is `fieldCenterM`, defaulting to the field midpoint, and for `fieldCenter` it
-is `[0, 0]`. The bundled packs are authored `alwaysBlue`, and robots must feed poses
-in the pack's frame. The WPILib year changes nothing about a pack's coordinates.
+is `[0, 0]`. Robots must feed poses in the pack's frame.
+
+`fieldCenter` fixes no direction for +X. The core never needs one, because blue
+elements are written where they are and red ones derive through the center.
+WPILib 2027 beta 1 points +X at the blue wall, and so do the bundled center packs.
+
+Every registered pack ships in both frames. It is authored `alwaysBlue`, and the
+sync tool writes the `fieldCenter` twin with `turn_pack.py` (`x' = L/2 - x`,
+`y' = W/2 - y`, headings turned 180 degrees). `test_bundled_packs.py` checks the
+twins against AprilTag positions from WPILib's beta 1 layouts, and
+`rust/core/tests/field_center_frame.rs` checks that both plan the same routes. A
+library loads the frame its WPILib measures from, under the same id and name:
+
+| Library | Center frame when |
+| --- | --- |
+| Java | The bundle's `fieldFrame` in `java/build.gradle` is `center` |
+| C++ | CMake `TEMPO_PACK_CENTER` is on (`AUTO`, the default, is on for `TEMPO_WPILIB_YEAR` 2027 or later, unless `TEMPO_WPILIB_BUILT_VERSION` names a 2027 alpha) |
+| Python | `poses_from_field_center()` in `tempo/_wpilib_version.py`, from the installed RobotPy |
+| Editor | The pack is the `preset-<id>-center` one; nothing switches on its own |
 
 ## Alliance, symmetry and ids
 
@@ -190,13 +207,13 @@ places, so a change to them is a change in three files.
 | --- | --- |
 | `java/src/main/java/com/tempo/GamePacks.java` | `enum GamePacks` with `id()`, `gameName()`, `year()`, `fromId`, and one static factory per pack (`REBUILT_2026()`) |
 | `python/tempo/game_packs.py` | `class GamePacks(Enum)`; members are callable and return the loaded pack |
-| `python/tempo/packs/<id>.toml`, `manifest.tsv`, `DEFAULT` | Package-data copies; stale `.toml` copies are deleted |
+| `python/tempo/packs/<id>.toml`, `manifest.tsv`, `DEFAULT` | Package-data copies, with the center frame in `packs/center/`; stale `.toml` copies are deleted |
 | `python/tempo/_pack_defaults.py` | `DEFAULTS = {year: id}`, already resolved |
 | `cpp/include/tempo/GamePacks.h` | `class GamePacks` with `enum Id`, `all()`, `from_id`, factories |
-| `cpp/src/internal/BundledPacks.h` | Each pack as a string literal, `kDefaultPack` selected by `#if TEMPO_PACK_YEAR == <year>`, and `bundled_toml` |
+| `cpp/src/internal/BundledPacks.h` | Each pack as a string literal in the frame `TEMPO_PACK_CENTER` picks, `kDefaultPack` selected by `#if TEMPO_PACK_YEAR == <year>`, and `bundled_toml` |
 | `cpp/src/BundledPacks.cpp` | `GamePacks::from_id`, `GamePack::bundled`, factory bodies |
 | `cpp/include/tempo/packs/<Name>.h` | Public `tempo::packs::k<Name>Toml` constants kept for source compatibility |
-| `gui/web/src/features/packs/bundledData.ts` | `PACK_SOURCES`, a raw import of each TOML |
+| `gui/web/src/features/packs/bundledData.ts` | `PACK_SOURCES` and `CENTER_PACK_SOURCES`, a raw import of each TOML |
 
 Enum names follow the id, so `reefscape-2025` becomes Java and Python
 `GamePacks.REEFSCAPE_2025` and C++ `GamePacks::kReefscape2025`. Every output is
@@ -311,11 +328,13 @@ and `robotpy deploy` replaces the deployed folder), run by
 - `bundledRegistry.ts` parses `manifest.tsv` and `DEFAULT` (raw Vite imports from
   `assets/fields/`) together with the generated `bundledData.ts`, and throws on a
   malformed row, a missing source or a duplicate id.
-- `presets.ts` builds a `preset-<id>` document per registered pack. These are the
+- `presets.ts` builds a `preset-<id>` and a `preset-<id>-center` document per
+  registered pack, the second named with "(field center)". These are the
   default packs: stored packs that are edited, renamed and deleted like any other.
   Packs whose year has an entry in `BUILTIN_FIELDS_BY_YEAR`
   (`images/fieldImages.ts`: 2024, 2025 and 2026) start on that render with its
-  corner calibration; other years start without a backdrop. The renders are
+  corner calibration; other years start without a backdrop. Center packs use the
+  same render turned 180 degrees (`field-<year>-center.png`). The renders are
   PathPlanner's, listed in [Licenses and notices](licensing.md).
 - `packStore.ts` seeds the defaults into empty storage and records the ids it has
   offered in `tempo.packs.defaults.v1` (`tempo-pack-defaults-v1.json` on desktop).
@@ -333,7 +352,8 @@ and `robotpy deploy` replaces the deployed folder), run by
   under its `preset-` id and changes no stored pack.
 - A default reaches the robot the way any pack does: Copy to robot and Live update
   write the active pack's TOML to the deploy file, so an edited default deploys as
-  edited. Generated robot code names no `GamePacks` member.
+  edited. `packOriginProblem` (`features/robotCode/projectFacts.ts`) warns when the
+  active pack's origin isn't the one the project's WPILib measures from. Generated robot code names no `GamePacks` member.
 - `toml/forCore.ts` converts editor-only syntax before the core sees it. Inch keys
   (`lengthIn`, `minIn`, and the rest of `IN_KEY_FOR` in `toml/units.ts`) become
   metre keys and the editor metadata keys `fieldImage` and `fieldImageCorners` are
@@ -371,13 +391,14 @@ The archived fixtures stay byte-for-byte unchanged when the bundled pack changes
 
 ## Adding a game
 
-1. Write `assets/fields/<id>.toml` with `version = 1`, an `origin`, a `symmetry`,
-   and the blue half of the field. Load it through any binding or the editor to
+1. Write `assets/fields/<id>.toml` with `version = 1`, `origin = "alwaysBlue"`, a
+   `symmetry`, and the blue half of the field. Load it through any binding or the editor to
    catch parse errors early.
 2. `git add assets/fields/<id>.toml`. The sync tool refuses untracked sources.
 3. Append `<id>\t<Game name>\t<year>` to `assets/fields/manifest.tsv`.
 4. Run `python3 tools/packs/sync-bundled-pack.py`. Expect changes to `GamePacks.java`,
-   `game_packs.py`, `python/tempo/packs/` (new TOML and `manifest.tsv`),
+   `game_packs.py`, `assets/fields/center/`, `python/tempo/packs/` (new TOMLs and
+   `manifest.tsv`),
    `_pack_defaults.py` if a `latest` row moved, `GamePacks.h`, `BundledPacks.h`,
    `BundledPacks.cpp`, a new `cpp/include/tempo/packs/<Name>.h`, and `bundledData.ts`.
 5. Run `python3 tools/packs/sync-bundled-pack.py --check` and
@@ -390,9 +411,10 @@ The archived fixtures stay byte-for-byte unchanged when the bundled pack changes
    `cpp.txt`, and the new size of `all()` in `cpp.txt`, which the maintainers
    regenerate.
 8. Run the Java, C++ and editor builds, which regenerate and compile the outputs.
-9. For a backdrop in the editor, add the image to `gui/web/public/fields/`
-   with its license notice and add its year and calibration to
-   `BUILTIN_FIELDS_BY_YEAR` in `images/fieldImages.ts`.
+9. For a backdrop in the editor, add the image and a copy turned 180 degrees
+   (`field-<year>-center.png`) to `gui/web/public/fields/` with its license notice.
+   Add its year and calibration to `BUILTIN_FIELDS_BY_YEAR` in
+   `images/fieldImages.ts`.
 10. Commit the TOML, the manifest row, every generated file and the API snapshots
     together.
 

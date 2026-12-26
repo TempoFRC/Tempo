@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { configuredRobotLimits, pathLegLimits, presetLimits, resolvedPathLimits, zoneLegs, zonedLegs, visibleZoneRanges } from "./pathLimits";
+import { configuredRobotLimits, pathLegLimits, plannedLegLimits, presetLimits, resolvedPathLimits, storedPathLimits, zoneLegs, zonedLegs, visibleZoneRanges } from "./pathLimits";
+import { editorRoutedInputs } from "./editorPlanInputs";
 import { DEFAULT_ROBOT, useRobotStore } from "../robot/robotStore";
 import { useEditorStore } from "./pathEditorStore";
 import { useProjectStore } from "../../workspace/projectStore";
@@ -17,6 +18,7 @@ const path: PathProject = {
 };
 
 afterEach(() => {
+  useProjectStore.setState(useProjectStore.getInitialState(), true);
   useEditorStore.setState(useEditorStore.getInitialState(), true);
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
   useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT) });
@@ -198,5 +200,82 @@ describe("leg limits", () => {
         { max_velocity_mps: 4.5, max_acceleration_mps2: 3, max_centripetal_mps2: 8.1 },
       ]);
     }
+  });
+});
+
+// Robot code lowers every leg's own limits to the robot's Speed.FULL, and its speed levels
+// follow the team's default limits (robotpy-tempo 0.9.0 gives the numbers below).
+describe("limits the robot lowers", () => {
+  const legs = (doc: PathProject) => plannedLegLimits(doc).slice(1).map(({ maxV, maxA, maxC }) => [maxV, maxA, maxC]);
+
+  test("a level's numbers come from the robot's Speed.FULL, not from the hardware alone", () => {
+    useSettingsStore.setState({ maxV: 3, autoPathLimits: { maxV: false, maxA: true, maxC: true } });
+    const robot = configuredRobotLimits();
+    expect(presetLimits("FULL", robot)).toEqual({ maxV: 3, maxA: 8.819, maxC: 8.819 });
+    expect(presetLimits("CAREFUL", robot)).toEqual({ maxV: 3, maxA: 7.937, maxC: 7.937 });
+    expect(presetLimits("HALF", robot)).toMatchObject({ maxV: 1.5, maxA: 4.41, maxC: 4.41 });
+    const doc = { ...path, waypoints: path.waypoints.map((w, index) => index === 1 ? { ...w, preset: "FULL" as const } : index === 2 ? { ...w, preset: "CAREFUL" as const } : w) };
+    expect(legs(doc)).toEqual([[3, 8.819, 8.819], [3, 7.937, 7.937], [3, 3, 8.1]]);
+    for (const language of ["java", "python", "cpp"] as const) {
+      const code = generatePathCode(doc, language);
+      expect(code).toContain(language === "cpp" ? ".speed(tempo::Speed::Full)" : ".speed(Speed.FULL)");
+      expect(code).toContain(".limits(3, 7.937, 7.937)");
+      expect(code).not.toContain("5.042");
+    }
+  });
+
+  test("a path's own limits and a leg's above the robot's Speed.FULL plan at it and stay as authored in code", () => {
+    useSettingsStore.setState({ maxV: 3, autoPathLimits: { maxV: false, maxA: true, maxC: true } });
+    const doc = { ...path, waypoints: path.waypoints.map((w, index) => index === 2 ? { ...w, maxVel: 9, maxAccel: 15 } : w) };
+    expect(pathLegLimits(doc).slice(1).map((leg) => leg.maxV)).toEqual([4.5, 9, 4.5]);
+    expect(legs(doc)).toEqual([[3, 3, 8.1], [3, 8.819, 8.1], [3, 3, 8.1]]);
+    const request = buildRoutedPlanRequest(doc);
+    expect(request.constraints).toMatchObject({ max_velocity_mps: 3, max_acceleration_mps2: 3, max_centripetal_mps2: 8.1 });
+    expect(request.targets[1].constraints).toMatchObject({ max_velocity_mps: 3, max_acceleration_mps2: 8.819 });
+    expect(generatePathCode(doc, "java")).toContain(".limits(4.5, 3, 8.1)");
+    expect(generatePathCode(doc, "java")).toContain(".limits(9, 15, 8.1)");
+  });
+
+  test("a path on the robot's defaults holds Speed.FULL where a default is above the hardware ceiling", () => {
+    useSettingsStore.setState({ maxV: 8, maxA: 20, autoPathLimits: { maxV: false, maxA: false, maxC: true } });
+    const doc = { ...path, robotLimits: true, maxV: 8, maxA: 20, maxC: 8.819 };
+    expect(resolvedPathLimits(doc)).toEqual({ maxV: 5.042, maxA: 8.819, maxC: 8.819 });
+    expect(buildRoutedPlanRequest(doc).constraints).toMatchObject({ max_velocity_mps: 5.042, max_acceleration_mps2: 8.819, max_centripetal_mps2: 8.819 });
+    for (const language of ["java", "python", "cpp"] as const) expect(generatePathCode(doc, language)).not.toContain(".limits(");
+  });
+
+  test("a path on the robot's defaults stores the entered defaults, and keeps them when it takes a limit of its own", () => {
+    // 9 m/s is above the 5.042 m/s the default robot's wheels can reach
+    useSettingsStore.setState({ maxV: 9, autoPathLimits: { maxV: false, maxA: true, maxC: true } });
+    const created = useProjectStore.getState().newPath("Entered");
+    expect(created).toMatchObject({ maxV: 9, maxA: 8.819, maxC: 8.819, robotLimits: true });
+    useEditorStore.getState().loadProject({ ...created, waypoints: path.waypoints });
+    const editor = () => useEditorStore.getState();
+    const request = () => buildRoutedPlanRequest(editorRoutedInputs(editor()));
+    expect(editor()).toMatchObject({ maxV: 9, robotLimits: true });
+    expect(storedPathLimits(editor()).maxV).toBe(9);
+    // the lowering is applied where the limits are planned and written
+    expect(resolvedPathLimits(editor()).maxV).toBe(5.042);
+    expect(request().constraints.max_velocity_mps).toBe(5.042);
+    expect(generatePathCode(editor().currentProject()!, "java")).not.toContain(".limits(");
+    // its own acceleration leaves the velocity as entered, still planned at what the robot reaches
+    editor().setConstraints({ maxA: 2 });
+    expect(editor().currentProject()).toMatchObject({ maxV: 9, maxA: 2, maxC: 8.819, robotLimits: false });
+    expect(request().constraints).toMatchObject({ max_velocity_mps: 5.042, max_acceleration_mps2: 2 });
+    expect(generatePathCode(editor().currentProject()!, "java")).toContain(".limits(9, 2, 8.819)");
+    // a robot geared to 6.17 m/s raises the path with it
+    useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), swervePreset: null,
+      modules: DEFAULT_ROBOT.modules.map((module) => ({ ...module, gearing: "5" })) } });
+    expect(editor().maxV).toBe(9);
+    expect(request().constraints.max_velocity_mps).toBeCloseTo(6.171, 3);
+  });
+
+  test("a custom robot angular limit above its ceiling lowers a HALF leg's share with it", () => {
+    useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), maxAngularVelocityRadS: 40, maxAngularAccelerationRadS2: 100,
+      autoAngularLimits: { velocity: false, acceleration: false } } });
+    expect(presetLimits("HALF", configuredRobotLimits())).toMatchObject({ maxOmega: 6.3888, maxAlpha: 15.3006 });
+    const request = buildRoutedPlanRequest({ ...path, waypoints: path.waypoints.map((w, index) => index === 1 ? { ...w, preset: "HALF" as const } : w) });
+    expect(request).toMatchObject({ max_angular_velocity_rad_s: 12.7776, max_angular_acceleration_rad_s2: 30.6012 });
+    expect(request.targets[0].constraints).toMatchObject({ max_angular_velocity_rad_s: 6.3888, max_angular_acceleration_rad_s2: 15.3006 });
   });
 });

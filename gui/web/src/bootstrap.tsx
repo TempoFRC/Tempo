@@ -6,18 +6,18 @@ import "./styles/inter.css";
 import "./styles/runtime.css";
 import "./styles/scrollbars.css";
 import App from "./app/App";
+import { LoadError } from "./app/LoadError";
 import { PlannerContext } from "./planner/plannerContext";
 import { WasmWorkerBackend } from "./planner/WasmWorkerBackend";
 import { loadScreen, persistScreen } from "./app/router";
 import { screenFromHash } from "./app/screenTabs";
 import { useEditorStore } from "./features/paths/pathEditorStore";
 import { installDriverHooks } from "./app/driverHooks";
-import { useProjectStore } from "./workspace/projectStore";
+import { followOtherTabs, useProjectStore } from "./workspace/projectStore";
 import { useSettingsStore } from "./features/settings/settingsStore";
 import { usePackStore } from "./features/packs/packStore";
 import { useRobotStore } from "./features/robot/robotStore";
 import { hydrateBindings } from "./workspace/hydrateBindings";
-import { useBindingsStore } from "./features/bindings/bindingsStore";
 import { recoverWorkspaceImport } from "./workspace/workspace";
 import { hydrateCodeTracking } from "./features/robotCode/writtenFiles";
 import { hydrateClosestRemovals } from "./workspace/closestRemoval";
@@ -27,24 +27,21 @@ import { useKeybindStore } from "./features/keybinds/keybindStore";
 import { watchKeyboardLayout } from "./features/keybinds/chord";
 import { installBrowserColorMatch, watchDisplayFacts } from "./platform/displayColor";
 import { installZoomControls } from "./platform/uiZoom";
+import { watchSaveRequests } from "./platform/saveRequest";
 import { invoke, isTauri } from "./platform/tauriBridge";
 
 // before the first paint: the desktop app's colours and remembered zoom.
 installBrowserColorMatch();
 void watchDisplayFacts();
 installZoomControls();
+// the desktop app closes or restarts after the page has written what it holds.
+void watchSaveRequests();
 // a lesson's practice robot project never outlives the page that showed it.
 if (isTauri()) void invoke("remove_practice_project").catch(() => {});
 
 
-function renderLoadError(message: string) {
-  createRoot(document.getElementById("root")!).render(
-    <main role="alert" style={{ padding: "2rem" }}>
-      <h1>Workspace could not be loaded</h1>
-      <p>{message}</p>
-      <button onClick={() => window.location.reload()}>Retry loading</button>
-    </main>,
-  );
+function renderLoadError(error: unknown) {
+  createRoot(document.getElementById("root")!).render(<LoadError error={error} />);
 }
 
 (async () => {
@@ -54,7 +51,7 @@ function renderLoadError(message: string) {
   try {
     await recoverWorkspaceImport();
   } catch (error) {
-    renderLoadError(error instanceof Error ? error.message : String(error));
+    renderLoadError(error);
     return;
   }
   // browser and Tauri builds share the wasm planner worker.
@@ -67,11 +64,11 @@ function renderLoadError(message: string) {
   await useKeybindStore.getState().hydrate();
   watchKeyboardLayout();
   await useProjectStore.getState().hydrate();
+  followOtherTabs();
   await usePackStore.getState().hydrate();
-  await hydrateBindings();
-  const bindingError = useBindingsStore.getState().migrationError;
-  if (bindingError) {
-    renderLoadError(bindingError);
+  const bindingFailure = await hydrateBindings();
+  if (bindingFailure) {
+    renderLoadError(bindingFailure);
     return;
   }
   // after paths: a pre-pose project's linked waypoints become poses on them.

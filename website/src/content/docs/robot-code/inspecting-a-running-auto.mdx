@@ -6,12 +6,11 @@ description: Read a route's phase, current leg, skipped legs, missed arrivals an
 import CodeTabs from '../../../components/CodeTabs.astro';
 import LangOnly from '../../../components/LangOnly.astro';
 
-A route reports its state through [logging items](/robot-code/logging-sink/) in every language.
+Check the current leg and phase with [route logging](#logging-from-a-tempoauto).
 
 <LangOnly langs="java">
 
-In Java, a route built with `Composer` also has a `RouteHandle` that robot code can ask
-directly.
+In Java, use `route.handle()` to read the state of a `Composer` route without logging.
 
 </LangOnly>
 
@@ -19,24 +18,10 @@ directly.
 
 <LangOnly langs="java">
 
-`route.handle()` returns the route's `RouteHandle`. When the route runs more than once, the
-handle reports the latest run. It's safe to call before the first run and after the last one.
+The `RouteHandle` reports the latest run. You can read it before the first run
+and after the route ends.
 
-| Call | Returns |
-|---|---|
-| `started()` | true once the route has started a run |
-| `phase()` | one of the [phases](/reference/api/tempo-auto/#phases); `NOT_STARTED` before the first run |
-| `wedged()` | true while the current leg is [stalled](/robot-code/fail-cases/#stalls) |
-| `replans()` | replans so far |
-| `replanFailed()` | true once a replan has failed during the run |
-| `skippedSegments()`, `skippedSegmentIndices()` | how many legs (a segment is a leg) had no route, and which ones, counting from 0 |
-| `missedSegments()`, `missedSegmentIndices()` | how many legs were missed, and which ones: [missed arrivals](/robot-code/fail-cases/#missed-arrivals), which end farther than twice the tolerance from the waypoint, and legs that gave up or stalled short of it |
-| `droveEveryLeg()` | the route ran and no leg was skipped |
-| `arrivedEveryLeg()` | the route ran and no leg was skipped or missed |
-| `progress(nowS)` | `leg()`, the current leg counting from 0; `of()`, the number of legs; `elapsedS()`, the seconds since the auto started (the Setlist's start when the route runs inside one). Zeros before the first run |
-| `expectedPose(nowS)` | the pose the route plans for the robot at that time, or `null` when the route isn't driving |
-
-`progress(nowS)` and `expectedPose(nowS)` take the time from WPILib's `Timer.getTimestamp()`:
+Use WPILib's `Timer.getTimestamp()` to look up the current leg and planned pose:
 
 ```java
 double now = Timer.getTimestamp();
@@ -44,25 +29,36 @@ int leg = route.handle().progress(now).leg();
 Pose2d expected = route.handle().expectedPose(now);
 ```
 
-`droveEveryLeg()` and `arrivedEveryLeg()` only count the legs driven so far, so read them after
-the command finishes on its own. Don't use `phase()` to tell how the route ended, because it can
-read `CANCELLED` after a normal finish too.
+| Call | Returns |
+|---|---|
+| `started()` | True once the route has started a run |
+| `phase()` | Current [phase](/reference/api/tempo-auto/#phases), `NOT_STARTED` before the first run |
+| `progress(nowS)` | `leg()` (zero-based index), `of()` (leg count) and `elapsedS()` since the auto or enclosing Setlist started. All zero before the first run |
+| `expectedPose(nowS)` | Planned pose, or `null` when the route isn't driving |
+| `wedged()` | True while the leg is [stalled](/robot-code/fail-cases/#stalls) |
+| `replans()` | Number of replans that installed a new trajectory |
+| `replanFailed()` | True after any replan fails during the run |
+| `skippedSegments()`, `skippedSegmentIndices()` | Count and zero-based indices of legs the planner couldn't solve |
+| `missedSegments()`, `missedSegmentIndices()` | Count and zero-based indices of [missed arrivals](/robot-code/fail-cases/#missed-arrivals), including legs that stalled or gave up short |
+| `droveEveryLeg()` | The route started and hasn't skipped a leg |
+| `arrivedEveryLeg()` | The route started and hasn't skipped or missed a leg |
 
-A leg that settled within twice its tolerance counts as arrived, and so does a leg that
-[`endWhen`](/robot-code/fail-cases/#endwhen) ended short of its waypoint.
+Check `droveEveryLeg()` and `arrivedEveryLeg()` after the command finishes
+on its own. Both can return true after an interruption because they only
+count legs so far. `phase()` can read `CANCELLED` even after a normal finish.
 
-`wedged()` becomes true when the robot is commanded to move but isn't getting anywhere
-([Stalls](/robot-code/fail-cases/#stalls)), when a [terrain crossing](/robot-code/terrain/)
-fails, or when the robot has stopped after a
-[failed replan](/concepts/replanning/#when-replanning-fails) and has no path 0.75 s later. It
-stays true for the rest of the leg and is false again when the next leg starts.
+`arrivedEveryLeg()` accepts a leg that completes its crossings and settles
+within twice its translation tolerance. It also accepts an early stop through [`endWhen`](/robot-code/fail-cases/#endwhen).
+
+`wedged()` turns true after a [stall](/robot-code/fail-cases/#stalls), a failed
+[terrain crossing](/robot-code/terrain/) or a [failed replan](/concepts/replanning/#when-replanning-fails)
+that leaves the robot stopped without a path for 0.75 s. It resets on the next leg.
 
 </LangOnly>
 
 <LangOnly langs="python cpp">
 
-Python and C++ have no call that returns the state of a scheduled route. Use the logging items
-below.
+In Python and C++, use the logging callbacks below for a scheduled route.
 
 </LangOnly>
 
@@ -70,8 +66,8 @@ below.
 
 ## Logging the route's state
 
-These [logging items](/reference/api/tempo-logging/#items) carry the same state in every
-language. Legs count from 0 here, and from 1 in Tempo's console lines.
+[Log entries](/reference/api/tempo-logging/#items) count legs from 0. The console
+counts from 1.
 
 | To see | Item | Fields |
 |---|---|---|
@@ -81,10 +77,9 @@ language. Legs count from 0 here, and from 1 in Tempo's console lines.
 | Each replan | `replans` | `leg`, `reason` |
 | Where the plan expects the robot, and how far off it is | `plannedPose`, `error` | |
 
-This example puts the phase, the current leg, the last give-up and the last arrival on
-SmartDashboard. Add it once, after `Tempo.configure(...)`. If your robot already has a
-`TempoLogging` chain, add these calls to it, because each `apply()` replaces the one before
-([Log Tempo state](/robot-code/logging-sink/#log-a-few-items)).
+To show the current leg, phase and latest results on SmartDashboard, add these
+callbacks after `Tempo.configure(...)`. If you already use `TempoLogging`, add
+them to the same chain. Each `apply()` replaces the previous setup.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -138,15 +133,16 @@ tempo::wpi::TempoLogging::state([](const tempo::TempoState& state) {
   </Fragment>
 </CodeTabs>
 
-The phase shows as `DRIVING` in Java and Python and as `driving` in C++.
+While driving, `Auto/Phase` reads `DRIVING` in Java and Python and `driving` in C++.
 
-`reached` is true for a leg that ended inside its translation tolerance with its required
-crossings driven. It's false for a leg that gave up short of the waypoint, one `endWhen` ended
-early and one that settled just past its tolerance
-([Event records](/reference/api/tempo-logging/#event-records)).
+`Auto/Reached` checks the translation tolerance and required terrain crossings,
+not heading. A leg that gives up short reads false. It's false if `endWhen` stops the robot short or the robot settles
+outside the tolerance. At a rolling handoff, it uses the closest point on the
+robot's course.
 
 <LangOnly langs="java">
 
-That makes `reached` stricter than `arrivedEveryLeg()`, which counts the last two as arrived.
+For example, with a 5 cm tolerance, a leg that settles 7 cm short can count
+as arrived in `arrivedEveryLeg()` while `Auto/Reached` reads false.
 
 </LangOnly>

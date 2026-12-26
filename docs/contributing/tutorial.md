@@ -1,25 +1,25 @@
 # Guided editor course
 
-Home > Learn opens a protected practice workspace in the normal editor at `/`.
-Its book icon is directly above Robot Configuration. App Settings > General
-can hide Learn, but the preference defaults to shown. Direct links use
-`?lesson=<id>`, and `tutorial.html` redirects to that entry.
+Home > Learn opens a protected practice workspace in the editor at `/`.
+The book icon above Robot Configuration is visible by default.
+App Settings > General can hide it. Direct links use `?lesson=<id>`; `tutorial.html`
+redirects to that entry.
 
-All 18 lessons begin on practice Home. Each action highlights one real editor
-control. The learner opens paths, pages, panels, menus and tabs through their
-normal controls. Advancing never navigates or selects a document item. Back
-restores the starting authored state and coaches any navigation needed to repeat
-the action.
+All [18 lessons](tutorial-curriculum.md#exercise-map) start on practice Home.
+Each step highlights one real control. The learner opens paths, pages,
+panels, menus and tabs. Advancing never navigates or selects an item.
+Back restores the starting authored state and guides the learner back to
+the control.
 
 ## Step model
 
 `LessonStep` names a stable ID, one `action`, a precise `target`, an instruction,
 and an optional explanation. Instruction plus explanation has a 25-word limit.
 Actions are clicks, typing, a key or chord, a range drag, a drag or double-click
-on the field, playback, a download, or a code edit. A field drag counts once the
-pointer lets go, so a step never moves on mid-drag. A matching numeric draft
-commits through the field's normal commit function without a separate Enter
-step. Finish lesson closes the lesson. It has no closing explanation.
+on the field, playback, a download, or a code edit. A drag counts on
+release. A matching number commits through the field's normal handler
+without an extra Enter step. Finish lesson closes the lesson without
+another explanation.
 
 Completion is a projection of current editor stores, authored documents and
 React control state. It never requires an input or transport event receipt.

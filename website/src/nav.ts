@@ -88,68 +88,87 @@ export const contributingSections: DocSection[] = [
   chapter('m-release', 'Versions and licenses', ['stability', 'licensing']),
 ];
 
+// Pages of the user book that follow the Introduction and come before the
+// numbered chapters. A front page has no chapter and no number.
+export const frontPages: DocLink[] = [
+  { label: 'Why Tempo?', slug: 'why-tempo' },
+];
+
 export const sections: DocSection[] = [
   {
     id: 'start', label: 'Getting started', href: '/getting-started/installation/',
     items: [
-      { label: 'Writing your first auto', ordered: true, items: [
+      { label: 'Write an auto in code', ordered: true, items: [
         { label: 'Installation', slug: 'getting-started/installation' },
         { label: 'Configure the robot', slug: 'getting-started/robot-setup' },
         { label: 'Connect the drivetrain', slug: 'getting-started/wpilib-wiring' },
         { label: 'Write the first auto', slug: 'getting-started/first-auto' },
       ] },
-      { label: 'Versions', items: [
+    ],
+  },
+  {
+    id: 'code', label: 'Robot code', href: '/robot-code/writing-routines/',
+    items: [
+      { label: 'Plan a route', items: [
+        { label: 'Routes & waypoints', slug: 'robot-code/writing-routines' },
+        { label: 'Rotation', slug: 'robot-code/headings' },
+        { label: 'Speed & arrivals', slug: 'robot-code/junctions-and-presets' },
+        { label: 'Point to point', slug: 'robot-code/point-to-point' },
+        { label: 'Zones & regions', slug: 'robot-code/stay-within' },
+        { label: 'Terrain crossings', slug: 'robot-code/terrain' },
+        { label: 'Replanning on a route', slug: 'concepts/replanning' },
+      ] },
+      { label: 'Commands', items: [
+        { label: 'Run commands on a route', slug: 'robot-code/hooks-and-triggers' },
+        { label: 'Conditions', slug: 'robot-code/conditions' },
+        { label: 'Finish with a command', slug: 'robot-code/arrive-with' },
+      ] },
+      { label: 'Run autos', items: [
+        { label: 'Build an auto from routes', slug: 'robot-code/setlists' },
+        { label: 'Auto chooser', slug: 'robot-code/auto-chooser' },
+        { label: 'Schedule and cancel', slug: 'robot-code/scheduling' },
+        { label: 'Failure handling', slug: 'robot-code/fail-cases' },
+      ] },
+    ],
+  },
+  {
+    id: 'gui', label: "Tempo's GUI", href: '/gui/build-an-auto/',
+    items: [
+      { label: 'Build an auto', slug: 'gui/build-an-auto' },
+      { label: 'Export robot code', slug: 'gui/export' },
+      { label: 'Game packs in the GUI', slug: 'gui/game-packs' },
+    ],
+  },
+  {
+    id: 'concepts', label: 'Robot and field', href: '/robot-code/swerve-drive/',
+    items: [
+      { label: 'Drivetrains', items: [
+        { label: 'Swerve drive', slug: 'robot-code/swerve-drive' },
+        { label: 'Mecanum drive', slug: 'robot-code/mecanum-drive' },
+        { label: 'Differential drive', slug: 'robot-code/differential-drive' },
+        { label: 'Robot extensions', slug: 'robot-code/extensions' },
+      ] },
+      { label: 'Field', items: [
+        { label: 'Game packs on the robot', slug: 'concepts/game-packs' },
+        { label: 'Create a game pack', slug: 'robot-code/game-pack' },
+        { label: 'Alliance flipping', slug: 'concepts/alliance-flip' },
+      ] },
+      { label: 'WPILib versions', items: [
         { label: '2026 vs 2027', slug: 'getting-started/wpilib-years' },
         { label: 'Commands v3 for Java', slug: 'getting-started/commands-v3' },
       ] },
     ],
   },
   {
-    id: 'concepts', label: 'How Tempo works', href: '/concepts/alliance-flip/',
+    id: 'testing', label: 'Test and tune', href: '/robot-code/testing-autos/',
     items: [
-      { label: 'Alliance flipping', slug: 'concepts/alliance-flip' },
-      { label: 'Game packs', slug: 'concepts/game-packs' },
-      { label: 'Replanning', slug: 'concepts/replanning' },
-    ],
-  },
-  {
-    id: 'code', label: 'Robot code', href: '/robot-code/writing-routines/',
-    items: [
-      { label: 'Author routes', items: [
-        { label: 'Routes & waypoints', slug: 'robot-code/writing-routines' },
-        { label: 'Rotation', slug: 'robot-code/headings' },
-        { label: 'Speed & arrivals', slug: 'robot-code/junctions-and-presets' },
-        { label: 'Zones & regions', slug: 'robot-code/stay-within' },
-        { label: 'Terrain crossings', slug: 'robot-code/terrain' },
-        { label: 'Point to point', slug: 'robot-code/point-to-point' },
-      ] },
-      { label: 'Commands', items: [
-        { label: 'Run commands on a route', slug: 'robot-code/hooks-and-triggers' },
-        { label: 'Conditions', slug: 'robot-code/conditions' },
-        { label: 'Hand off the arrival', slug: 'robot-code/arrive-with' },
-        { label: 'Failure handling', slug: 'robot-code/fail-cases' },
-        { label: 'Build an auto from routes', slug: 'robot-code/setlists' },
-      ] },
-      { label: 'Run autos', items: [
-        { label: 'Auto chooser', slug: 'robot-code/auto-chooser' },
-        { label: 'Schedule and cancel', slug: 'robot-code/scheduling' },
-      ] },
-      { label: 'Drivetrains and field', items: [
-        { label: 'Swerve drive', slug: 'robot-code/swerve-drive' },
-        { label: 'Mecanum drive', slug: 'robot-code/mecanum-drive' },
-        { label: 'Differential drive', slug: 'robot-code/differential-drive' },
-        { label: 'Robot extensions', slug: 'robot-code/extensions' },
-        { label: 'Create a game pack', slug: 'robot-code/game-pack' },
-      ] },
-      { label: 'Test and tune', items: [
-        { label: 'Test an auto', slug: 'robot-code/testing-autos' },
-        { label: 'Calibrate the drivetrain', slug: 'robot-code/calibration' },
-        { label: 'Tune path following', slug: 'robot-code/followers' },
-        { label: 'Live tuning', slug: 'robot-code/live-tuning' },
-        { label: 'Log Tempo state', slug: 'robot-code/logging-sink' },
-        { label: 'AdvantageScope', slug: 'robot-code/advantagescope' },
-        { label: 'Inspect a running auto', slug: 'robot-code/inspecting-a-running-auto' },
-      ] },
+      { label: 'Test an auto', slug: 'robot-code/testing-autos' },
+      { label: 'Log Tempo state', slug: 'robot-code/logging-sink' },
+      { label: 'AdvantageScope', slug: 'robot-code/advantagescope' },
+      { label: 'Inspect a running auto', slug: 'robot-code/inspecting-a-running-auto' },
+      { label: 'Calibrate the drivetrain', slug: 'robot-code/calibration' },
+      { label: 'Tune path following', slug: 'robot-code/followers' },
+      { label: 'Live tuning', slug: 'robot-code/live-tuning' },
     ],
   },
   {
@@ -163,7 +182,7 @@ export const sections: DocSection[] = [
         { label: 'Footprint and bumpers', slug: 'reference/api/footprint' },
         { label: 'Trajectory limits', slug: 'reference/api/limits' },
         { label: 'Measured limits', slug: 'reference/api/measured-limits' },
-        { label: 'Replanning', slug: 'reference/api/replanning' },
+        { label: 'Replanning settings', slug: 'reference/api/replanning' },
         { label: 'Gains', slug: 'reference/api/gains' },
         { label: 'Terrain', slug: 'reference/api/terrain' },
         { label: 'Planning', slug: 'reference/api/planning' },
@@ -186,7 +205,7 @@ export const sections: DocSection[] = [
         { label: 'Mirroring', slug: 'reference/api/mirroring' },
       ] },
       { label: 'Runtime and testing', items: [
-        { label: 'Tempo', slug: 'reference/api/tempo' },
+        { label: 'Tempo API', slug: 'reference/api/tempo' },
         { label: 'TempoAutos', slug: 'reference/api/tempo-autos' },
         { label: 'TempoLogging', slug: 'reference/api/tempo-logging' },
         { label: 'Simulation', slug: 'reference/api/simulation' },
@@ -194,13 +213,6 @@ export const sections: DocSection[] = [
         { label: 'Replanner', slug: 'reference/api/replanner' },
         { label: 'TempoAuto', slug: 'reference/api/tempo-auto' },
       ] },
-    ],
-  },
-  {
-    id: 'gui', label: "Tempo's GUI", href: '/gui/export/',
-    items: [
-      { label: 'Export robot code', slug: 'gui/export' },
-      { label: 'Game packs', slug: 'gui/game-packs' },
     ],
   },
   {

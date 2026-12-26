@@ -1,16 +1,15 @@
 ---
 title: Failure handling
-description: Bound each drive, end it early on a sensor, and run a recovery when a leg cannot finish.
+description: Set a deadline, finish early on a sensor or recover from a failed leg.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
-import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-This drive to the station gives up after 2 s, ends early once a coral is in, and runs
-`superstructure.recover()` if it fails. The poses are from
-[Routes & waypoints](/robot-code/writing-routines/#a-four-segment-routine).
+Use `giveUpAfter` for a deadline and `endWhen` for an early finish.
+On the drive to [the station](/robot-code/writing-routines/#a-four-segment-routine),
+picking up a coral ends the drive normally. Timing out after 2 s starts recovery.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -42,102 +41,112 @@ route.to(STATION_LEFT)
   </Fragment>
 </CodeTabs>
 
-<LangOnly langs="python cpp">
-
-Python and C++ spell these `give_up_after`, `end_when` and `run_on_failure`, and take the time in
-seconds.
-
-</LangOnly>
-
-The drive to one waypoint is called a leg. A leg fails when it gives up, [stalls](#stalls),
-misses a required crossing (a
-[crossing with a target](/robot-code/terrain/#crossing-depth-and-targets) it didn't drive) or
-can't be planned. A failed leg skips its
-[`runAfter`](/robot-code/hooks-and-triggers/#before-leaving-and-after-arriving) commands and
-`waitUntil` checks and starts its `runOnFailure` command. A leg that ends on `endWhen` or
-outside the arrival tolerance ([Missed arrivals](#missed-arrivals)) hasn't failed, and its
-`runAfter` commands run.
-
-The same calls written after a Setlist's `drive(...)` apply to that whole run and
-[follow different rules](#failure-handling-for-one-run-in-a-setlist).
+A leg fails when it times out, [stalls](#stalls), misses a required crossing
+or can't be planned. Tempo skips that leg's
+[`runAfter`](/robot-code/hooks-and-triggers/#before-leaving-and-after-arriving)
+and `waitUntil` hooks and starts `runOnFailure`.
 
 ## giveUpAfter
 
-`giveUpAfter` limits how long the leg can spend driving, including the time spent waiting for
-its plan. When the time runs out the leg fails and the route moves on to the next leg.
+The timer includes planning and driving. When it expires, the leg fails
+and the route moves on.
 
-It doesn't limit `runBefore` or `runAfter` commands, or a `waitUntil` between them. Give those
-their own timeout, such as WPILib's `withTimeout` or the `waitUntil` timeout.
+Set separate timeouts for `runBefore`, `runAfter` and `waitUntil`.
+Use WPILib's `withTimeout` for commands or pass a timeout to `waitUntil`.
 
 ## endWhen
 
-`endWhen` ends the leg on the first loop its check returns true. This doesn't count as a failure,
-so the leg's `runAfter` commands still run even if the robot is short of the waypoint.
-`run(fraction, ...)` commands at fractions the robot didn't reach don't start, and a required
-crossing that wasn't driven still fails the leg.
-
-`endWhen` doesn't limit the leg's time, so add a `giveUpAfter` if the leg needs a limit.
+The leg ends the first time the check returns true. `runAfter` still runs
+even if the robot stopped short of the waypoint.
 
 <span id="runonfailure-advance-with-recovery"></span>
 
 ## runOnFailure
 
-The `runOnFailure` command (the recovery) starts when the leg fails, and the route moves on
-without waiting for it. It can also be a plain method, which is called once.
+The next leg starts without waiting for the recovery. Pass a command or a
+plain method that runs once.
 
-The recovery can't require the drivetrain. If it does, the route throws when it
-[freezes](/reference/api/composer/#freeze-and-errors) on its first use.
-Give the command an end condition or a timeout, because it keeps running after its route ends.
-If a later hook or step needs one of its subsystems, that command takes over and the recovery
-is interrupted.
-
-To pick the recovery from a condition, build the command with WPILib's `Commands.either`
-(`commands2.cmd.either` in Python, `frc2::cmd::Either` in C++). The condition is then read
-when the recovery starts.
-
-Interrupting the auto while its steps are running ends its recoveries. If the steps finish
-while a recovery is still running, what happens depends on how the auto runs:
-
-- When WPILib's Commands v2 scheduler runs the auto, the auto ends and releases the
-  drivetrain. The recovery keeps running and holds only its own subsystems, until it
-  finishes, a driver command takes one of them or the robot is disabled. A recovery built
-  with WPILib's `ignoringDisable(true)` (`IgnoringDisable` in C++) keeps running through the
-  disable, and one built to cancel incoming commands isn't ended by a driver command.
-- An auto inside a command group or a decorator such as `withName`, a
-  [Commands v3](/getting-started/commands-v3/) auto and an auto started
-  [without the scheduler](/robot-code/scheduling/#without-the-command-scheduler) wait for
-  their recoveries and hold the drivetrain until they end.
+A recovery that requires the drivetrain throws when the route
+[freezes](/reference/api/composer/#freeze-and-errors). Give the recovery
+an end condition or timeout. It can outlast the route, but a later hook
+or step that needs one of its subsystems interrupts it.
 
 ## Stalls
 
-A leg stalls when the robot is commanded faster than 0.15 m/s, but for 0.75 s its distance
-left along the path changes by no more than 5 cm and it gets no more than 5 cm closer to the
-path. That happens when the robot is pinned on a wall, hung up on a bump or caught on another
-robot. A leg also stalls when the robot has stopped after a
-[failed replan](/concepts/replanning/#when-replanning-fails) and still has no path 0.75 s
-later.
+If the robot is commanded to move but makes no progress along or toward
+the path, the leg stalls and fails. Check for an obstruction first.
 
-A stalled leg fails and prints a console line. The check runs on every leg, with or without
-`giveUpAfter` or `runOnFailure`, except while an
-[`arriveWith`](/robot-code/arrive-with/) command drives. Connecting drives use the same check.
+The [stall checks](/reference/api/composer/#stalls) run even without a
+deadline or recovery, except while an [`arriveWith`](/robot-code/arrive-with/)
+command drives.
 
-A leg that ends stopped at a heading has a second check, the heading check. It starts once the
-leg's planned motion is done and the robot is within the [replanning](/concepts/replanning/)
-threshold of the target with only the heading outside its tolerance. From then on the leg
-stalls when its heading error hasn't dropped by 1 degree for 2 s. That leg has failed, so its
-`runOnFailure` runs, and it's also counted as a [missed arrival](#missed-arrivals). The
-console lines name the cause, with legs numbered from 1 in drive order:
+At a stop with a required heading, a turn that stops making progress also
+counts as a stall. The console reports a miss, but this leg also fails
+and starts `runOnFailure`.
 
-```text
-[Tempo] leg 1 (target 10.50, 2.00) stalled 4.50 m from its target: commanded above 0.15 m/s with no more than 5 cm of progress along or toward the path for 0.75 s; the leg failed
-[Tempo] leg 1 (target 2.60, 5.50) stopped 60.0 deg short of its heading and 0.0 cm from its target, with no heading progress for 2.0 s; the leg is missed
+## A leg the planner cannot solve
+
+Check whether the target is inside an obstacle or avoid zone, the route is
+blocked or the limits rule out a speed profile. Tempo skips an unsolvable
+leg, starts `runOnFailure` and continues. If every leg is skipped, the
+route ends without moving.
+
+The console prints a `[Tempo]` line for each skipped leg.
+
+<span id="arriving-is-not-the-same-as-finishing"></span>
+
+## Missed arrivals
+
+A missed arrival alone doesn't fail the leg. Its `runAfter` commands still
+run and its `runOnFailure` doesn't. A [Setlist run](#failure-handling-for-one-run-in-a-setlist)
+can still start recovery.
+
+At a stopping waypoint, the follower can keep correcting after the planned
+motion ends. Once [settling](/reference/api/tempo-auto/#missed-arrivals)
+ends, the leg counts as arrived if the robot is within twice the [translation tolerance](/robot-code/junctions-and-presets/#arrival-tolerance) and completed
+all required crossings. Farther away counts as a miss.
+
+For example, the console might report `[Tempo] leg 3 (target 2.20, 2.50) ended 0.23 m from its target, outside its 0.05 m arrival tolerance; the arrival is missed`.
+
+## Failure handling for one run in a Setlist
+
+<CodeTabs>
+  <Fragment slot="java">
+```java
+var cycle = Setlist.named("Cycle")
+    .drive(toStation)
+        .giveUpAfter(Seconds.of(4.0))
+        .runOnFailure(superstructure.recover());
 ```
+  </Fragment>
+  <Fragment slot="python">
+```python
+cycle = (Setlist.named("Cycle")
+    .drive(to_station)
+        .give_up_after(4.0)
+        .run_on_failure(superstructure.recover()))
+```
+  </Fragment>
+  <Fragment slot="cpp">
+```cpp
+auto cycle = tempo::Setlist::named("Cycle")
+    .drive(to_station)
+        .give_up_after(4.0)
+        .run_on_failure(recover_.get());
+```
+  </Fragment>
+</CodeTabs>
 
-A leg with a
-[custom follower or output filter](/robot-code/followers/#custom-controllers-and-output-filters)
-has a check of its own. While the robot is outside the arrival tolerance, the leg ends as
-missed and failed once its distance to the target hasn't dropped by 1 cm for 1 s and its
-heading error hasn't dropped by 1 degree for 2 s.
+Put `giveUpAfter` after `drive(route)` to limit the whole run, including
+the [connecting drive](/robot-code/setlists/#between-routes-connecting-drives).
+The run's `runOnFailure` starts once, at the first failed or
+[missed leg](#missed-arrivals), or if the run times out or its drive fails.
+
+The run skips `runAfter` only on timeout or drive failure. A drive fails if
+it can't be built or started, a fault interrupts it or its last leg fails.
+
+To limit recovery and timeout to a single leg, put
+[`.at(n)`](/robot-code/setlists/#commands-for-this-run-only) before them.
 
 ## Time limit for the whole auto
 
@@ -171,172 +180,43 @@ auto bounded = tempo::Setlist::named("Bounded left coral")
   </Fragment>
 </CodeTabs>
 
-`leftCoral` is the Setlist from [Build an auto from routes](/robot-code/setlists/#a-two-route-auto).
-A `race` group ends when either member ends, so the 14.5 s wait limits all of `leftCoral`, its
-waits and commands included. A recovery that `leftCoral` started isn't interrupted and keeps
-running until it ends ([runOnFailure](#runonfailure)).
-
-## Failure handling for one run in a Setlist
-
-<CodeTabs>
-  <Fragment slot="java">
-```java
-var cycle = Setlist.named("Cycle")
-    .drive(toStation)
-        .giveUpAfter(Seconds.of(4.0))
-        .runOnFailure(superstructure.recover());
-```
-  </Fragment>
-  <Fragment slot="python">
-```python
-cycle = (Setlist.named("Cycle")
-    .drive(to_station)
-        .give_up_after(4.0)
-        .run_on_failure(superstructure.recover()))
-```
-  </Fragment>
-  <Fragment slot="cpp">
-```cpp
-auto cycle = tempo::Setlist::named("Cycle")
-    .drive(to_station)
-        .give_up_after(4.0)
-        .run_on_failure(recover_.get());
-```
-  </Fragment>
-</CodeTabs>
-
-After `drive(route)`, `giveUpAfter` limits that whole run, including the
-[connecting drive](/robot-code/setlists/#between-routes-connecting-drives) to the route's start.
-`runOnFailure` starts once, when any leg of the run fails or is
-[missed](#missed-arrivals), when the run gives up or when its drive fails.
-
-The run's `runAfter` commands are skipped only when the run gives up or its drive fails. A
-drive fails when it can't be built or started, when a fault stops it partway through or when
-its last leg fails. After a last waypoint that was only missed, they still run. A run's
-`endWhen` ends the run without failing it, so its `runAfter` commands run.
-
-A connecting drive that [stalls](#stalls), can't be planned or can't be built also fails the
-run. The route isn't driven, the robot is stopped, and the next step starts from there.
-
-A fault ends that route and not the auto, and the Setlist goes on to its next step.
-
-Put `.at(n)` before the two calls to apply them only to the drive to waypoint n, with the
-rules of a leg. See [Commands for this run only](/robot-code/setlists/#commands-for-this-run-only).
-
-## A leg the planner cannot solve
-
-A leg can't be planned when its target is inside an obstacle or an avoid zone, when no route
-connects its ends, or when no speed profile within its limits can drive it (see
-[Zones & regions](/robot-code/stay-within/)). Tempo skips the leg before driving it, starts its
-`runOnFailure` command and moves on. If every leg of a route is skipped the route finishes right
-away and the robot doesn't move.
-
-Each skipped leg prints a `[Tempo]` line that names it and logs a `giveUps` event with cause
-`noRoute` ([Log Tempo state](/robot-code/logging-sink/)).
-
-<LangOnly langs="java">
-
-In Java, `route.handle().skippedSegments()` counts the skipped legs (a segment is a leg) and
-`skippedSegmentIndices()` lists them, counting legs from 0.
-
-</LangOnly>
-
-<span id="arriving-is-not-the-same-as-finishing"></span>
-
-## Missed arrivals
-
-A leg ends once the robot is inside the arrival tolerance. That's the leg's `arriveWithin`, or
-else the tolerance set with `TempoConfig.withTolerance(...)`, 5 cm and 3 degrees unless changed.
-The heading counts only at a waypoint that has one. A leg the robot drives through without
-stopping also ends, as arrived, when its planned motion ends with the robot within the
-[replanning](/concepts/replanning/) threshold of the waypoint.
-
-A robot inside the tolerance still waits in these cases:
-
-- It's behind its planned pose. It arrives when the planned motion ends.
-- The leg ends in a stop, and the planned motion is still slowing or the robot would coast to
-  rest outside the tolerance.
-- The leg has a required crossing that hasn't been driven.
-
-A robot that's still outside the tolerance when the planned motion ends settles on the target,
-and the follower keeps correcting toward it. Settling starts once the robot is within the
-replanning threshold of the target and any required heading is within tolerance. It ends after
-1.0 s without 1 cm of improvement, or after 4.0 s total.
-
-If the robot is then within twice the translation tolerance and has driven its required
-crossings, the leg counts as arrived. Farther than that is a missed arrival. If settling never
-starts, the leg runs until it [stalls](#stalls) or `giveUpAfter` ends it.
-
-For a missed arrival at a stopping waypoint, the console prints a line such as `[Tempo] leg 3 (target 2.20, 2.50) ended 0.23 m from its target, outside its 0.05 m arrival tolerance; the arrival is missed`.
-
-A missed arrival on its own isn't a failure of the leg. The leg's `runAfter` commands run and
-its `runOnFailure` doesn't.
-[A run in a Setlist](#failure-handling-for-one-run-in-a-setlist) starts the run's
-`runOnFailure` on one. A leg that the heading check or the custom-follower check under
-[Stalls](#stalls) ends is both missed and failed, so its `runOnFailure` runs.
-
-<LangOnly langs="java">
-
-In Java, `route.handle().missedSegments()` counts the missed legs. Those are the missed
-arrivals above and legs that gave up or stalled short of the waypoint. `arrivedEveryLeg()` is
-true only when no leg was skipped or missed. Read them after the command ends
-([Inspect a running auto](/robot-code/inspecting-a-running-auto/#queries)).
-
-</LangOnly>
-
-<LangOnly langs="python cpp">
-
-Python and C++ expose `missed_segments()` on `TempoAuto`. For scheduled routes, use
-[logging](/robot-code/inspecting-a-running-auto/#queries) to inspect arrivals.
-
-</LangOnly>
+The `race` ends when the [Setlist](/robot-code/setlists/#a-two-route-auto)
+`leftCoral` finishes or the 14.5 s wait expires. This limit includes commands
+and waits.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="The auto stops at a waypoint and giveUpAfter never runs out" href="#giveupafter">
 
-A `runBefore` or `runAfter` command or a `waitUntil` is blocking, and `giveUpAfter` doesn't limit those. Give it a timeout, or [limit the whole auto](#time-limit-for-the-whole-auto).
+Give the blocking command or `waitUntil` its own timeout, or
+[limit the whole auto](#time-limit-for-the-whole-auto).
 
 </Fail>
 <Fail symptom="The robot doesn't score after a timeout" href="#runonfailure">
 
-`runAfter` is skipped on a failed leg. Score in `runOnFailure`, or in a later Setlist `when(...)` step that reads `route.handle().arrivedEveryLeg()` in Java.
+`runAfter` is skipped on failure. Use a recovery or a later Setlist `when(...)`
+step. In Java, check `route.handle().arrivedEveryLeg()` before scoring.
 
 </Fail>
 <Fail symptom="The command ends right away and the robot doesn't move" href="#a-leg-the-planner-cannot-solve">
 
-Every leg was skipped. Read the `[Tempo]` lines and check the targets.
+Check the `[Tempo]` lines for skipped legs and verify their targets.
 
 </Fail>
 <Fail symptom="A default command stays off after the auto" href="#runonfailure">
 
-A recovery is still running and holds the subsystem. Give the recovery an end condition and a cleanup.
+Check for a recovery still using the subsystem. Give it an end condition and cleanup.
 
 </Fail>
 <Fail symptom="A leg stalls short of its target" message="[Tempo] leg 1 (target 10.50, 2.00) stalled 4.50 m from its target: commanded above 0.15 m/s with no more than 5 cm of progress along or toward the path for 0.75 s; the leg failed" href="#stalls">
 
-The robot was commanded to move without enough progress along or toward the path. Check for an obstruction and check that the drivetrain responds to the commanded speeds.
-
-</Fail>
-<Fail symptom="A leg stops after a failed replan" message="[Tempo] leg 1 (target 10.50, 2.00) stopped 4.50 m from its target with no path for 0.75 s after a failed replan; the leg failed" href="#stalls">
-
-The robot stopped and no new path was found. Check its reported pose and the obstacles around it. See [When replanning fails](/concepts/replanning/#when-replanning-fails).
-
-</Fail>
-<Fail symptom="A leg gives up while driving" message="[Tempo] leg 1 (target 10.50, 2.00) gave up after 2.00 s, 1.20 m from its target; the leg failed" href="#giveupafter">
-
-The leg's `giveUpAfter` time ran out before arrival. Check the time limit and whether the robot is following the path.
-
-</Fail>
-<Fail symptom="A leg gives up while arriveWith is running" message="[Tempo] leg 1 (target 10.50, 2.00) gave up after 2.00 s while its arriveWith command was running, 1.20 m from its target; the leg failed" href="#giveupafter">
-
-The leg's `giveUpAfter` time includes the `arriveWith` command. Check that command's end condition and the leg's time limit.
+Check for an obstruction and make sure the drivetrain responds to the commanded speeds.
 
 </Fail>
 <Fail symptom="A leg fails short of its heading" message="[Tempo] leg 1 (target 2.60, 5.50) stopped 60.0 deg short of its heading and 0.0 cm from its target, with no heading progress for 2.0 s; the leg is missed" href="#stalls">
 
-The heading error stopped dropping for 2 s. Tune rotation kP on [Tune path following](/robot-code/followers/).
+Check the heading reading and [tune rotation kP](/robot-code/followers/).
 
 </Fail>
 </IfItFails>

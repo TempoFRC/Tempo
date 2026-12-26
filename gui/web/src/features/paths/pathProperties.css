@@ -39,6 +39,11 @@
 .limit-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; font-variant-numeric: tabular-nums; }
 .limit-values > span { display: flex; flex-direction: column; gap: 3px; white-space: nowrap; }
 .limit-values small { font: var(--fs-micro)/1.3 var(--font-ui); color: var(--text-muted); }
+/* a block of limit rows: each box's unit takes one slot, so the boxes start on one line whatever the unit's width.
+   26px holds "m/s²" and 34px "rad/s²". */
+.limit-rows { --unit-slot: 26px; }
+.limit-rows--angular { --unit-slot: 34px; }
+.limit-rows input + span { flex: 0 0 auto; min-width: var(--unit-slot); }
 .path-properties__scope { color: var(--text-muted); font-size: var(--fs-micro); font-variant-numeric: tabular-nums; }
 .path-properties .disclosure { border: 0; }
 .path-properties .disclosure__body:not([hidden]) { padding: 4px 0 8px; }

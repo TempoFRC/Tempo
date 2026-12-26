@@ -27,6 +27,7 @@ const WINS_HINT = {
   ask: "Tempo stops writing that file and asks which version to keep. Other files keep updating.",
   code: "Tempo imports the edit made in the robot code and drops its own change, with Undo in Activity. An edit Tempo can't read waits and shows why.",
 } as const;
+const COMMANDS_HINT = "The WPILib command framework the robot code uses. The generated autos take its Command type. A Java project on 2027 sets it from its vendordeps.";
 const TRACKING_HINT = "What Tempo last wrote to each robot file. On keeps it with the workspace, so a workspace export carries it. Off keeps it on this computer.";
 
 /** how many of the three pieces have a file. */
@@ -100,6 +101,11 @@ export function RobotCodeSettings() {
         <SegmentedControl ariaLabel="WPILib year" value={settings.wpilibYear} options={["2026", "2027"]}
           onChange={(value) => changeWpilibYear(value as "2026" | "2027")} />
       </SettingsRow>
+      {lang === "java" && settings.wpilibYear === "2027" && <SettingsRow label="Commands" hint={COMMANDS_HINT}
+        note={facts?.commands ? `${facts.commands === "v3" ? "CommandsV3" : "CommandsV2"}.json in the project` : undefined}>
+        <SegmentedControl ariaLabel="Command framework" value={settings.commandsVersion} options={[{ value: "v2", label: "v2" }, { value: "v3", label: "v3" }]}
+          onChange={(value) => settings.update({ commandsVersion: value === "v3" ? "v3" : "v2" })} />
+      </SettingsRow>}
       {desktop && <LiveRow />}
     </SettingsSection>
 

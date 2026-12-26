@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { TutorialHost } from "../tutorial/TutorialHost";
 import { useEditorStore } from "../features/paths/pathEditorStore";
 import { HomeScreen } from "../features/home/HomeScreen";
@@ -22,6 +22,17 @@ import { AppShell, type LearnChrome } from "./AppShell";
  */
 export default function App({ onLearn, learn }: { onLearn?: () => void; learn?: LearnChrome } = {}) {
   const [learning, setLearning] = useState(() => !onLearn && (new URLSearchParams(window.location.search).get("learn") === "1" || new URLSearchParams(window.location.search).has("lesson")));
+  const launch = useRef<HTMLElement | null>(null);
+  const openLearn = useCallback(() => {
+    if (document.activeElement instanceof HTMLElement) launch.current = document.activeElement;
+    setLearning(true);
+  }, []);
+  const closeLearn = useCallback(() => setLearning(false), []);
+  useLayoutEffect(() => {
+    if (learning || !launch.current) return;
+    if (launch.current.isConnected) launch.current.focus();
+    launch.current = null;
+  }, [learning]);
   useCodeSync();
   useRobotCodeReadBack();
   const screen = useSyncExternalStore(useEditorStore.subscribe, () => useEditorStore.getState().screen);
@@ -39,7 +50,7 @@ export default function App({ onLearn, learn }: { onLearn?: () => void; learn?: 
   }
   return (
     <><div data-testid="app-root" hidden={learning}>
-      <AppShell learn={learn}>
+      <AppShell learn={learn} onLearn={onLearn ?? openLearn}>
         {screen.view === "path" ? <PathScreen />
           : screen.view === "auto" ? <AutoBuilder />
           : screen.view === "robot" ? <RobotConfig />
@@ -49,10 +60,10 @@ export default function App({ onLearn, learn }: { onLearn?: () => void; learn?: 
           : screen.view === "poses" ? <PosesScreen />
           : screen.view === "code" ? <RobotCodeScreen section={screen.id} />
           : screen.view === "packs" ? <PackCreator />
-          : <HomeScreen onLearn={learn ? undefined : onLearn ?? (() => setLearning(true))} />}
+          : <HomeScreen onLearn={learn ? undefined : onLearn ?? openLearn} />}
       </AppShell>
     </div>
-      {learning && <TutorialHost onClose={() => setLearning(false)} />}
+      {learning && <TutorialHost onClose={closeLearn} />}
     </>
   );
 }

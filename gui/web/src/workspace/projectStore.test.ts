@@ -1,6 +1,7 @@
 import { quantizeDocument } from "../units/documentPrecision";
 import { beforeEach, vi } from "vitest";
-import { migrateFolders, useProjectStore, type PathProject } from "./projectStore";
+import { followOtherTabs, migrateFolders, useProjectStore, type PathProject } from "./projectStore";
+import { settleWorkspaceWrites } from "./persist";
 import { useSettingsStore } from "../features/settings/settingsStore";
 
 const reset = () => {
@@ -201,4 +202,119 @@ test("folder migration accepts older registries and rejects malformed metadata w
   Object.defineProperty(names, "0", { get() { throw new Error("Accessor was invoked"); } });
   expect(() => migrateFolders({ autos: names })).toThrow("bounded array");
   expect(migrateFolders({ paths: [], autos: [], fsms: names })).toEqual({ paths: [], autos: [] });
+});
+
+describe("two tabs of the browser build", () => {
+  /** what another tab's save of `key` delivers to this one. */
+  const otherTabSaved = (key: string, value: unknown) => {
+    const newValue = JSON.stringify(value);
+    localStorage.setItem(key, newValue);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue, storageArea: localStorage }));
+  };
+
+  test("a delayed storage event cannot undo a newer local save", () => {
+    const stop = followOtherTabs();
+    try {
+      const store = useProjectStore.getState();
+      const { id } = store.newAuto("Original");
+      const key = "tempo.autos.v2";
+      const earlier = JSON.stringify({ [id]: { ...JSON.parse(localStorage.getItem(key)!)[id], name: "Other tab" } });
+      localStorage.setItem(key, earlier);
+      store.renameAuto(id, "Latest");
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: earlier, storageArea: localStorage }));
+      store.newAuto("Next");
+      expect(JSON.parse(localStorage.getItem(key)!)[id].name).toBe("Latest");
+    } finally {
+      stop();
+    }
+  });
+
+  test("a save between two queued events keeps the other tab's latest folders", () => {
+    const stop = followOtherTabs();
+    try {
+      const key = "tempo.folders.v1";
+      const earlier = JSON.stringify({ paths: ["A"], autos: [] });
+      localStorage.setItem(key, earlier);
+      localStorage.setItem(key, JSON.stringify({ paths: ["A", "B"], autos: [] }));
+      window.dispatchEvent(new StorageEvent("storage", { key, newValue: earlier, storageArea: localStorage }));
+      useProjectStore.getState().createFolder("paths", "C");
+      expect(JSON.parse(localStorage.getItem(key)!).paths).toEqual(["A", "B", "C"]);
+    } finally {
+      stop();
+    }
+  });
+
+  test("a path made in another tab survives a path made in this one", () => {
+    const stop = followOtherTabs();
+    const mine = useProjectStore.getState().newPath("Bravo");
+    const theirs = { ...useProjectStore.getState().paths[mine.id], id: "alpha", name: "Alpha" };
+    otherTabSaved("tempo.paths.v2", { ...JSON.parse(localStorage.getItem("tempo.paths.v2")!), alpha: theirs });
+    const unchanged = useProjectStore.getState().paths[mine.id];
+    useProjectStore.getState().newPath("Charlie");
+    stop();
+    const saved = Object.values(JSON.parse(localStorage.getItem("tempo.paths.v2")!) as Record<string, PathProject>).map((path) => path.name);
+    expect(saved.sort()).toEqual(["Alpha", "Bravo", "Charlie"]);
+    // a path the other tab saved unchanged keeps this tab's object.
+    expect(useProjectStore.getState().paths[mine.id]).toBe(unchanged);
+  });
+
+  test("an auto and a folder made in another tab are kept, and nothing is followed once stopped", () => {
+    const stop = followOtherTabs();
+    const auto = useProjectStore.getState().newAuto("Mine");
+    const theirs = { ...JSON.parse(localStorage.getItem("tempo.autos.v2")!)[auto.id], id: "theirs", name: "Theirs" };
+    otherTabSaved("tempo.autos.v2", { ...JSON.parse(localStorage.getItem("tempo.autos.v2")!), theirs });
+    otherTabSaved("tempo.folders.v1", { paths: ["Shared"], autos: [] });
+    expect(Object.keys(useProjectStore.getState().autos).sort()).toEqual([auto.id, "theirs"].sort());
+    expect(useProjectStore.getState().folders.paths).toEqual(["Shared"]);
+    stop();
+    otherTabSaved("tempo.autos.v2", {});
+    expect(Object.keys(useProjectStore.getState().autos)).toHaveLength(2);
+  });
+});
+
+
+test("desktop save stays pending until disk acknowledges it and a failed edit can retry", async () => {
+  let rejectWrite: (error: Error) => void = () => {};
+  let signal: () => void = () => {};
+  const started = new Promise<void>((resolve) => { signal = resolve; });
+  const invoke = vi.fn().mockImplementationOnce(() => new Promise<void>((_resolve, reject) => {
+    rejectWrite = reject;
+    signal();
+  })).mockResolvedValue(undefined);
+  vi.stubGlobal("__TAURI__", { core: { invoke } });
+  try {
+    const store = useProjectStore.getState();
+    const path = store.newPath("Unsaved route");
+    expect(useProjectStore.getState().saving.paths).toEqual({ pending: true });
+    await started;
+    rejectWrite(new Error("Disk full"));
+    await settleWorkspaceWrites();
+    expect(useProjectStore.getState().saving.paths).toEqual({ pending: false, error: "Disk full" });
+    expect(useProjectStore.getState().paths[path.id].name).toBe("Unsaved route");
+    store.retrySave("paths");
+    await settleWorkspaceWrites();
+    expect(useProjectStore.getState().saving.paths).toBeUndefined();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test("retry preserves local failed edits and does not overwrite another tab's later save", () => {
+  const state = useProjectStore.getState();
+  const path = state.newPath("Saved");
+  const key = "tempo.paths.v2";
+  const original = localStorage.getItem(key);
+  const setItem = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("Disk full"); });
+  state.renamePath(path.id, "Unsaved locally");
+  setItem.mockRestore();
+  expect(localStorage.getItem(key)).toBe(original);
+  const other = JSON.stringify({ [path.id]: { ...path, name: "Saved elsewhere" } });
+  const stop = followOtherTabs();
+  try {
+    localStorage.setItem(key, other);
+    window.dispatchEvent(new StorageEvent("storage", { storageArea: localStorage, key, newValue: other }));
+    state.retrySave("paths");
+    expect(localStorage.getItem(key)).toBe(other);
+    expect(useProjectStore.getState().paths[path.id].name).toBe("Unsaved locally");
+    expect(useProjectStore.getState().saving.paths).toMatchObject({ pending: false, error: expect.stringContaining("Another tab") });
+  } finally { stop(); }
 });

@@ -1,15 +1,19 @@
 ---
 // Previous and next follow the book order. A frontmatter `prev` or `next`
 // link replaces the neighbor, and `false` removes it. A book's home page
-// leads to its first page; the Contributing book has its own order.
-import { bookFor, bookPageFor, normalizePath } from '../nav';
+// leads to its first page, which in the user book is the first front page;
+// the Contributing book has its own order.
+import { bookFor, bookPageFor, frontPages, inContributing, linkFor, normalizePath } from '../nav';
 type Link = { label: string; href: string; num?: string };
 const path = normalizePath(Astro.url.pathname);
 const data = Astro.props.entry.data as { prev?: unknown; next?: unknown };
-const { pages: bookPages, home } = bookFor(path);
+const { pages: numbered, home } = bookFor(path);
+const front: Link[] = inContributing(path) ? [] : frontPages.map((link) => ({ label: link.label, href: linkFor(link) }));
+const bookPages: Link[] = [...front, ...numbered];
 const index = bookPages.findIndex((page) => normalizePath(page.href) === path);
 const fromBook = (offset: number): Link | undefined => {
   if (path === normalizePath(home)) return offset > 0 ? bookPages[0] : undefined;
+  if (index === 0 && offset < 0 && inContributing(path)) return { href: home, label: 'Contributing home' };
   return index >= 0 ? bookPages[index + offset] : undefined;
 };
 function resolve(value: unknown, offset: number): Link | undefined {

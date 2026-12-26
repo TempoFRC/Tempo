@@ -9,7 +9,8 @@ namespace tempo::detail {
 namespace {
 
 bool runs_on(const WpilibVersion& built, const WpilibVersion& running) {
-    if (built.year != running.year) return false;
+    if (built.year != running.year || built.image != running.image) return false;
+    if (built.image != 0) return built.minor == running.minor && running.patch >= built.patch;
     if (built.pre_kind.empty() && running.pre_kind.empty()) {
         return running.minor > built.minor || (running.minor == built.minor && running.patch >= built.patch);
     }
@@ -36,16 +37,23 @@ std::string trim(std::string_view text) {
 }  // namespace
 
 std::string WpilibVersion::release() const {
+    if (image != 0) {
+        const std::string base = std::to_string(year) + "." + std::to_string(image) + "-" +
+                                 std::to_string(minor) + "." + std::to_string(patch);
+        return pre_kind.empty() ? base : base + "-" + pre_kind;
+    }
     std::string base = std::to_string(year) + "." + std::to_string(minor) + "." + std::to_string(patch);
     if (pre_kind.empty()) return base;
     return base + "-" + pre_kind + "-" + std::to_string(pre_number);
 }
 
 std::optional<WpilibVersion> parse_wpilib_version(std::string_view text) {
-    // the same three patterns as Java's WpilibVersionGuard.
+    // the same patterns as Java's WpilibVersionGuard.
     static const std::regex local(R"((\d{4})\.424242\.(\d+)(?:\.\d+)?(?:[-+.].*)?)");
     static const std::regex wpilib(
         R"((\d{4})\.(\d+)\.(\d+)(?:-(alpha|beta|rc)-(\d+))?(-\d+-g[0-9a-f]+)?(-dirty)?)");
+    static const std::regex with_image(
+        R"((\d{4})\.([1-9]\d*)-([1-9]\d*)\.(\d+)(?:-(alpha|beta|rc))?(-\d+-g[0-9a-f]+)?(-dirty)?)");
     static const std::regex robotpy(
         R"((\d{4})\.(\d+)\.(\d+)(?:(a|b|rc)(\d+)|\.\d+)?(?:\.post\d+)?)");
     const std::string s(text);
@@ -56,6 +64,16 @@ std::optional<WpilibVersion> parse_wpilib_version(std::string_view text) {
         v.minor = kLocalWpilibMinor;
         v.patch = std::stoi(m[2].str());
         v.dev_build = true;
+        return v;
+    }
+    if (std::regex_match(s, m, with_image)) {
+        WpilibVersion v;
+        v.year = std::stoi(m[1].str());
+        v.image = std::stoi(m[2].str());
+        v.minor = std::stoi(m[3].str());
+        v.patch = std::stoi(m[4].str());
+        v.pre_kind = m[5].str();
+        v.dev_build = m[6].matched || m[7].matched;
         return v;
     }
     if (std::regex_match(s, m, wpilib)) {

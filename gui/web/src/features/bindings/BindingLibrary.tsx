@@ -3,7 +3,6 @@ import { plural } from "../../vocabulary/text";
 import { formatMeasurement, type UnitPreferences } from "../../units/measurements";
 import { useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { navigate } from "../../app/router";
-import { innerNodes, type RunStep, type SetlistNode } from "../autos/tree";
 import { DIRECTIONS } from "./bindingsModel";
 import { Button } from "../../components/Button";
 import { InfoHint } from "../../components/InfoHint";
@@ -23,10 +22,8 @@ import { bindingReferenceIssue } from "./BindingReference";
 import { BindingCodeLocation, BindingDiscoveryContext, discoveredReference, DiscoveryStatus, useProjectDiscovery } from "./BindingDiscovery";
 import { mergeDiscovered, type DiscoveredBinding } from "./codeDiscovery";
 import { foundEntries, foundIssue, useAutoAddFound } from "./foundInCode";
+import { commandUses, sensorUses } from "./bindingUses";
 import type { Lang } from "../../planner/types";
-
-/** a step with its own run commands: a path drive or a drive to a target. */
-const isRunStep = (node: SetlistNode): node is RunStep => node.kind === "composer" || node.kind === "to";
 
 export function useBindingUses(id: string | undefined, pathAlias?: string) {
   const autos = useProjectStore((state) => state.autos);
@@ -34,35 +31,8 @@ export function useBindingUses(id: string | undefined, pathAlias?: string) {
   const draftPathId = useEditorStore((state) => state.pathId);
   const draftWaypoints = useEditorStore((state) => state.waypoints);
   const commands = useBindingsStore((state) => state.bindings.commands);
-  return useMemo(() => {
-    const uses: { id: string; name: string; view: "auto" | "path" }[] = [];
-    if (!id) return uses;
-    // a code-only step runs this command while its code is the command's code name.
-    const library = commands.find((command) => command.id === id);
-    if (pathAlias?.trim()) {
-      const hasAlias = (waypoints: typeof draftWaypoints) => waypoints.some((waypoint) =>
-        waypoint.events?.some((event) => event.name.trim() === pathAlias.trim())
-        || waypoint.failCase?.command.trim() === pathAlias.trim()
-        || waypoint.arriveWith?.command.trim() === pathAlias.trim());
-      for (const path of Object.values(paths)) {
-        if (hasAlias(path.waypoints) || (draftPathId === path.id && hasAlias(draftWaypoints))) {
-          uses.push({ id: path.id, name: path.name, view: "path" });
-        }
-      }
-    }
-    for (const auto of Object.values(autos)) {
-      const stack: SetlistNode[] = [auto.root];
-      let found = false;
-      while (stack.length > 0) {
-        const node = stack.pop()!;
-        if (node.kind === "command" && (node.commandId === id || node.code && library?.codeRefs?.[node.code.lang] === node.code.text)) found = true;
-        if (isRunStep(node) && node.commands?.some((entry) => entry.commandId === id)) found = true;
-        stack.push(...innerNodes(node));
-      }
-      if (found) uses.push({ id: auto.id, name: auto.name, view: "auto" });
-    }
-    return uses;
-  }, [id, pathAlias, autos, paths, draftPathId, draftWaypoints, commands]);
+  return useMemo(() => commandUses(id, pathAlias, { autos, paths, draftPathId, draftWaypoints, commands }),
+    [id, pathAlias, autos, paths, draftPathId, draftWaypoints, commands]);
 }
 
 /** the paths with a leg that ends early on the sensor `id`, and the autos that check it. */
@@ -71,26 +41,7 @@ export function useSensorUses(id: string | undefined) {
   const autos = useProjectStore((state) => state.autos);
   const draftPathId = useEditorStore((state) => state.pathId);
   const draftWaypoints = useEditorStore((state) => state.waypoints);
-  return useMemo(() => {
-    const uses: ReturnType<typeof useBindingUses> = [];
-    if (!id) return uses;
-    const checks = (waypoints: typeof draftWaypoints) => waypoints.some((waypoint) => waypoint.untilSensor?.trim() === id);
-    for (const path of Object.values(paths)) {
-      if (checks(path.waypoints) || (draftPathId === path.id && checks(draftWaypoints))) {
-        uses.push({ id: path.id, name: path.name, view: "path" });
-      }
-    }
-    // a Check, or the end when or at command of a path drive, that reads the sensor.
-    const reads = (node: SetlistNode): boolean =>
-      (node.kind === "check" && node.condition.kind === "sensor" && node.condition.sensorId === id)
-      || (isRunStep(node) && (node.commands ?? []).some((entry) => entry.untilSensor === id
-        || (entry.at?.kind === "sensor" && entry.at.sensorId === id)))
-      || innerNodes(node).some(reads);
-    for (const auto of Object.values(autos)) {
-      if (reads(auto.root)) uses.push({ id: auto.id, name: auto.name, view: "auto" });
-    }
-    return uses;
-  }, [id, paths, autos, draftPathId, draftWaypoints]);
+  return useMemo(() => sensorUses(id, { autos, paths, draftPathId, draftWaypoints }), [id, paths, autos, draftPathId, draftWaypoints]);
 }
 
 /** a path command name that matches no command's name, with the paths that use it. */
@@ -108,7 +59,7 @@ export function useUnlinkedAliases(): UnlinkedAlias[] {
     for (const path of Object.values(paths)) {
       const waypoints = draftPathId === path.id ? [...path.waypoints, ...draftWaypoints] : path.waypoints;
       for (const waypoint of waypoints) {
-        for (const raw of [...(waypoint.events ?? []).map((event) => event.name), waypoint.failCase?.command, waypoint.arriveWith?.command]) {
+        for (const raw of [...(waypoint.events ?? []).flatMap((event) => [event.name, event.onEnd]), waypoint.failCase?.command, waypoint.arriveWith?.command]) {
           const alias = raw?.trim();
           if (!alias || linked.has(alias)) continue;
           users.set(alias, (users.get(alias) ?? new Map()).set(path.id, path.name));
@@ -183,14 +134,21 @@ export function BindingDetail({ kind, label, creating, actions, context, childre
 }
 
 const KIND_TEXT = {
-  command: { plural: "commands", label: "Commands", view: "commands" },
-  sensor: { plural: "sensors", label: "Sensors", view: "sensors" },
-  extension: { plural: "extensions", label: "Extensions", view: "extensions" },
+  command: { plural: "commands", label: "Commands", view: "commands", about: "A command is a robot action an auto can run." },
+  sensor: { plural: "sensors", label: "Sensors", view: "sensors", about: "A sensor is a robot reading an auto can check." },
+  extension: { plural: "extensions", label: "Extensions", view: "extensions", about: "An extension is how far a mechanism reaches past the bumpers." },
 } as const;
 
+/** what an empty kind's table says, with what the kind is and how to add one behind its "?". */
+function EmptyKind({ kind }: { kind: BindingKind }) {
+  return <>{`No ${KIND_TEXT[kind].plural} yet`}<InfoHint text={`${KIND_TEXT[kind].about} Press New to add one.`} /></>;
+}
+
+/** the details panel with nothing to show: a deep link to a deleted entry is named; an empty kind is named once, in its table. */
 export function BindingEmpty({ kind, missing = false }: { kind: BindingKind; missing?: boolean }) {
+  if (!missing) return null;
   return <div className="binding-library__empty"><h2 className="tempo-empty__title">
-    {missing ? `${kind[0].toUpperCase()}${kind.slice(1)} not found` : `No ${KIND_TEXT[kind].plural} yet`}
+    {`${kind[0].toUpperCase()}${kind.slice(1)} not found`}
   </h2></div>;
 }
 
@@ -415,7 +373,7 @@ export function BindingLibrary({ singular, activeId, children }: {
               </div>}
             </div>
             {search && filtered.length === 0 && entries[kind].length > 0 && <p className="binding-library__no-matches">No matches</p>}
-            {!search && entries[kind].length === 0 && creating !== kind && <p className="binding-library__none">{`No ${KIND_TEXT[kind].plural} yet`}</p>}
+            {!search && entries[kind].length === 0 && creating !== kind && <p className="binding-library__none"><EmptyKind kind={kind} /></p>}
           </div>
           {found.length > 0 && <section className="binding-library__found" aria-label="Found in robot code">
             <div className="binding-library__section-head">

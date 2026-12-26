@@ -149,7 +149,10 @@ function atIssues(entry: RunCommand, path: string, ctx: RunCheckContext): RunIss
   return issues;
 }
 
-/** a while-driving command's window: from and to inside the drive, in order, and its end command known. */
+/**
+ * a while-driving command's window: from and to inside the drive, in order,
+ * and no command to run as it stops, which no binding's `run` takes.
+ */
 function windowIssues(entry: RunCommand, path: string, ctx: RunCheckContext): RunIssue[] {
   const runs = runsWords(entry, ctx.path);
   const from = entry.from ?? 0, to = entry.to ?? 1;
@@ -163,15 +166,9 @@ function windowIssues(entry: RunCommand, path: string, ctx: RunCheckContext): Ru
       message: `The command that runs ${runs} stops before it starts. Set From at or before To.` });
   }
   if (entry.onEnd != null) {
-    const command = ctx.namedCommands.byId[entry.onEnd];
-    if (!command) {
-      issues.push({ code: "missing_run_command", path, runCommand: entry.id, message: entry.onEnd
-        ? `The command that runs as ${runs} ends is no longer in Commands. Pick another one, or clear it.`
-        : `Pick the command that runs as ${runs} ends, or clear it.` });
-    } else if (!command.codeRefs[ctx.language]) {
-      issues.push({ code: "invalid_command_ref", language: ctx.language, path: `commands.${command.id}.codeRefs.${ctx.language}`, runCommand: entry.id,
-        message: `${command.label} has no ${languageLabel(ctx.language)} code name, or its name has characters code can't use. Set it in Commands.` });
-    }
+    const stop = ctx.namedCommands.byId[entry.onEnd]?.label ?? "that command";
+    issues.push({ code: "stop_command", path, runCommand: entry.id,
+      message: `Code can't run ${stop} as the command that runs ${runs} stops. Clear When it stops, then add ${stop} as its own command with When set to At, ${Math.round((inside(to) ? to : 1) * 100)}% of the way.` });
   }
   return issues;
 }

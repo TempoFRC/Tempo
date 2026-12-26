@@ -136,7 +136,8 @@ input::placeholder { color: var(--muted); }
 .book { padding: 2px 8px 28px; }
 .book-row { display: flex; align-items: baseline; gap: 8px; border-radius: 5px; font-size: 12.5px; line-height: 1.45; text-decoration: none; }
 .book-intro { margin-top: 8px; padding: 4px 10px; color: var(--ink); }
-.book-intro:hover { color: var(--white); }
+.book-front { padding: 4px 10px; color: var(--ink); }
+.book-intro:hover, .book-front:hover { color: var(--white); }
 .book-chapter { padding-top: 12px; }
 .book-ch { padding: 4px 10px; color: var(--white); font-weight: 600; }
 .book-ch:hover { color: var(--accent); }
@@ -290,6 +291,7 @@ input::placeholder { color: var(--muted); }
 .callout-body > :last-child { margin-bottom: 0; }
 
 /* Figures */
+.doc-body .lede p { margin: 0 0 18px; color: var(--white); font-size: 17px; line-height: 1.6; text-wrap: pretty; }
 .figure { display: flex; flex-direction: column; gap: 6px; margin: 4px 0 16px; }
 .figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; }
 .figure figcaption { color: var(--muted); font-size: 12px; line-height: 1.5; text-wrap: pretty; }

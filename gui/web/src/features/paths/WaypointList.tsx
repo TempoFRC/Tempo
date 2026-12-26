@@ -13,9 +13,9 @@ import { RemoveButton } from "../../components/RemoveButton";
 import { fmtXY, waypointLabel } from "./pathFormat";
 import { usePoseStore } from "../poses/poseStore";
 import { Icon } from "../../components/Icon";
-import { allDefault, commandIn, moveKeysText, useKeybindStore, withKey } from "../keybinds/keybindStore";
+import { allDefault, commandIn, keyLabel, moveKeysText, useKeybindStore, withKey, type Overrides } from "../keybinds/keybindStore";
 import { useAutoWaypoints } from "./AutoWaypointContext";
-import { activePackOrigin } from "../packs/packStore";
+import { routeFieldBounds } from "./fieldBounds";
 import { fieldBounds } from "../../canvas/view/transform";
 import { useSteadyWaypoints } from "./useSteadyWaypoints";
 import { legBarsFor } from "./legBars";
@@ -76,7 +76,8 @@ export function addWaypointAfterSelection(): void {
     const len = Math.hypot(last.x - prev.x, last.y - prev.y);
     if (len > 1e-6) { dx = (last.x - prev.x) / len; dy = (last.y - prev.y) / len; }
   }
-  const b = fieldBounds(st.fieldLen, st.fieldWid, activePackOrigin());
+  const { lengthM, widthM, origin } = routeFieldBounds(st);
+  const b = fieldBounds(lengthM, widthM, origin);
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi - 0.3, Math.max(lo + 0.3, v));
   st.addWaypoint(clamp(last.x + dx, b.minX, b.maxX), clamp(last.y + dy, b.minY, b.maxY));
   st.select(n);
@@ -104,6 +105,20 @@ export function arrowTarget(key: string, current: number, count: number): number
     case "End": return count - 1;
     default: return null;
   }
+}
+
+/**
+ * what an empty list's "?" says to do. On the Paths page (`panel`) the field
+ * has tools: the Waypoint tool keeps placing through the start and the first
+ * waypoint and then returns to Select, so the hint names the tool's key, as
+ * bound, and the panel's add button for the waypoints after those. A path
+ * edited inside an auto has no tools, and every click on its field adds.
+ */
+export function emptyListHint(panel: boolean, overrides: Overrides): string {
+  if (!panel) return "Click the field to drop the start point, then again for each waypoint.";
+  const key = keyLabel("paths.toolWaypoint", overrides);
+  return `Click the field with the Waypoint tool to place the start, then the first waypoint. The tool then returns to Select. ${
+    key ? `Press ${key} or + Waypoint` : "Pick it again or press + Waypoint"} to add more.`;
 }
 
 /**
@@ -291,7 +306,7 @@ export function WaypointList({ issues = [], panel = false }: { issues?: readonly
       onLostPointerCapture={(event) => { if (event.pointerId === gripDrag.current?.pointerId) cancelDrag(); }}
       onClick={(e) => { if (e.target === e.currentTarget) { store.select(null); store.selectRot(null); } }}>
       {waypoints.length === 0 ? (
-        <EmptyState title="No waypoints yet" hint="Click the field to drop the start point, then again for each waypoint." />
+        <EmptyState title="No waypoints yet" hint={emptyListHint(panel, keybinds)} />
       ) : waypoints.map((w, i) => {
         const on = i === selected || multi.includes(i);
         const active = i === activeRow;

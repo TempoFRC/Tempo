@@ -44,6 +44,11 @@ export function detachToPose<T extends SetlistNode>(root: T, poseId: string): T 
   return mapToSteps(root, (step) => step.poseId === poseId ? unlinked(step) : step);
 }
 
+/** `root` with the steps `stepIds` that have no saved waypoint linked to `pose` again. */
+export function relinkToPose<T extends SetlistNode>(root: T, stepIds: readonly string[], pose: LinkedPose): T {
+  return mapToSteps(root, (step) => stepIds.includes(step.id) && !step.poseId ? linkedTo(step, pose) : step);
+}
+
 /** the drive-to steps of `root` that are linked to a saved waypoint, in step order. */
 export function linkedToSteps(root: SetlistNode): ToNode[] {
   if (root.kind === "to") return root.poseId ? [root] : [];

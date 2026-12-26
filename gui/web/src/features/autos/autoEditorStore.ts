@@ -36,7 +36,7 @@ import { useProjectStore, type AutoProject, type PathProject } from "../../works
 import { selectActivePack, usePackStore } from "../packs/packStore";
 import { isPathOpen, uid, useEditorStore } from "../paths/pathEditorStore";
 import { planFlip } from "./flip";
-import { detachToPose, followToPose, linkedToSteps, toPoseUses, type LinkedPose } from "./toLinks";
+import { detachToPose, followToPose, linkedToSteps, relinkToPose, toPoseUses, type LinkedPose } from "./toLinks";
 import { usePoseStore } from "../poses/poseStore";
 import { buildTimeline, type AutoTimeline, type TimelineLookups } from "./playbackTimeline";
 import type { PlanResult } from "../../planner/types";
@@ -219,6 +219,8 @@ export interface AutoEditorState {
   applyPose: (pose: LinkedPose) => void;
   /** a saved waypoint is gone or is a landmark now: the drive-to steps linked to it keep their position and heading. */
   clearPose: (poseId: string) => void;
+  /** a saved waypoint is back: the drive-to steps `stepIds` that were linked to it are linked again. */
+  relinkPose: (pose: LinkedPose, stepIds: readonly string[]) => void;
   /** true while the code buffer waits to parse or does not parse. Every edit but the code's own does nothing
    *  then, since it would emit the code again over the user's text. */
   codeBlocked: boolean;
@@ -330,9 +332,9 @@ export const useAutoEditorStore = createQuantizedStore<AutoEditorState>(["auto",
     const editor = useEditorStore.getState();
     if (editor.dirty && isPathOpen(editor)) editor.saveProject();
   };
-  // mirrored copies made by flips in this session. Undoing a flip removes a
-  // copy nothing uses any more, unless it was edited since it was made; redo
-  // brings it back.
+  // mirrored copies made by flips in the open auto's history. Undoing a flip
+  // removes a copy nothing uses any more, unless it was edited since it was
+  // made; redo brings it back.
   const flipCopies = new Map<string, PathProject>();
   const reconcileFlipCopies = () => {
     if (flipCopies.size === 0) return;
@@ -470,6 +472,10 @@ export const useAutoEditorStore = createQuantizedStore<AutoEditorState>(["auto",
       const auto = get().auto;
       if (auto) followPoses(detachToPose(auto.root, poseId));
     },
+    relinkPose: (pose, stepIds) => {
+      const auto = get().auto;
+      if (auto) followPoses(relinkToPose(auto.root, stepIds, pose));
+    },
     codeBlocked: false,
     codeInvalid: false,
     setCodeBlocked: (codeBlocked, codeInvalid = codeBlocked) => set((s) =>
@@ -550,6 +556,8 @@ export const useAutoEditorStore = createQuantizedStore<AutoEditorState>(["auto",
         set({ dirty: false, hoverNodeId: null, focusedNodeId: null, legHover: null, focusStepId: null, focusRunCommandId: null, playing: false });
         return;
       }
+      // a flip's copies belong to the history this load starts over.
+      flipCopies.clear();
       // a live plan belongs to the auto a path was edited beside; the next auto shows what was planned.
       const plans = new Map(held.plans);
       for (const [pathId, planned] of held.livePlanned) {

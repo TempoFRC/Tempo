@@ -1,10 +1,10 @@
 # Tempo documentation
 
-This is the source of the Tempo docs site at docs.tempofrc.com, built with Astro
-and Starlight. The robot-team guides are in `src/content/docs/`. The site also
-publishes the contributor guides in [docs/contributing/](../docs/contributing/README.md)
-as a second book under `/contributing/`. How the site is put together is in the
-[docs site guide](../docs/contributing/docs-site.md).
+Edit the robot guides in [`src/content/docs/`](src/content/docs/) and the
+[contributor guides](../docs/contributing/README.md) in `docs/contributing/`
+at the repository root. Astro and Starlight publish both at
+[docs.tempofrc.com](https://docs.tempofrc.com). The contributor guides appear
+under `/contributing/`.
 
 ## Run locally
 
@@ -16,13 +16,22 @@ SHARP_IGNORE_GLOBAL_LIBVIPS=1 npm ci
 npm run dev
 ```
 
-The dev server reloads on content and style changes. To try the production
-build and its search, build the site into `dist/` and serve it:
+The dev server reloads when a page or style changes.
 
-```bash
-npm run check
-npm run preview
-```
+## Edit the docs
+
+In [`src/nav.ts`](src/nav.ts), add each robot guide to the sidebar once.
+For a contributor guide, list the file in `contributingPages` and place it in
+`contributingSections`. Keep existing URLs and heading anchors.
+
+Use `CodeTabs` for parallel Java, Python and C++ examples. For a walkthrough,
+set `pageLayout: guide`, `tableOfContents: false` and explicit `prev` and
+`next` links. Use `GuideStep` to pair a step with code or a screenshot.
+
+See the [docs style guide](../docs/contributing/docs-style.md) for writing
+and layout, the [example canon](../docs/contributing/docs-canon.md) for
+REEFSCAPE poses and the [docs site guide](../docs/contributing/docs-site.md)
+for routing and components.
 
 ## Check changes
 
@@ -34,56 +43,33 @@ npx playwright install chromium
 npm run test:ui
 ```
 
-`npm run check` runs the source checks while Astro builds and the `dist/` checks
-after the build. Each one also runs on its own:
+The browser tests run against `dist/`. To use an existing Chromium, set
+`TEMPO_DOCS_CHROMIUM_PATH` to the executable and skip the install step.
+To try the production site and its search locally, run `npm run preview`
+after `npm run check`.
+
+`npm run check` runs the source checks while Astro builds, then checks
+`dist/`. Run an individual check with `npm run <script>`.
 
 | Script | Checks |
 | --- | --- |
 | `check:api` | Names in Java, Python and C++ code fences exist in the binding sources |
 | `check:glyphs` | Page prose uses ASCII punctuation |
-| `check:cpp-snippets` | C++ fences match the snippets that `tests/robot/cpp_docs` compiles and runs |
+| `check:cpp-snippets` | C++ examples match the test snippets or listed exceptions in `DocsSnippetsTest.cpp` |
 | `test:content` | Navigation and teaching-content rules |
 | `check:links` | Internal links and fragments in `dist/` |
 | `test:budget` | CSS, script and HTML size per page, fonts and screenshot formats |
-| `test:text` | Every sidebar page in `/llms.txt` and `/llms-full.txt`, with no MDX left |
+| `test:text` | Robot guides in `/llms.txt` and `/llms-full.txt`, with no MDX left |
 
-`test:ui` runs the browser tests in Chromium against `dist/`, and
-`TEMPO_DOCS_CHROMIUM_PATH` picks an installed Chromium instead.
-[Frontend checks](../docs/contributing/testing.md#frontend-checks) has the rest,
-including what the API name check can't catch.
-
-## Edit the docs
-
-Read the [docs style guide](../docs/contributing/docs-style.md) and the
-[example canon](../docs/contributing/docs-canon.md) first.
-
-| Path | Contains |
-| --- | --- |
-| `src/content/docs/` | Guides and reference pages, one MDX file per route |
-| `src/nav.ts` | Both books: sections, groups and page order |
-| `src/components/` | Starlight overrides and the components pages use |
-| `src/styles/custom.css` | Layout, typography and colors |
-| `src/assets/` | Screenshots, listed in `src/assets/guides/README.md` |
-| `src/pages/` | The Contributing book routes, the search indexes, 404 and the favicon |
-| `plugins/` | Rehype transforms and the code-highlighting theme |
-| `scripts/` | The checks above |
-| `public/` | Files served as is, including the teaching-field download |
-| `astro.config.mjs` | Site, Markdown and Starlight configuration |
-| `../assets/brand/`, `../assets/fonts/` | The Tempo icon and the Inter fonts |
-
-Add each page to `src/nav.ts` once, and keep existing URLs and heading anchors.
-Use `CodeTabs` for the Java, Python and C++ versions of an example.
-
-Walkthrough pages set `pageLayout: guide`, `tableOfContents: false` and explicit
-`prev` and `next` links, and use `GuideStep` to pair a step with its code or
-screenshot. Reference pages use the default layout.
+[Frontend checks](../docs/contributing/testing.md#frontend-checks) covers the
+limits of the API name check.
 
 ## Deploy
 
-`npm run build` writes the static site to `dist/`. `src/flatDocs.ts` also
-builds `/llms.txt` (each user page and its description) and `/llms-full.txt`
-(every user page as one Markdown file) from the same MDX. The site is hosted
-on Cloudflare Pages, and the hosting setup isn't in this repository.
+`npm run build` writes the static site to `dist/` for Cloudflare Pages.
+The build also generates `/llms.txt` (the index) and `/llms-full.txt`
+(the robot guides in one Markdown file). Neither includes the contributor
+guides.
 
 ## License
 

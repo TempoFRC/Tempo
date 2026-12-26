@@ -9,7 +9,7 @@ import { EditorHeader } from "../../components/layout/EditorHeader";
 import { PoseCanvas, type UseRoute } from "../../canvas/PoseCanvas";
 import type { FieldViewSession } from "../../canvas/view/useFieldView";
 import { useSettingsStore } from "../settings/settingsStore";
-import { nudgeAmount } from "../../units/measurements";
+import { nudgeAmount, nudgeTarget } from "../../units/measurements";
 import { usePoseStore, usesOfPose } from "./poseStore";
 import { usePoseEditorStore } from "./poseEditorStore";
 import { PosePanel } from "./PosePanel";
@@ -85,6 +85,8 @@ export function PosesScreen() {
   // field's own, and never with an arrow a focused button or radio takes.
   // In the generated file, where arrows scroll it, only Undo and Redo apply.
   useEffect(() => {
+    // the exact place the last nudge aimed the selected entry at (nudgeTarget).
+    let lastNudge: { id: string; x: number; y: number } | null = null;
     const onKey = (e: KeyboardEvent) => {
       const el = e.target instanceof HTMLElement ? e.target : null;
       const tag = el?.tagName;
@@ -124,7 +126,10 @@ export function PosesScreen() {
         const [dx, dy, coarse] = nudge;
         const step = nudgeAmount(useSettingsStore.getState().units, coarse);
         const pose = store.poses[id];
-        store.updatePose(id, { x: pose.x + dx * step, y: pose.y + dy * step });
+        const last = lastNudge?.id === id ? lastNudge : null;
+        const nx = nudgeTarget(pose.x, dx * step, last?.x), ny = nudgeTarget(pose.y, dy * step, last?.y);
+        lastNudge = { id, x: nx.exact, y: ny.exact };
+        store.updatePose(id, { x: pose.x + nx.delta, y: pose.y + ny.delta });
       }
     };
     window.addEventListener("keydown", onKey);

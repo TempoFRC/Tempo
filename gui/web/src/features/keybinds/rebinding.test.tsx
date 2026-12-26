@@ -259,7 +259,8 @@ it.each(["m", "in"] as const)("uses round %s nudges on both editors and updates 
     act(() => useSettingsStore.setState({ units: selected }));
     const x = useEditorStore.getState().waypoints[1].x;
     key("ArrowRight"); key("ArrowRight", { shiftKey: true });
-    expect(useEditorStore.getState().waypoints[1].x - x).toBeCloseTo(selected === "in" ? 0.031 : 0.3, 13);
+    // 0.25 in and 1 in make 31.75 mm, stored to the millimetre.
+    expect(useEditorStore.getState().waypoints[1].x - x).toBeCloseTo(selected === "in" ? 0.032 : 0.3, 13);
   }
   view.unmount();
   const pose = usePoseStore.getState().newPose("Nudge", { x: 1, y: 1 });
@@ -269,6 +270,6 @@ it.each(["m", "in"] as const)("uses round %s nudges on both editors and updates 
     act(() => useSettingsStore.setState({ units: selected }));
     const y = usePoseStore.getState().poses[pose.id].y;
     key("ArrowUp"); key("ArrowUp", { shiftKey: true });
-    expect(usePoseStore.getState().poses[pose.id].y - y).toBeCloseTo(selected === "in" ? 0.031 : 0.3, 13);
+    expect(usePoseStore.getState().poses[pose.id].y - y).toBeCloseTo(selected === "in" ? 0.032 : 0.3, 13);
   }
 });

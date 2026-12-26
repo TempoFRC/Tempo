@@ -69,6 +69,12 @@ const MARK_ICON = 13;
 const CASING = "rgba(8,10,14,0.55)";
 /** a dark shade under each drive's route, this far past the line on each side, CSS px, so a route in any step color reads over the field's game pieces. */
 export const ROUTE_SHADE = "rgba(8,10,14,0.6)", ROUTE_SHADE_PX = 3;
+/**
+ * the margin above and below the fitted field, canvas px: the tool bar floats
+ * 12 px from the canvas's top and the view bar 12 px from its bottom, each
+ * about 42 px tall, so the fitted field clears both.
+ */
+const barMargin = (dpr: number) => 56 * dpr;
 /** the color of a drive whose step has no style, so it still draws. */
 const NEUTRAL = "#9aa3b2";
 /** dash and gap of a connecting drive's line, CSS px. */
@@ -1012,7 +1018,7 @@ export function AutoCanvas({ viewSession }: { viewSession?: FieldViewSession } =
   const view = useFieldView(ref, {
     documentKey: auto?.id ?? null, session: viewSession,
     fieldLen: pack?.fieldLen ?? firstPath?.fieldLen ?? 16.541, fieldWid: pack?.fieldWid ?? firstPath?.fieldWid ?? 8.069,
-    origin: packFrame.origin, blueEnd: packFrame.blueEnd, alliance, points,
+    origin: packFrame.origin, blueEnd: packFrame.blueEnd, alliance, points, marginY: barMargin,
   });
   const { getTransform } = view;
   const hits = useRef<Hits>({ lines: [], marks: [], start: null, events: [], outlines: [], targets: [], handles: null });

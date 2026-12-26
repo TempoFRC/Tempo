@@ -42,10 +42,13 @@ symmetrySwaps = []
 
 using Offsets = std::vector<std::array<double, 2>>;
 
-nlohmann::json table() {
-    std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/mecanumConfig.json");
-    EXPECT_TRUE(file.good()) << "tests/fixtures/api/mecanumConfig.json is missing";
-    return nlohmann::json::parse(file);
+const nlohmann::json& table() {
+    static const auto parsed = [] {
+        std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/mecanumConfig.json");
+        EXPECT_TRUE(file.good()) << "tests/fixtures/api/mecanumConfig.json is missing";
+        return nlohmann::json::parse(file);
+    }();
+    return parsed;
 }
 
 /// a table number; the non-finite values are spelled as strings.

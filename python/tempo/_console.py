@@ -43,7 +43,7 @@ POLL_S = 0.02
 _lock = threading.Lock()
 _local = threading.local()
 _quiet = False
-_silenced: Set[str] = set()
+_silenced: Set[str] = {"planWait"}
 _core_answer: Any = None
 
 # the standard streams, named when a line is handed over and found when it is

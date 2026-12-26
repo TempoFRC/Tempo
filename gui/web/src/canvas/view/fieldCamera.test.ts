@@ -25,6 +25,19 @@ describe("field camera", () => {
     expect(t.maxX).toBe(16);
   });
 
+  it("keeps the fitted field inside a taller margin above and below, at the fit's own 100%", () => {
+    // 800 x 400 fits 16 m x 8 m by height: 368 px tall at a 16 px margin, 288 px at 56 px.
+    const f = { ...frame, height: 400, marginY: 56 };
+    const camera = fitFieldCamera(f);
+    const t = cameraTransform(f, camera);
+    expect(camera.zoom).toBe(1);
+    expect(t.fieldToPx(0, 8)[1]).toBeCloseTo(56);
+    expect(t.fieldToPx(0, 0)[1]).toBeCloseTo(344);
+    // a frame bound by its width keeps the side margin's fit: (400 - 2 x 16) / 16.
+    const wide = { ...frame, width: 400, height: 800, marginY: 56 };
+    expect(cameraTransform(wide, fitFieldCamera(wide)).scale).toBe(23);
+  });
+
   it("uses full field for neutral authoring and supports centered field origins", () => {
     expect(fitFieldCamera(frame, "alliance", "neutral")).toEqual(fitFieldCamera(frame));
     const centered = { ...frame, origin: "fieldCenter" as const };

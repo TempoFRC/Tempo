@@ -39,6 +39,8 @@ def test_robotpy_of_a_supported_year_matches():
     assert guard.check_robotpy("2027.0.0a7") == guard.Verdict("match", None)
     assert guard.check_robotpy("2027.0.0a6.post1") == guard.Verdict("match", None)
     assert guard.check_robotpy("2027.0.0a8") == guard.Verdict("match", None)
+    assert guard.check_robotpy("2027.1.0b1") == guard.Verdict("match", None)
+    assert guard.check_robotpy("2027.1.0b1.post1") == guard.Verdict("match", None)
 
 
 def test_robotpy_of_another_year_is_refused():
@@ -46,7 +48,7 @@ def test_robotpy_of_another_year_is_refused():
     assert verdict.kind == "mismatch"
     assert verdict.message == (
         "[Tempo] This robotpy-tempo runs on RobotPy 2026 and 2027; the robot runs RobotPy "
-        "2028.0.0a1 (WPILib 2028.0.0-alpha-1). Move the robot project to RobotPy 2026 or "
+        "2028.0.0a1. Move the robot project to RobotPy 2026 or "
         "2027, or install a robotpy-tempo release for WPILib 2028. Tempo does not run on "
         "this RobotPy.")
     assert guard.check_robotpy("2025.3.2.4").kind == "mismatch"
@@ -57,9 +59,8 @@ def test_an_unchecked_2027_prerelease_runs_with_a_note():
     verdict = guard.check_robotpy("2027.0.0a9")
     assert verdict.kind == "note"
     assert verdict.message == (
-        "[Tempo] This robotpy-tempo was checked against WPILib 2027.0.0-alpha-6, "
-        "2027.0.0-alpha-7 and 2027.0.0-alpha-8; the robot runs RobotPy 2027.0.0a9 (WPILib "
-        "2027.0.0-alpha-9). "
+        "[Tempo] This robotpy-tempo was checked against RobotPy 2027.0.0a6, "
+        "2027.0.0a7, 2027.0.0a8 and 2027.1.0b1; the robot runs RobotPy 2027.0.0a9. "
         "Tempo looks up RobotPy's names at runtime and reports any it cannot find.")
 
 
@@ -85,6 +86,19 @@ def test_the_running_year_is_the_installed_robotpys(monkeypatch):
     assert guard.running_year() is None
     monkeypatch.setattr(guard, "_robotpy_version", lambda: "nightly")
     assert guard.running_year() is None
+
+
+@pytest.mark.parametrize("running, year, center", [
+    ("2026.2.2", 2026, False), ("2026.2.2.dev1", 2026, False),
+    ("2026.2.2+team.1", 2026, False), ("2026.2.2.post1.dev3+g12ab", 2026, False),
+    ("2027.0.0a8", 2027, False), ("2027.0.0a8.dev2", 2027, False),
+    ("2027.0.0a8+team.1", 2027, False), ("2027.0.0-alpha-8", 2027, False),
+    ("2027.1.0b1", 2027, True), ("2027.1.0b2.dev1", 2027, True),
+    ("2027.424242.0.0", 2027, True), ("nightly", None, True), (None, None, True),
+])
+def test_a_build_of_a_release_keeps_that_releases_field_frame(monkeypatch, running, year, center):
+    monkeypatch.setattr(guard, "_robotpy_version", lambda: running)
+    assert (guard.running_year(), guard.poses_from_field_center()) == (year, center)
 
 
 def _wheel(monkeypatch, supported, running):
@@ -119,13 +133,21 @@ def test_require_is_silent_on_a_match(monkeypatch, capsys):
 
 
 def test_the_bundled_pack_follows_the_installed_robotpy(monkeypatch):
-    from tempo import Tempo
+    from tempo import GamePack, GamePacks, Tempo
     from tempo._pack_defaults import DEFAULTS
     packs = Path(__file__).resolve().parents[1] / "tempo" / "packs"
-    for running, year in (("2026.2.2", 2026), ("2027.0.0a8", 2027), (None, max(DEFAULTS))):
+    # the pack measures from where that WPILib puts a pose's origin: the blue corner in
+    # 2026 and the 2027 alphas, the field center from 2027 beta 1 on.
+    for running, year, frame in (
+            ("2026.2.2", 2026, "."), ("2027.0.0a8", 2027, "."), ("2027.1.0b1", 2027, "center"),
+            ("2027.1.0", 2027, "center"), ("2027.424242.0.0", 2027, "center"),
+            (None, max(DEFAULTS), "center")):
         monkeypatch.setattr(guard, "_robotpy_version", lambda: running)
-        assert Tempo._bundled_pack_toml() == (packs / f"{DEFAULTS[year]}.toml").read_text(
+        assert Tempo._bundled_pack_toml() == (packs / frame / f"{DEFAULTS[year]}.toml").read_text(
             encoding="utf-8")
+        for pack in GamePacks:
+            with GamePack.bundled(pack) as loaded:
+                assert loaded.is_rotationally_symmetric() is (frame == "center"), (running, pack)
 
 
 def test_every_robotpy_lookup_refuses_after_a_mismatch(monkeypatch, capsys):

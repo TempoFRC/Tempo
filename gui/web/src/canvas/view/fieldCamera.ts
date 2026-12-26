@@ -9,6 +9,8 @@ export interface CameraFrame {
   width: number; height: number;
   fieldLen: number; fieldWid: number;
   margin: number;
+  /** the margin above and below the field, where a screen floats bars over the canvas; `margin` when absent. */
+  marginY?: number;
   origin?: FieldOrigin;
   /** the end of x the blue half is on; low when absent. */
   blueEnd?: BlueEnd;
@@ -17,7 +19,8 @@ export interface CameraFrame {
 export const MIN_FIELD_ZOOM = 0.5;
 export const MAX_FIELD_ZOOM = 8;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
-const baseTransform = (f: CameraFrame) => makeTransform(f.width, f.height, f.fieldLen, f.fieldWid, f.margin, f.origin);
+const baseTransform = (f: CameraFrame) => makeTransform(f.width, f.height, f.fieldLen, f.fieldWid, f.margin, f.origin, f.marginY);
+const marginY = (f: CameraFrame) => f.marginY ?? f.margin;
 
 /** camera centers use field coordinates; zoom is relative to the full-field fit. */
 export function fitFieldCamera(f: CameraFrame, focus: FieldFocus = "full", alliance: AuthoringAlliance = "blue"): FieldCamera {
@@ -25,7 +28,7 @@ export function fitFieldCamera(f: CameraFrame, focus: FieldFocus = "full", allia
   const side = focus === "blue" || focus === "red" ? focus : focus === "alliance" ? alliance : "neutral";
   const half = side !== "neutral";
   const spanX = half ? f.fieldLen / 2 : f.fieldLen;
-  const scale = Math.max(1e-6, Math.min((f.width - 2 * f.margin) / spanX, (f.height - 2 * f.margin) / f.fieldWid));
+  const scale = Math.max(1e-6, Math.min((f.width - 2 * f.margin) / spanX, (f.height - 2 * marginY(f)) / f.fieldWid));
   const lowHalf = (side === "blue") === (f.blueEnd !== "high");
   return {
     x: b.minX + f.fieldLen * (half ? lowHalf ? 0.25 : 0.75 : 0.5),
@@ -86,7 +89,7 @@ export function fitPointsCamera(f: CameraFrame, points: readonly { x: number; y:
   // half a meter around the route leaves room for waypoint handles and robot outlines.
   const scale = Math.max(1e-6, Math.min(
     (f.width - 2 * f.margin) / Math.max(1.5, maxX - minX + 1),
-    (f.height - 2 * f.margin) / Math.max(1.5, maxY - minY + 1),
+    (f.height - 2 * marginY(f)) / Math.max(1.5, maxY - minY + 1),
   ));
   return constrainFieldCamera(f, { x: (minX + maxX) / 2, y: (minY + maxY) / 2, zoom: scale / baseTransform(f).scale });
 }

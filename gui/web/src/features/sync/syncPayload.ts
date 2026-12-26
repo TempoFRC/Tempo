@@ -1,6 +1,7 @@
 import { joinQuantityText, QuantityError, type QuantityText } from "../../units/measurements";
 import { buildAutoCodegenIr, type AutoCodegenLookup } from "../../code/autoIr";
 import { emitAutoCodegenIr } from "../../code/codegen";
+import { blocksLanguage } from "../../code/exportIssues";
 import { useProjectStore, type AutoProject, type PathProject } from "../../workspace/projectStore";
 import { buildNamedCommandLookup } from "../bindings/commandLookup";
 import { buildSensorLookup } from "../bindings/sensorLookup";
@@ -8,6 +9,8 @@ import { buildEffectMap, resolveSegmentExtensions } from "../bindings/extensionR
 import { useBindingsStore } from "../bindings/bindingsStore";
 import { useAutoEditorStore } from "../autos/autoEditorStore";
 import { codeOnlyOf, type SetlistNode } from "../autos/tree";
+import { validateAuto } from "../autos/validate";
+import { pathRoute } from "../autos/pathRoute";
 import { selectActivePack, usePackStore } from "../packs/packStore";
 import { isPathOpen, useEditorStore } from "../paths/pathEditorStore";
 import { useRobotStore } from "../robot/robotStore";
@@ -40,7 +43,6 @@ function typedNames(paths: Record<string, PathProject>, autos: Record<string, Au
       if (!waypoint.untilSensor?.trim() && waypoint.until?.trim()) conditions.add(waypoint.until.trim());
       for (const event of waypoint.events ?? []) {
         command(event.name);
-        command(event.onEnd);
         if (event.condition?.kind === "when" && event.condition.name?.trim()) conditions.add(event.condition.name.trim());
       }
       command(waypoint.failCase?.command);
@@ -74,6 +76,33 @@ function distinctMessages(issues: readonly { message: QuantityText }[]): Quantit
   return joinQuantityText([...new Map(issues.map(({ message }) => [JSON.stringify(message), message])).values()], "\n");
 }
 
+/**
+ * what stops each auto's export, each message after the auto's name. The robot
+ * builds every auto on its own, so each is validated as the Autos screen
+ * validates it, never as part of the root that runs them all, where paths of
+ * unrelated autos would meet. An issue moved onto a step from the auto it runs
+ * is that auto's own, and the checks of a path's own data (`key`) are the
+ * emitter's, for every path the file writes.
+ */
+function autoExportIssues(autos: Record<string, AutoProject>, paths: Record<string, PathProject>, lookup: AutoCodegenLookup,
+  language: Lang, chooser: boolean): QuantityText[] {
+  const messages: QuantityText[] = [];
+  for (const auto of Object.values(autos)) {
+    const issues = validateAuto(auto.root, {
+      hostSetlistId: auto.id, allianceGeometry: lookup.allianceGeometry, namedCommands: lookup.namedCommands, sensors: lookup.sensors, effects: lookup.effects,
+      composerRoute: (id) => pathRoute(paths[id]), composerPath: (id) => paths[id],
+      setlistRoot: (id) => autos[id]?.root, setlistName: (id) => autos[id]?.name, language,
+      ...(chooser ? { registeredAutos: Object.values(autos) } : {}),
+    });
+    for (const issue of issues) {
+      if (!blocksLanguage(issue, language) || issue.sources || issue.key != null) continue;
+      // the shared name's message names every auto that has it.
+      messages.push(issue.code === "duplicate_auto_name" ? issue.message : joinQuantityText([auto.name, issue.message], ": "));
+    }
+  }
+  return messages;
+}
+
 function checkFiniteNumbers(value: unknown, name: string): void {
   if (typeof value === "number" && !Number.isFinite(value)) {
     throw new Error(`${name} contains an invalid number. Correct it before syncing.`);
@@ -97,7 +126,9 @@ function autosPayload(language: Lang): SyncPayload {
   const currentPath = activePath && pathEditor.dirty ? pathEditor.currentProject() : null;
   if (currentPath) paths[currentPath.id] = currentPath;
   if (activeAuto && autoEditor.dirty && autoEditor.auto && autos[autoEditor.auto.id]) autos[autoEditor.auto.id] = autoEditor.auto;
-  if (!Object.keys(paths).length && !Object.keys(autos).length) return { imports: "", body: "", pathLinks: [] };
+  // a path with no waypoints has no Composer to write; an auto that drives one is refused by name as each auto is validated.
+  const written = Object.values(paths).filter((path) => path.waypoints.length > 0).map((path) => path.id);
+  if (!written.length && !Object.keys(autos).length) return { imports: "", body: "", pathLinks: [] };
 
   const robot = useRobotStore.getState().config;
   const bindings = useBindingsStore.getState().bindings;
@@ -116,7 +147,7 @@ function autosPayload(language: Lang): SyncPayload {
   const lookup: AutoCodegenLookup = {
     allianceGeometry: selectActivePack(usePackStore.getState()) ?? undefined,
     composer: (id) => paths[id], setlist: (id) => autos[id], namedCommands,
-    sensors: buildSensorLookup(bindings.sensors),
+    sensors: buildSensorLookup(bindings.sensors), effects,
   };
   let rootId = "tempo-sync-root";
   while (paths[rootId] || autos[rootId]) rootId += "-root";
@@ -124,12 +155,12 @@ function autosPayload(language: Lang): SyncPayload {
     id: rootId, name: "Tempo source sync", createdAt: 0, updatedAt: 0,
     root: {
       kind: "group", type: "sequence", id: `${rootId}-nodes`, children: [
-        ...Object.values(paths).map((path: PathProject) => ({ kind: "composer" as const, id: `${rootId}-path-${path.id}`, composerId: path.id })),
+        ...written.map((id) => ({ kind: "composer" as const, id: `${rootId}-path-${id}`, composerId: id })),
         ...Object.values(autos).map((auto) => ({ kind: "setlist" as const, id: `${rootId}-auto-${auto.id}`, setlistId: auto.id })),
       ],
     },
   };
-  const { wpilibYear, angularUnit, robotCode } = useSettingsStore.getState();
+  const { wpilibYear, angularUnit, robotCode, commandsVersion } = useSettingsStore.getState();
   // a whole autos file takes its commands as constructor arguments, which Library lists;
   // code only Library lacks has nothing there to name.
   const destinations = robotCode[language];
@@ -139,14 +170,13 @@ function autosPayload(language: Lang): SyncPayload {
     if (code) throw new Error(`${code.auto.name} runs ${code.text}, which Library doesn't have, and a whole autos file takes its commands from Library. Add ${code.text.replace(/\(\)$/, "")} to Library in the auto.`);
   }
   const lang = language;
+  // robot projects build each auto's command at startup, so any issue that stops
+  // one auto's export stops the robot code.
+  const blockers = autoExportIssues(autos, paths, lookup, lang, autosFormat(robotCode[lang], lang).chooser !== false);
+  if (blockers.length > 0) throw new QuantityError(distinctMessages(blockers.map((message) => ({ message }))));
   const ir = buildAutoCodegenIr(root, lookup, lang);
   if (!ir.ok) throw new QuantityError(distinctMessages(ir.issues));
-  // every Setlist binding refuses to freeze a Setlist with no steps, and robot
-  // projects build each auto's command at startup, so one empty auto or empty
-  // "One after another" group run alongside other steps stops the robot code.
-  const empty = ir.value.heldIssues.filter((issue) => issue.code === "empty_auto" || issue.code === "empty_group");
-  if (empty.length > 0) throw new QuantityError(distinctMessages(empty));
-  const generated = emitAutoCodegenIr(ir.value, lang, wpilibYear, { angleUnit: angularUnit, ...autosFormat(robotCode[lang], lang) });
+  const generated = emitAutoCodegenIr(ir.value, lang, wpilibYear, { angleUnit: angularUnit, commands: commandsVersion, ...autosFormat(robotCode[lang], lang) });
   if (!generated.ok) throw new QuantityError(distinctMessages(generated.issues));
   const scaffold = generated.value.regions.filter((region) => region.kind === "scaffold").map((region) => region.text).join("").trimEnd();
   const rootComment = `${lang === "python" ? "#" : "//"} Setlist: "${root.name}"`;

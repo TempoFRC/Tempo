@@ -8,6 +8,7 @@ import { useCopyText } from "../../components/code/useCopyText";
 import type { Lang } from "../../planner/types";
 import { useSettingsStore } from "../settings/settingsStore";
 import { CodeAreaView } from "./CodeFileView";
+import { openCodeFromSetup } from "./setupCodeNavigation";
 import { allianceCheck, configureSnippet, setupReference } from "./configureCall";
 import { useRobotStore } from "../robot/robotStore";
 import { connection, type ConfigureFacts } from "./configureScan";
@@ -29,7 +30,10 @@ export function ConfigureCall({ lang }: { lang: Lang }) {
   return <div className="rcode-guide__preview">
     <div className="rcode-guide__preview-head rcode-call__head">
       <span className="rcode-muted">Add this once to your robot code</span>
-      <Button size="sm" data-tutorial="configure-call-copy" onClick={() => void copy.copy()}>{copy.copied ? "Copied" : "Copy"}</Button>
+      <span className="rcode-code-actions">
+        <Button size="sm" onClick={() => openCodeFromSetup("call")}>Open configure code</Button>
+        <Button size="sm" data-tutorial="configure-call-copy" onClick={() => void copy.copy()}>{copy.copied ? "Copied" : "Copy"}</Button>
+      </span>
     </div>
     <CodeAreaView area={{ text: snippet.text.trimEnd(), diff: { added: [], removed: [] } }} language={lang} label="The call that connects the drivetrain" />
     {copy.error && <p className="rcode-error" role="alert">{copy.error}</p>}

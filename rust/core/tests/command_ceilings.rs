@@ -500,6 +500,9 @@ fn a_relocalized_leg_holds_within_the_legs_limits() {
         (pose, t) = step(&mut rt, &mut sim, pose, t);
         let command = rt.last_field_command();
         speed = command.vx_mps.hypot(command.vy_mps);
+        if speed == 0.0 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
     }
     assert!(speed >= 1.5, "the leg reached {speed} m/s");
     // the estimate jumps a meter across the path, farther than a robot

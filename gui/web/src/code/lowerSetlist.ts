@@ -26,7 +26,7 @@ import {
 } from "../features/autos/tree";
 import { parseChain, type Call, type Expr, type Statement } from "./chain";
 import { asConstruct, asFactory, asPoint, asPose, asRotation, asSeconds, asWaitSeconds, canonicalMethod, canonicalType, describeExpr, expectArity, expectNumber, expectString } from "./dialect";
-import { biasOf } from "./lowerComposer";
+import { biasOf, windowTakesOneCommand } from "./lowerComposer";
 import type { Bias } from "../features/paths/pathEditorStore";
 import { CodeError, retiredRunCall, closestSpotRemoved, renamedCall, unknownName } from "./errors";
 import { keepNumber } from "./preserve";
@@ -322,6 +322,8 @@ interface Lowering {
   readonly symbols: AutoSymbols;
   readonly intermediates: ReadonlyMap<string, Definition>;
   readonly bindings: ReadonlyMap<string, Binding>;
+  /** the C++ locals a step moved or borrowed. */
+  readonly used: Set<string>;
   readonly ranges: Map<Draft, LineRange>;
   /** paths whose waypoints lacked ids when a `.at(n)` named them, with the ids given them here. */
   readonly pathWaypoints: Map<string, Waypoint[]>;
@@ -513,6 +515,7 @@ function resolveRun(expr: Expr, item: Item, lowering: Lowering): { node: Draft; 
     if (target.kind !== "name") throw new CodeError(target.line, `std::move takes the name of a local declared above, not ${describeExpr(target)}.`);
     const binding = lowering.bindings.get(target.name);
     if (binding == null) throw new CodeError(target.line, `\`${target.name}\` isn't declared above. Declare it with \`auto ${target.name} = ...;\` first.`);
+    lowering.used.add(target.name);
     const node = resolveBinding(binding, lowering, true);
     const from = item.declarations.get(target.name) ?? binding.line;
     lowering.ranges.set(node, { from, to: item.endLine });
@@ -571,6 +574,7 @@ function runCommandArg(expr: Expr, what: string, lowering: Lowering): string {
       && expr.calls[0].name === "get" && expr.calls[0].args.length === 0 ? expr : null;
     const binding = call ? lowering.bindings.get(call.receiver!) : undefined;
     if (call && binding == null) throw new CodeError(expr.line, `\`${call.receiver}\` isn't declared above.`);
+    if (call) lowering.used.add(call.receiver!);
     if (!binding) {
       throw new CodeError(expr.line, `${what} borrows its command: pass the handle robot code owns${example}, not ${describeExpr(expr)}.`);
     }
@@ -667,13 +671,13 @@ class RunReader {
       case "leg": throw renamedCall(call.line, call.name, "at", ".at(2)");
       case "required": case "runAt": case "runDuring": throw retiredRunCall(call.line, call.name);
       case "run": {
-        expectArity(call, [2, 3, 4], ".run");
-        if (call.args.length >= 3) {
+        if (call.args.length === 4) throw windowTakesOneCommand(call);
+        expectArity(call, [2, 3], ".run");
+        if (call.args.length === 3) {
           const from = expectNumber(call.args[0], "The window start"), to = expectNumber(call.args[1], "The window end");
           if (!(0 <= from && from <= to && to <= 1)) throw new CodeError(call.line, "A run window must satisfy 0 <= from <= to <= 1.");
           this.add("during", { commandId: runCommandArg(call.args[2], ".run", this.lowering),
-            ...(from === 0 ? {} : { from }), ...(to === 1 ? {} : { to }),
-            ...(call.args.length === 4 ? { onEnd: runCommandArg(call.args[3], ".run", this.lowering) } : {}) }, call.line);
+            ...(from === 0 ? {} : { from }), ...(to === 1 ? {} : { to }) }, call.line);
         } else {
           const at = call.args[0].kind === "number" ? { kind: "progress" as const, fraction: expectNumber(call.args[0], "The progress fraction") } : this.runCondition(call.args[0]);
           if (at.kind === "progress" && (at.fraction < 0 || at.fraction > 1)) throw new CodeError(call.line, "A run fraction must be in [0, 1].");
@@ -965,6 +969,8 @@ function adoptCommands(draft: readonly RunCommand[], current: readonly RunComman
       for (const key of ["from", "to"] as const) {
         if (entry[key] != null && same[key] != null) next[key] = keepNumber(same[key], entry[key], r);
       }
+      // a stored command to run as the window stops is in no call, so it stays with the window's command.
+      if (same.onEnd != null && same.commandId === entry.commandId) next.onEnd = same.onEnd;
     }
     if (entry.at?.kind === "progress" && same?.at?.kind === "progress") {
       next.at = { kind: "progress", fraction: keepNumber(same.at.fraction, entry.at.fraction, r) };
@@ -1101,8 +1107,12 @@ export function parseAutoCode(text: string, lang: CodeLang, ctx: AutoParseContex
       () => rootSymbol({ ...ctx.current, codeName: undefined }), root.line);
     const intermediates = new Map(definitions.slice(0, -1).map((definition) => [definition.symbol, definition] as const));
     const symbols = autoSymbols(ctx, lang, currentIr);
-    const lowering: Lowering = { ctx, lang, symbols, intermediates, bindings, ranges: new Map(), pathWaypoints: new Map() };
+    const lowering: Lowering = { ctx, lang, symbols, intermediates, bindings, used: new Set(), ranges: new Map(), pathWaypoints: new Map() };
     const children = lowerItems(root.items, lowering);
+    // a local no step uses has no step to be written with, so the next write would drop it.
+    for (const [name, binding] of bindings) {
+      if (!lowering.used.has(name)) throw new CodeError(binding.line, `No step uses the local \`${name}\`. Keep code that is not a step's command outside the Setlist.`);
+    }
     const lines: Record<string, LineRange> = {};
     const codes = new Map<string, (CodeOnlyRef | null)[]>();
     const library = Object.values(ctx.commands.byId);
@@ -1128,6 +1138,13 @@ export function parseAutoCode(text: string, lang: CodeLang, ctx: AutoParseContex
     const pathWaypoints = lowering.pathWaypoints.size > 0 ? quantizeDocument(Object.fromEntries(lowering.pathWaypoints)) : undefined;
     if (codeName !== ctx.current.codeName) {
       if (codeName === undefined) delete doc.codeName; else doc.codeName = codeName;
+    }
+    // the name the root Setlist is made with is the auto's name, as desktop read-back takes it.
+    if (root.named && root.name !== ctx.current.name) {
+      if (!root.name.trim()) throw new CodeError(root.line, "The auto's name can't be empty. Name it between the quotes.");
+      doc.name = root.name;
+      // the declaration keeps the name it is written with, which would otherwise follow the auto's new name.
+      if (doc.codeName === undefined && rootSymbol(doc) !== root.symbol) doc.codeName = root.symbol;
     }
     if (codeName !== ctx.current.codeName || rootSymbol(doc) !== root.symbol) {
       const generated = generateRoutineSource(doc, lang, lookup, ctx.year, root.named ? {} : { chooser: false });

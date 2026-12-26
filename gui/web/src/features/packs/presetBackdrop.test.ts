@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { PRESETS } from "./presets";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { BUILTIN_FIELD_2026_CORNERS as C, BUILTIN_FIELDS_BY_YEAR } from "./images/fieldImages";
+import { BUILTIN_CENTER_FIELDS_BY_YEAR, BUILTIN_FIELD_2026_CORNERS as C, BUILTIN_FIELDS_BY_YEAR } from "./images/fieldImages";
 import { fieldCornersFromAlign } from "./images/fieldCalibration";
 import { bundledFieldImage, defaultFieldImage, usePackStore } from "./packStore";
 import { bundledFieldImagePath } from "../../test/paths";
@@ -44,7 +44,7 @@ describe.each([[2025, "REEFSCAPE 2025"], [2024, "CRESCENDO 2024"]] as const)("th
   });
 
   it("is offered the same render when the pack is imported or re-picked", () => {
-    expect(bundledFieldImage(pack.fieldLen, pack.fieldWid, pack.origin, year)).toEqual(pack.fieldImage);
+    expect(bundledFieldImage(pack, year)).toEqual(pack.fieldImage);
     const imported = usePackStore.getState().addPackToml(`[meta]\nname = "Imported"\nyear = ${year}\nversion = 1\n\n[field]\nlengthM = ${pack.fieldLen}\nwidthM = ${pack.fieldWid}\n`);
     expect(imported.fieldImage?.dataUrl).toBe(field.src);
   });
@@ -55,10 +55,28 @@ describe.each([[2025, "REEFSCAPE 2025"], [2024, "CRESCENDO 2024"]] as const)("th
   });
 });
 
+describe.each([2026, 2025, 2024])("the %i field center default's backdrop", (year) => {
+  const corner = PRESETS.find((preset) => preset.year === year && preset.origin !== "fieldCenter")!;
+  const center = PRESETS.find((preset) => preset.year === year && preset.origin === "fieldCenter")!;
+
+  it("is the turned render, its image corners a half turn from the corner pack's", () => {
+    expect(center.fieldImage!.dataUrl).toBe(BUILTIN_CENTER_FIELDS_BY_YEAR[year].src);
+    const { p0, p1 } = corner.fieldImage!.align, turned = center.fieldImage!.align;
+    expect(turned.p0[0]).toBeCloseTo(corner.fieldLen / 2 - p1[0], 6);
+    expect(turned.p0[1]).toBeCloseTo(corner.fieldWid / 2 - p1[1], 6);
+    expect(turned.p1[0]).toBeCloseTo(corner.fieldLen / 2 - p0[0], 6);
+    expect(turned.p1[1]).toBeCloseTo(corner.fieldWid / 2 - p0[1], 6);
+  });
+
+  it("is offered again when the pack is imported or re-picked", () => {
+    expect(bundledFieldImage(center, year)).toEqual(center.fieldImage);
+  });
+});
+
 describe("the bundled renders", () => {
   const publicDir = dirname(dirname(bundledFieldImagePath));
 
-  it.each(Object.values(BUILTIN_FIELDS_BY_YEAR))("$src has the pixel size of its calibration", ({ src, corners }) => {
+  it.each([...Object.values(BUILTIN_FIELDS_BY_YEAR), ...Object.values(BUILTIN_CENTER_FIELDS_BY_YEAR)])("$src has the pixel size of its calibration", ({ src, corners }) => {
     const png = readFileSync(resolve(publicDir, src.slice(1)));
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([corners.imgW, corners.imgH]);
   });

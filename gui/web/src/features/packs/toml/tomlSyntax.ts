@@ -1,4 +1,5 @@
 // highlighting uses absolute source spans; block ranges and error locations stay line-based.
+import { bracketDebt, keyLine, keyName, type KeyLine } from "./tomlKeys";
 
 export type TokenKind = "comment" | "table" | "key" | "identifier" | "string" | "number" | "bool" | "punct" | "text";
 export interface Token { readonly kind: TokenKind; readonly from: number; readonly to: number; }
@@ -133,6 +134,39 @@ function trimEnd(s: string, from: number, to: number): number {
   return end;
 }
 
+/** a `key = value` in a document: where it is and the table it belongs to. */
+export interface TomlKeyLine extends KeyLine {
+  /** 0-based line of the key. */
+  line: number;
+  /** 0-based last line of its value; an array may continue over the following lines. */
+  endLine: number;
+  /** the `[table]` or `[[table]]` the key is in; "" before any. */
+  table: string;
+}
+
+/**
+ * every `key = value` in `toml`, in order, with each key read as TOML reads
+ * it, bare or quoted. Lines split on "\n" and comments are masked, so line
+ * numbers and columns are the document's own.
+ */
+export function tomlKeyLines(toml: string): TomlKeyLine[] {
+  const lines = stripTomlComments(toml).split("\n");
+  const out: TomlKeyLine[] = [];
+  let table = "";
+  for (let n = 0; n < lines.length; n++) {
+    const code = lines[n].trimEnd();
+    const header = /^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?$/.exec(code);
+    if (header) { table = keyName(header[1]) ?? header[1]; continue; }
+    const parts = keyLine(code);
+    if (!parts) continue;
+    let endLine = n;
+    for (let debt = bracketDebt(parts.value); debt > 0 && endLine + 1 < lines.length;) debt += bracketDebt(lines[++endLine]);
+    out.push({ ...parts, line: n, endLine, table });
+    n = endLine;
+  }
+  return out;
+}
+
 /** one `[[obstacles]]`-style block: which lines it spans and the id it declares. */
 export interface TomlBlock {
   /** array-table name, e.g. "obstacles". */
@@ -178,7 +212,7 @@ export function tomlBlocks(toml: string): TomlBlock[] {
       open.endLine = n;
       if (token?.kind === "key" && index !== undefined) {
         const rawKey = toml.slice(token.from, token.to);
-        const key = blockString(rawKey) ?? rawKey;
+        const key = keyName(rawKey) ?? rawKey;
         const equal = tokens[index + 1], valueToken = tokens[index + 2];
         if (equal && toml.slice(equal.from, equal.to) === "=" && valueToken?.kind === "string") {
           const value = blockString(toml.slice(valueToken.from, valueToken.to));
@@ -243,9 +277,10 @@ export function locateError(toml: string, message: string): ErrorLocation {
     if (at >= 0) return { line: at, exact: false };
   }
   // bare identifiers the pack dialect uses as keys, e.g. `lengthM` in prose.
+  const keys = tomlKeyLines(toml);
   for (const word of message.matchAll(/\b([a-z][A-Za-z]*M|[a-z]+[A-Z]\w*)\b/g)) {
-    const at = lines.findIndex((l) => new RegExp(`(^|\\s)${word[1]}\\s*=`).test(l));
-    if (at >= 0) return { line: at, exact: false };
+    const at = keys.find((entry) => entry.key === word[1]);
+    if (at) return { line: at.line, exact: false };
   }
   return { line: null, exact: false };
 }

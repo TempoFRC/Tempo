@@ -33,7 +33,9 @@ import {
   type ConditionIr,
   type RunCommandIr,
   type SetlistDefinitionIr,
+  type FootprintBindingIr,
 } from "./autoIr";
+import { bindsFootprint } from "../features/autos/runFootprint";
 import type { RunPhase } from "../features/autos/tree";
 import { cppNameConflicts, type CppNameUse } from "../features/bindings/cppNames";
 import { CPP_MACRO_NAMES } from "../features/bindings/cppMacros";
@@ -41,6 +43,7 @@ import type { CodeRegion, LineRange } from "./types";
 import type { GenerationIssue, GenerationResult } from "./generation";
 import {
   DEFAULT_WPILIB_YEAR,
+  javaCommandName,
   javaImport,
   javaStaticImport,
   pythonMember,
@@ -50,7 +53,7 @@ import {
 import { CODE_IDENTIFIER_PATTERN, codeReferenceName } from "../features/robot/robotStore";
 import { PathCheckError, SEGMENT_PRESETS, drivenPathChecks, pathChecks } from "../features/paths/pathChecks";
 import { CODE_RESERVED_NAMES, SOURCE_KEYWORDS, checkedCodeName, codeNameConflict, pathCodeReferences, symbolWords } from "./codeName";
-import { angleSource, angleImports, cppAngleLiteral, type SourceFormat } from "./sourceFormat";
+import { angleSource, angleImports, cppAngleLiteral, degreesNumber, type SourceFormat } from "./sourceFormat";
 import { waypointBias } from "../features/paths/bias";
 import { headingTargets, legLockMarkers, type LockMarker } from "../features/paths/rotationLocks";
 import { codeDrivetrain, tankDropsHeading } from "../features/paths/tankHeadings";
@@ -77,7 +80,7 @@ function assertPathChecks(path: PathProject, lang: Lang, calls: CommandCallMap, 
  */
 function rotationSource(radians: number, lang: Lang, format: SourceFormat): string {
   if (lang === "java") return angleSource(radians, lang, format, "rotation");
-  const degrees = storedNumber(radians * 180 / Math.PI, 3);
+  const degrees = degreesNumber(radians);
   if (lang === "python") {
     return format.angleUnit === "deg" ? `Rotation2d.${pythonMember("fromDegrees", format.year ?? DEFAULT_WPILIB_YEAR)}(${degrees})`
       : `Rotation2d(${storedNumber(radians, 4)})`;
@@ -223,8 +226,8 @@ function pointSource(x: number, y: number, lang: Lang): string {
  */
 export function turnRateSource(radPerSec: number, lang: Lang, format: SourceFormat): string {
   if (format.angleUnit !== "deg") return fine(radPerSec);
-  // 0.001 deg/s is finer than half the 1e-4 rad/s storage step.
-  const degrees = storedNumber(radPerSec * 180 / Math.PI, 3);
+  // turn rates keep the 1e-4 rad/s step angles do.
+  const degrees = degreesNumber(radPerSec);
   return lang === "java" ? `DegreesPerSecond.of(${degrees})`
     : lang === "python" ? `math.radians(${degrees})`
     : `tempo::rates::deg_per_sec(${degrees})`;
@@ -274,9 +277,9 @@ function facePointCall(fp: { x: number; y: number }, lang: Lang): string {
 /** A command attached before, after, at a point, or across a path window. */
 function eventCall(e: EventMarker, lang: Lang, calls: CommandCallMap): string {
   if (!e.name.trim()) return "";
-  const command = (name: string) => commandCallFor(calls, name, lang) ?? executableIdentifier(name, lang, "event command");
-  const cmd = command(e.name);
-  if (e.phase === "during") return `.run(${fine(e.from ?? 0)}, ${fine(e.to ?? 1)}, ${cmd}${e.onEnd ? `, ${command(e.onEnd)}` : ""})`;
+  const cmd = commandCallFor(calls, e.name, lang) ?? executableIdentifier(e.name, lang, "event command");
+  // a command to run as the window stops is a path check (stop-command); no binding's `run` takes one.
+  if (e.phase === "during") return `.run(${fine(e.from ?? 0)}, ${fine(e.to ?? 1)}, ${cmd})`;
   if (e.phase === "at") {
     const condition = e.condition;
     let at = fine(e.fraction ?? 0.5);
@@ -285,7 +288,7 @@ function eventCall(e: EventMarker, lang: Lang, calls: CommandCallMap): string {
       const kind = condition.kind === "matchTime" && lang !== "java" ? "match_time" : condition.kind;
       const argument = condition.kind === "matchTime" ? seconds(condition.value ?? 0, lang)
         : condition.kind === "remaining" ? (lang === "java" ? `Meters.of(${fine(condition.value ?? 0)})` : fine(condition.value ?? 0))
-        : condition.kind === "when" ? sensorCondition(condition.name ?? "", lang) : JSON.stringify(condition.name ?? "");
+        : condition.kind === "when" ? sensorCondition(typedConditionName(condition.name ?? "", lang), lang) : JSON.stringify(condition.name ?? "");
       at = `${type}${kind}(${argument})`;
     }
     return `.run(${at}, ${cmd})`;
@@ -817,11 +820,7 @@ function runCommandCall(entry: RunCommandIr, language: Lang): string {
   const name = RUN_CALL[entry.phase][language === "java" ? 0 : 1];
   switch (entry.phase) {
     case "at": return `.${name}(${entry.at!.kind === "progress" ? fine(entry.at!.fraction) : conditionCode(entry.at!, language)}, ${commandHandle(entry, language)})`;
-    case "during": {
-      const onEnd = entry.onEnd == null ? ""
-        : `, ${language === "cpp" ? entry.onEndCppHandle ?? "" : entry.onEnd.codeRefs[language]}`;
-      return `.run(${fine(entry.from ?? 0)}, ${fine(entry.to ?? 1)}, ${commandHandle(entry, language)}${onEnd})`;
-    }
+    case "during": return `.run(${fine(entry.from ?? 0)}, ${fine(entry.to ?? 1)}, ${commandHandle(entry, language)})`;
     case "endWhen": {
       const end = entry.end!;
       const ref = end.kind === "sensor" ? end.sensor.codeRefs[language] : typedConditionName(end.name, language);
@@ -1112,6 +1111,34 @@ function emitSetlist(
   return { text: lines.join("\n"), marks };
 }
 
+/** the comment over the bound footprints in generated source, which the auto's Code tab copies as one block. */
+export const FOOTPRINTS_HEADER = "Footprints";
+
+/**
+ * the commands a source binds to their footprint (AutoSourceUnitIr.footprints)
+ * that `language` passes as one object robot code holds (bindsFootprint). One
+ * it cannot bind is left to its validation notice.
+ */
+function footprintBindings(ir: AutoSourceUnitIr, language: Lang): FootprintBindingIr[] {
+  return ir.footprints.filter((binding) => bindsFootprint(binding, language) && (language !== "cpp" || binding.cppHandle));
+}
+
+/**
+ * `Tempo.commands().bind(alias, command, effect)`: the command robot code
+ * passes the runs, with the effect Library gives it and the extension it
+ * resolves to. Footprint inference reads it as the preview's runLegExtensions
+ * reads the effect: Set persists, While running lasts its command, Clear ends
+ * an extension.
+ */
+function footprintBindCall(binding: FootprintBindingIr, language: Lang): string {
+  const command = language === "cpp" ? binding.cppHandle! : binding.codeRefs[language].trim();
+  const effectType = language === "cpp" ? "tempo::CommandEffect::" : "CommandEffect.";
+  const effect = binding.effect.kind === "clear" ? `${effectType}clear()`
+    : `${effectType}${binding.effect.kind === "set" ? "set" : language === "java" ? "whileRunning" : "while_running"}(${extensionValue(binding.effect.ext, language)})`;
+  const call = `${language === "cpp" ? "tempo::Tempo::" : "Tempo."}commands().bind(${stringLiteral(binding.alias)}, ${command}, ${effect})`;
+  return language === "python" ? call : `${call};`;
+}
+
 /** Editable Setlist statements remain available when a referenced path blocks export. */
 export function emitAutoAuthored(ir: AutoSourceUnitIr, language: Lang, year: WpilibYear = DEFAULT_WPILIB_YEAR, chooser = true,
   format: SourceFormat = {}): CodeRegion {
@@ -1135,13 +1162,14 @@ function pythonGeometryImport(body: string, year: WpilibYear): string | null {
 /**
  * the source of `ir`, which buildAutoCodegenIr built for `language` or for every language.
  * `namedPaths` gives each path's Composer its name as `Composer.named(...)`, which registers the
- * path in the dashboard chooser.
+ * path in the dashboard chooser. `format.effects` gives each path's legs the `.extension(...)`
+ * its own commands' footprint effects resolve to, as the path's own code writes them.
  */
 export function emitAutoCodegenIr(
   ir: AutoSourceUnitIr,
   language: Lang,
   year: WpilibYear = DEFAULT_WPILIB_YEAR,
-  format: SourceFormat = {},
+  format: SourceFormat & { readonly effects?: EffectMap } = {},
   namedPaths = false,
 ): GenerationResult<GeneratedAutoSource> {
   format = { ...format, year, poses: ir.poses };
@@ -1166,11 +1194,12 @@ export function emitAutoCodegenIr(
   const degreeRates = format.angleUnit === "deg" && ir.definitions.some((definition) => definition.kind === "composer"
     && (definition.path.rotTargets ?? []).some((target) => turnRateOf(target) != null));
   const posesLine = poseImportLine(ir, language);
+  const footprints = footprintBindings(ir, language);
   const header = language === "java" ? [
     javaStaticImport("edu.wpi.first.units.Units", "*", year),
     "import com.tempo.*;", "import com.tempo.wpi.Setlist;",
     ...(step ? ["import com.tempo.wpi.Step;"] : []),
-    javaImport("edu.wpi.first.wpilibj2.command.Command", year),
+    `import ${javaCommandName(year, format.commands)};`,
     javaImport("edu.wpi.first.math.geometry.Pose2d", year),
     javaImport("edu.wpi.first.math.geometry.Rotation2d", year),
     javaImport("edu.wpi.first.math.geometry.Translation2d", year),
@@ -1178,6 +1207,7 @@ export function emitAutoCodegenIr(
     ...(posesLine ? [posesLine] : []),
   ] : language === "python" ? [
     "from tempo import *", step ? "from tempo.wpi import Setlist, Step" : "from tempo.wpi import Setlist",
+    ...(footprints.length > 0 ? ["from tempo.command_effect import CommandEffect"] : []),
     ...(posesLine ? [posesLine] : []),
   ] : [
     "#include <utility>", "#include <vector>",
@@ -1195,13 +1225,20 @@ export function emitAutoCodegenIr(
   // a refusal the checks above do not decide still reaches here as a throw; the path
   // export returns it as a path-source-error issue, and so does this, named by the path.
   const refusedPaths: GenerationIssue[] = [];
+  let bound = footprints.length === 0;
   for (const definition of ir.definitions) {
+    // the footprints the Setlists' runs are planned with are bound before the first Setlist.
+    if (!bound && definition.kind === "setlist") {
+      blocks.push({ text: `${language === "python" ? "#" : "//"} ${FOOTPRINTS_HEADER}`, authored: false },
+        { text: footprints.map((binding) => footprintBindCall(binding, language)).join("\n"), authored: false });
+      bound = true;
+    }
     const kindLabel = definition.kind === "composer" ? "Composer" : "Setlist";
     const comment = `${language === "python" ? "#" : "//"} ${kindLabel}: ${stringLiteral(definition.name)}`;
     blocks.push({ text: comment, authored: false });
     if (definition.kind === "composer") {
       try {
-        blocks.push({ text: composerDefinitionBlock(definition.path, definition.symbol, language, NO_EFFECTS, ir.commandCalls, ir.sensors, format, namedPaths).text, authored: false });
+        blocks.push({ text: composerDefinitionBlock(definition.path, definition.symbol, language, format.effects ?? NO_EFFECTS, ir.commandCalls, ir.sensors, format, namedPaths).text, authored: false });
       } catch (error) {
         const message = error instanceof PathCheckError ? error.check.message : error instanceof Error ? error.message : String(error);
         refusedPaths.push(sourceIssue("path-source-error", definition.id, "source", `${definition.name}: ${message}`, language));
@@ -1235,7 +1272,7 @@ export function emitAutoCodegenIr(
     )] };
   }
   return { ok: true, value: Object.freeze({
-    language, source, revisionKey: `${ir.semanticRevisionKey}|${language}|wpilib${year}${format.chooser === false ? "|unregistered" : ""}`,
+    language, source, revisionKey: `${ir.semanticRevisionKey}|${language}|wpilib${year}${format.chooser === false ? "|unregistered" : ""}${language === "java" && year === "2027" && format.commands === "v3" ? "|commands3" : ""}`,
     cppMoveOccurrences: Object.freeze(cppMoves), regions: Object.freeze(regions),
   }) };
 }

@@ -1,5 +1,5 @@
 import { coreAuthoring } from "../../planner/coreAuthoring";
-import { isHeadingMarker, type HeadingMarker, type LockKeyMarker, type RotTarget } from "./pathEditorStore";
+import { aimWindowEnd, isHeadingMarker, uid, type HeadingMarker, type LockKeyMarker, type RotTarget } from "./pathEditorStore";
 import { useRobotStore } from "../robot/robotStore";
 
 /** A Rotation Lock freezes the heading from its place on, across waypoints,
@@ -103,6 +103,49 @@ export function lockWarningLeg(message: string): number | null {
     if (Number.isSafeInteger(leg) && leg > 0) return leg;
   }
   return null;
+}
+
+/** the share of leg `afterIndex + 1`'s straight-line length that ends at a
+ *  waypoint inserted at (x, y) after waypoint `afterIndex`: the first half of
+ *  the split leg. Half for a leg of no length. */
+export function insertShare(waypoints: readonly { x: number; y: number }[], afterIndex: number, x: number, y: number): number {
+  const from = waypoints[afterIndex], to = waypoints[afterIndex + 1];
+  if (!from || !to) return 1;
+  const first = Math.hypot(x - from.x, y - from.y), second = Math.hypot(to.x - x, to.y - y);
+  return first + second > 1e-9 ? first / (first + second) : 0.5;
+}
+
+/** where fraction `at` of a leg lands once a waypoint splits the leg at
+ *  `share`: on the first half up to the new waypoint, else on the second. */
+export function splitLegFraction(at: number, share: number): { second: boolean; at: number } {
+  if (at <= share) return { second: false, at: share > 1e-9 ? Math.min(1, at / share) : 0 };
+  return { second: true, at: share < 1 - 1e-9 ? Math.max(0, Math.min(1, (at - share) / (1 - share))) : 1 };
+}
+
+/** rotation markers after a waypoint is inserted after waypoint `afterIndex`,
+ *  splitting leg `afterIndex + 1` at `share` (insertShare). Every marker
+ *  keeps its place on the route: one on the split leg moves to the half it
+ *  falls in, rescaled to that half. An aim's window is the one marker with an
+ *  extent; one that spans the new waypoint becomes two aims at the same
+ *  point, to the new waypoint and on from it, so the robot aims over the same
+ *  stretch. A Lock and its Key are points, and the stretch between them stays
+ *  as each keeps its place. Legs after the split renumber. */
+export function rotTargetsAfterInsert(list: readonly RotTarget[], afterIndex: number, share: number): RotTarget[] {
+  const leg = afterIndex + 1;
+  return list.flatMap((r): RotTarget[] => {
+    if (r.segment > leg) return [{ ...r, segment: r.segment + 1 }];
+    if (r.segment < leg) return [r];
+    const start = splitLegFraction(r.at, share);
+    if (r.kind !== "aim") return [{ ...r, segment: start.second ? leg + 1 : leg, at: start.at }];
+    const end = splitLegFraction(r.until, share);
+    if (!end.second) return [{ ...r, at: start.at, until: aimWindowEnd(start.at, end.at) }];
+    // a window that starts at the new waypoint lies wholly on the second half.
+    if (start.second || start.at >= 1) {
+      const at = start.second ? start.at : 0;
+      return [{ ...r, segment: leg + 1, at, until: aimWindowEnd(at, end.at) }];
+    }
+    return [{ ...r, at: start.at, until: 1 }, { ...r, id: uid("rt"), segment: leg + 1, at: 0, until: aimWindowEnd(0, end.at) }];
+  });
 }
 
 /** rotation targets after deleting waypoint `index` from `waypoints`. A

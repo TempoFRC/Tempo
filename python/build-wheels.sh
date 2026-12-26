@@ -22,8 +22,9 @@
 #
 # Toolchains (overridable through the environment):
 #   FRC_GCC_PATH          roboRIO GCC, default ~/wpilib/2026/roborio/bin/arm-frc2025-linux-gnueabi-gcc
-#   SYSTEMCORE_GCC_PATH   AArch64 GCC, default the one in ~/wpilib/$SYSTEMCORE_BUNDLE/systemcore/bin
-#   SYSTEMCORE_BUNDLE     WPILib 2027 install whose SystemCore GCC is used, default 2027_alpha7
+#   SYSTEMCORE_GCC_PATH   AArch64 GCC, default the one in ~/wpilib/$SYSTEMCORE_BUNDLE
+#   SYSTEMCORE_BUNDLE     WPILib 2027 install whose SystemCore GCC is used, default 2027, or
+#                         2027_alpha7 where 2027 has none
 #   MINGW_GCC_PATH        MinGW-w64 GCC, default x86_64-w64-mingw32-gcc
 #   TEMPO_SKIP_WINDOWS=1  build without the Windows wheel when MinGW is absent
 #
@@ -58,17 +59,20 @@ done
 FRC_GCC="${FRC_GCC_PATH:-$HOME/wpilib/2026/roborio/bin/arm-frc2025-linux-gnueabi-gcc}"
 [ -x "$FRC_GCC" ] || die "roboRIO GCC not found at $FRC_GCC (set FRC_GCC_PATH)"
 
-# the alpha-5 bundle's bookworm sysroot (glibc 2.36) is the oldest SystemCore
-# glibc on offer, so the library asks the least of the robot.
-SYSTEMCORE_BUNDLE="${SYSTEMCORE_BUNDLE:-2027_alpha7}"
+# the default takes the newest install on the machine that has a compiler; a named one is
+# never replaced by another.
+SYSTEMCORE_BUNDLES="${SYSTEMCORE_BUNDLE:-2027 2027_alpha7}"
 SYSTEMCORE_GCC="${SYSTEMCORE_GCC_PATH:-}"
-if [ -z "$SYSTEMCORE_GCC" ]; then
-    for gcc in "$HOME/wpilib/$SYSTEMCORE_BUNDLE"/systemcore/bin/aarch64-*-linux-gnu-gcc; do
+for bundle in $SYSTEMCORE_BUNDLES; do
+    [ -z "$SYSTEMCORE_GCC" ] || break
+    # an alpha install keeps it in systemcore/bin, a beta one in toolchain/<version>/systemcore/bin
+    for gcc in "$HOME/wpilib/$bundle"/toolchain/*/systemcore/bin/aarch64-*-linux-gnu-gcc \
+               "$HOME/wpilib/$bundle"/systemcore/bin/aarch64-*-linux-gnu-gcc; do
         if [ -x "$gcc" ]; then SYSTEMCORE_GCC=$gcc; fi
     done
-fi
+done
 [ -n "$SYSTEMCORE_GCC" ] && [ -x "$SYSTEMCORE_GCC" ] \
-    || die "SystemCore GCC not found in ~/wpilib/$SYSTEMCORE_BUNDLE/systemcore/bin (set SYSTEMCORE_BUNDLE or SYSTEMCORE_GCC_PATH)"
+    || die "SystemCore GCC not found in ~/wpilib: $SYSTEMCORE_BUNDLES (set SYSTEMCORE_BUNDLE or SYSTEMCORE_GCC_PATH)"
 
 MINGW_GCC="${MINGW_GCC_PATH:-x86_64-w64-mingw32-gcc}"
 if [ "${TEMPO_SKIP_WINDOWS:-0}" = 1 ]; then

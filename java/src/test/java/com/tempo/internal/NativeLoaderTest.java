@@ -146,13 +146,16 @@ class NativeLoaderTest {
         Path own = staged(tmp, "-own", true, HOUR_MS);
         Path other = staged(tmp, "-other", true, HOUR_MS);
         Path library = other.resolve(NativeLoader.platformLibraryFileName());
-        Process jvm = new ProcessBuilder(
+        ProcessBuilder builder = new ProcessBuilder(
                     Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                     "-cp", System.getProperty("java.class.path"),
                     LockHolder.class.getName(),
                     other.resolve(NativeLoader.STAGING_LOCK_NAME).toString())
-                .redirectErrorStream(true)
-                .start();
+                .redirectErrorStream(true);
+        // a JVM started with any of these prints a "Picked up" line ahead of "locked"
+        builder.environment().keySet().removeAll(
+                List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"));
+        Process jvm = builder.start();
         try {
             BufferedReader out = new BufferedReader(new InputStreamReader(jvm.getInputStream()));
             assertEquals("locked", out.readLine());

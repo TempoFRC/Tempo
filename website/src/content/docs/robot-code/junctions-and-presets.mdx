@@ -1,6 +1,6 @@
 ---
 title: Speed & arrivals
-description: Set how fast each leg drives and whether the robot stops, pauses or keeps moving at each waypoint.
+description: Control approach speed and whether to stop, pause or drive through a waypoint.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -8,11 +8,11 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-`speed(...)` sets how fast the robot drives to a waypoint, and `arrival(...)` sets whether it
-drives through the waypoint, stops, or stops and pauses.
+Set `speed(...)` before the `to(...)` it affects. Set `arrival(...)` after
+the waypoint where the robot should stop, pause or drive through.
 
-In this route the robot drives to `scoringPose` at `CAREFUL`, stops while `scoreCommand` runs,
-then waits another 0.3 s before leaving. The other legs drive at `FULL`.
+Here the robot approaches `scoringPose` at `CAREFUL`, stops for `scoreCommand`
+and waits another 0.3 s. It drives the other legs at `FULL`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -62,23 +62,20 @@ tempo::Composer::start_at(START)
   </Fragment>
 </CodeTabs>
 
-Put `speed(...)` and `limits(...)` before the `to(...)` they apply to. Put `arrival(...)`
-after the `to(...)` whose waypoint it describes, or before the first `to(...)` to set it for
-every waypoint. All three stay in effect for later legs until you change them. In this route the pause
-would carry over to the station waypoint if it didn't set `Arrival.STOP`.
+Speed, limits and arrival carry over until changed. Put `limits(...)`
+before `to(...)`, like speed. An `arrival(...)` before the first `to(...)`
+sets the initial default. Without `Arrival.STOP` at the station, the robot
+would pause there too.
 
 ## Speed levels
 
-The levels are `FULL`, `CAREFUL`, `HALF` and `CRAWL`, and `FULL` is the default. `HALF` and
-`CRAWL` are 50% and 25% of every `FULL` limit, including the turning limits.
-[Speed levels](/reference/api/segment/#speed-levels) has what `CAREFUL` uses.
-
-If the wheels slip or short legs don't reach their planned speed, try a slower level or lower
-`limits(...)` before raising tracking gains.
+The default is `FULL`. Use `HALF` or `CRAWL` for 50% or 25% of every `FULL`
+limit, including turn limits. [`CAREFUL`](/reference/api/segment/#speed-levels)
+scales the limits separately.
 
 ## Custom limits
 
-`limits(...)` sets a leg's limits as numbers:
+To set the leg's limits directly, call `limits(...)`:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -113,18 +110,10 @@ route.limits(3.5, 4.0, 6.0)
   </Fragment>
 </CodeTabs>
 
-A value above the robot's `Speed.FULL` limit is lowered to it. The centripetal limit sets how
-fast the robot can go around a curve, so lower it if the robot slides sideways in turns. The
-two turning limits are optional. They can only lower the robot's `maxAngularVelocity` and
-`maxAngularAcceleration`, set in
+Values above `Speed.FULL` are capped. If the robot slides sideways in turns,
+lower the centripetal limit. The two optional turn limits can only reduce
+`maxAngularVelocity` and `maxAngularAcceleration` from
 [`LimitsConfigs`](/robot-code/swerve-drive/#angular-limits-and-latency).
-
-These limits bound the plan. While feedback corrects the robot, the command can ask for more
-acceleration and a faster turn than the plan has
-([planning limits and commands](/robot-code/followers/#planning-limits-and-commands)).
-
-`limits(TrajectoryConstraints)` also sets start and end velocities and a cap on how fast the
-modules steer ([TrajectoryConstraints](/reference/api/segment/#trajectoryconstraints)).
 
 ## Arrivals
 
@@ -142,34 +131,22 @@ C++ spells them `Arrival::Through()`, `Arrival::through(f)`, `Arrival::Stop()` a
 
 </LangOnly>
 
-The [Arrival reference](/reference/api/junction/) has the details.
+Use a stop for sharp heading changes or commands that need the robot still.
 
-When Tempo plans the route, it prints a line for each `through` that may change nothing or
-carries no speed. The first kind means the leg before the waypoint is too short to reach the
-carried speed. The second kind can only print where the corner turns 90 degrees or more, and
-it says why the robot stops there:
+When `through` won't carry the requested speed, check the console. A short
+approach may never reach that speed. At a turn of 90 degrees or more, the
+message can also explain why the robot stops:
 
 - the corner reverses the robot's travel
 - the corner is beside a leg with an `aimTarget`, so it isn't rounded
 - rounding it is no faster than stopping there
 - no rounded path clears the field
 
-Stop before a command that needs the robot still, and at a sharp heading change. A `STOP` leg
-ends once the robot would come to rest inside the tolerance, which can be a moment before it's
-still. If a command needs the robot motionless, add a
-[`waitUntil`](/robot-code/hooks-and-triggers/#wait-for-a-mechanism) with a check that reads the
-drivetrain's measured speed.
-
-A [`runAfter`](/robot-code/hooks-and-triggers/#before-leaving-and-after-arriving) command also
-runs when the leg ends outside its tolerance, but not when the leg
-[fails](/robot-code/fail-cases/), for example by `giveUpAfter` or a stall.
-
 ## Arrival tolerance
 
-`arriveWithin` sets how close to the waypoint the robot has to be for one leg to count as
-arrived. Other legs use the tolerance set with
-[`TempoConfig.withTolerance(...)`](/reference/api/tempo-config/#tolerances), which is 5 cm and
-3 degrees unless changed.
+Use `arriveWithin` after `to(...)` to change the tolerance for one leg.
+Other legs use [`TempoConfig.withTolerance(...)`](/reference/api/tempo-config/#tolerances),
+which defaults to 5 cm and 3 degrees.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -198,80 +175,33 @@ route.to(INTAKE_STATION)
   </Fragment>
 </CodeTabs>
 
-<LangOnly langs="java">
-
-Java takes `Distance` and `Angle`.
-
-</LangOnly>
-
-<LangOnly langs="python cpp">
-
-Python and C++ take meters and radians.
-
-</LangOnly>
-
-A robot that stays outside the tolerance settles, stalls or gives up
-([Missed arrivals](/robot-code/fail-cases/#missed-arrivals)).
-
-In a [Setlist](/robot-code/setlists/), the last leg's tolerance is also what the robot's pose
-is compared with before the next route. Outside it, the robot makes a
-[connecting drive](/robot-code/setlists/#between-routes-connecting-drives) to the next route's
-start first.
+If the robot stays outside tolerance, see [Missed arrivals](/robot-code/fail-cases/#missed-arrivals).
 
 <span id="when-legs-join"></span>
 <span id="what-a-corner-actually-does"></span>
 
 ## Which legs share a plan
 
-Consecutive `THROUGH` legs are planned together as one plan. Inside one plan, the speed at a
-waypoint is what the path's shape and the limits allow, capped by a `through(f)` fraction, and
-a sharp corner there is driven slowly. Legs are planned separately when any of these is true:
+Consecutive `THROUGH` legs normally share a plan. The path's shape and
+limits determine the speed through a waypoint. `through(f)` caps that speed.
 
-- the arrival between them is `STOP` or `pause(...)`
-- the first leg has a `runAfter` or a `waitUntil`, or the second a `runBefore`
-  ([hooks](/robot-code/hooks-and-triggers/#before-leaving-and-after-arriving))
-- either leg has one of the [failure calls](/robot-code/fail-cases/) `endWhen`, `giveUpAfter`
-  or `runOnFailure`
-- either leg has a [`stayWithin`](/robot-code/stay-within/), an
-  [`aimTarget`](/robot-code/headings/#aim-at-a-point), an
-  [`arriveWith`](/robot-code/arrive-with/), a
-  [bias](/robot-code/writing-routines/#shape-the-curve-with-a-bias), a
-  [Rotation Lock](/robot-code/headings/#locks-and-keys), its own `arriveWithin` or a
-  [terrain crossing](/robot-code/terrain/)
-- either leg uses a
-  [custom control](/robot-code/followers/#custom-controllers-and-output-filters)
-- the legs have different rotation (for example, a waypoint heading turns the robot on one of
-  them), limits, follower, track width, gains, replanning or extension
+The robot stops between plans even at a `THROUGH` waypoint if:
 
-A `THROUGH` waypoint between two separate plans is still driven through, at the
-[carry speed](/reference/api/junction/#carry-speed).
-
-The robot stops at a `THROUGH` waypoint between two plans in these cases:
-
-- the first leg has a `runAfter`, a `waitUntil` or an `arriveWith`, or the second a `runBefore`
-- either leg has a terrain crossing whose
-  [target has a heading](/robot-code/terrain/#crossing-depth-and-targets)
-- the corner reverses the robot's travel, rounding it is no faster than stopping there, or no
-  rounded path clears the field ([Arrivals](#arrivals))
-
-With limits set higher than the robot reaches, it can't hold the curve through a rounded
-corner, falls off the path and [replans](/concepts/replanning/). Run the
-[calibration routines](/robot-code/calibration/) and plan with the limits they measure.
-
-[`preplanAhead`](/reference/api/planning/#preplanahead) sets how many later plans a route keeps
-planned in the background while it drives. Legs planned together count as one plan.
+- the first leg has `runAfter`, `waitUntil` or `arriveWith`, or the second has `runBefore`
+- either leg crosses terrain with a [target heading](/robot-code/terrain/#crossing-depth-and-targets)
+- the corner [forces a stop](#arrivals)
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="A through arrival still stops the robot" message="[Tempo] arrival(through) carries no speed into leg 3: the corner at leg 2 turns 120 degrees, ..." href="#arrivals">
 
-The line can only print where the corner turns 90 degrees or more, and the rest of it gives the reason the robot stops there. [Arrivals](#arrivals) lists the reasons. Make the corner shallower or accept the stop.
+Make the corner shallower or accept the stop.
 
 </Fail>
 <Fail symptom="A through fraction has no effect" message="[Tempo] arrival(through) may shape nothing at leg 3: leg 2 is ..." href="#arrivals">
 
-The leg before the waypoint is too short to reach the carried speed. Give the leg more room or lower the fraction.
+Give the leg more room or lower the fraction.
 
 </Fail>
 </IfItFails>

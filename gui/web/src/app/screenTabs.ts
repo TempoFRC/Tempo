@@ -75,3 +75,13 @@ export function screenFromHash(hash: string): Screen | null {
   const tab = SCREEN_TABS.find((entry) => `#${entry.value}` === hash);
   return tab ? tabScreen(tab.value) : null;
 }
+
+/**
+ * after a Paths or Autos tab falls back to Home (tabScreen), focuses that
+ * list's New button so the click lands on the control that makes the first one.
+ */
+export function focusTabFallback(tab: ScreenTab, screen: Screen): void {
+  if (screen.view !== "home" || (tab !== "paths" && tab !== "autos")) return;
+  const label = tab === "paths" ? "new path" : "new auto";
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.focus({ focusVisible: true } as FocusOptions));
+}

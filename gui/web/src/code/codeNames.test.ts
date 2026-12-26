@@ -43,6 +43,34 @@ describe("names edited in declarations", () => {
     if (language === "cpp") expect(result.authored).not.toContain("everythingAuto.");
   });
 
+  it.each(LANGUAGES)("renames a %s auto through its Setlist's name and keeps the declaration's name", (language) => {
+    const generated = generateRoutineSource(DEPOT_SWEEP, language, AUTO_LOOKUP);
+    if (!generated.ok) throw new Error(JSON.stringify(generated.issues));
+    const authored = (source: typeof generated.value) => source.regions.find(region => region.kind === "authored")!.text;
+    const typed = authored(generated.value).replace('"Depot Sweep"', '"Two Piece"');
+    expect(typed).not.toBe(authored(generated.value));
+    const context = { current: DEPOT_SWEEP, paths: PATHS, autos: AUTOS, commands: COMMANDS };
+    const result = parseAutoCode(typed, language, context);
+    expect(result).toMatchObject({ ok: true, doc: { ...DEPOT_SWEEP, name: "Two Piece", codeName: S(language, "depotSweep") } });
+    if (!result.ok) return;
+    // the typed code stays, and the renamed auto writes it again.
+    expect(result.authored).toBeUndefined();
+    const again = generateRoutineSource(result.doc, language, AUTO_LOOKUP);
+    expect(again.ok && authored(again.value)).toBe(typed);
+    // a name that gives the same declaration needs no code name.
+    const spaced = parseAutoCode(typed.replace('"Two Piece"', '"Depot  Sweep"'), language, context);
+    expect(spaced).toMatchObject({ ok: true, doc: { name: "Depot  Sweep" } });
+    if (spaced.ok) expect(spaced.doc.codeName).toBeUndefined();
+  });
+
+  it.each(LANGUAGES)("refuses a blank %s Setlist name and keeps the auto's", (language) => {
+    const generated = generateRoutineSource(DEPOT_SWEEP, language, AUTO_LOOKUP);
+    if (!generated.ok) throw new Error(JSON.stringify(generated.issues));
+    const typed = generated.value.regions.find(region => region.kind === "authored")!.text.replace('"Depot Sweep"', '" "');
+    const result = parseAutoCode(typed, language, { current: DEPOT_SWEEP, paths: PATHS, autos: AUTOS, commands: COMMANDS });
+    expect(result).toMatchObject({ ok: false, line: 0, message: "The auto's name can't be empty. Name it between the quotes." });
+  });
+
   it.each(LANGUAGES)("rejects reserved %s names and callback collisions while retaining the document", (language) => {
     for (const name of ["class", "Composer", "bad__name", "intake", "a".repeat(129)]) {
       const source = generatePathSource(FEATURED, language, EFFECTS).source;

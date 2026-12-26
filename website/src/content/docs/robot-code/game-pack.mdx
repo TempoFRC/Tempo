@@ -1,22 +1,25 @@
 ---
 title: Create a game pack
-description: Write the field file Tempo plans on, check it in Tempo's GUI and install it in the deploy folder.
+description: Write a field file, check clearance in the GUI and install it on the robot.
 ---
 
 import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-You can write your own [game pack](/concepts/game-packs/) as a TOML file. The robot and
-Tempo's GUI have to load the same file. Every key is in the
-[Game pack TOML reference](/reference/formats/game-pack-toml/).
+Start with a copy of the REEFSCAPE 2025 TOML below. Load the same
+[game pack](/concepts/game-packs/) in the GUI and on the robot.
 
 <span id="complete-teaching-pack"></span>
 
 ## The REEFSCAPE 2025 pack
 
-The guides use this pack. It's bundled as `GamePacks.REEFSCAPE_2025` but it isn't the
-default, so a robot that uses it has to pick it in code or install this file.
+For the unmodified examples, [select the bundled pack](/concepts/game-packs/#how-the-robot-finds-it)
+(`GamePacks.REEFSCAPE_2025`) or install this file. It isn't the default.
+
+This file measures from the blue corner, as WPILib 2026 and the 2027 alphas do.
+WPILib 2027 beta 1 [measures from the field center](/getting-started/wpilib-years/#field-coordinates),
+so on beta 1 select the bundled pack, which matches your WPILib.
 
 ```toml
 [meta]
@@ -49,11 +52,9 @@ rotationDeg = 0
 
 <span id="walkthrough-the-2025-field"></span>
 
-All values are in meters (`meters = inches * 0.0254`). `bargePost` has `mirror = false`
-because its red copy would land in the same place.
+Use meters for distances (`meters = inches * 0.0254`).
 
-The snippets below show only the keys being described, so they only load as part of a
-complete pack.
+The remaining TOML blocks are fragments. Add them to a complete pack.
 
 ## Field coordinates
 
@@ -61,19 +62,20 @@ complete pack.
 [field]
 lengthM = 17.548
 widthM = 8.052
-origin = "alwaysBlue"     # or "fieldCenter"
+origin = "alwaysBlue"     # "fieldCenter" on WPILib 2027 beta 1 and later
 fieldCenterM = [8.774, 4.026]   # optional: exactly half of lengthM and widthM
 ```
 
-With `alwaysBlue`, `(0, 0)` is the blue alliance corner. With `fieldCenter`, it's the middle
-of the field.
+The origin `(0, 0)` is the blue alliance corner for `alwaysBlue` and
+the middle of the field for `fieldCenter`. Use
+[the one your WPILib measures from](/getting-started/wpilib-years/#field-coordinates).
 
-`fieldCenterM` is the point red elements are mirrored about, and you can leave it out. If you
-set it with `alwaysBlue`, set it to half of `lengthM` and half of `widthM` without rounding. A
-rounded value can push a mirrored element that touches the wall out of bounds.
+Leave `fieldCenterM` out unless you need to set the mirror point. For
+`alwaysBlue`, use half of `lengthM` and `widthM` without rounding. Rounding
+can put a mirrored element beyond the wall.
 
-Changing `origin` doesn't translate the coordinates in the file. Translate every obstacle,
-region and pose with it, and your odometry too.
+Changing `origin` doesn't move any coordinates. Translate the obstacles,
+terrain, regions, poses and odometry into the new frame.
 
 ## Obstacles
 
@@ -87,12 +89,11 @@ diameterM = 1.663     # across the flats
 rotationDeg = 0       # one vertex points along +Y
 ```
 
-Obstacles are the permanent structures the planner routes around, so leave game pieces out. The
-field walls don't need an obstacle because routes are kept inside the field bounds.
+List permanent structures, not game pieces. The planner already keeps the
+robot inside the field walls.
 
-The shapes are `rectangle`, `cRectangle`, `circle` and `polygon`. A polygon is either regular,
-like the reef, or a list of `verticesM` in order around the boundary. Their keys and limits
-are in [Shapes](/reference/formats/game-pack-toml/#shapes).
+Use `rectangle`, `cRectangle`, `circle` or `polygon`. For a polygon, specify
+a regular shape like the reef or list `verticesM` in order around the boundary.
 
 ## Terrain
 
@@ -104,9 +105,8 @@ minM = [3.96, 4.63]
 maxM = [5.18, 6.48]
 ```
 
-Terrain is something the robot can drive over, like a bump or a ramp. Routes go around it
-unless a leg crosses it with `cross(Terrain.named(id))` or starts or ends inside it
-([Terrain crossings](/robot-code/terrain/)).
+Routes avoid a bump or ramp unless a leg starts or ends on it or calls
+[`cross(Terrain.named(id))`](/robot-code/terrain/).
 
 ## Regions and avoid zones
 
@@ -123,9 +123,8 @@ enabled = true          # default; false starts it switched off
 A region without an `effect` is a named area for conditions and
 [`stayWithin`](/robot-code/stay-within/).
 
-A region with `effect = "avoid"` is an avoid zone. Routes stay out of it unless they call
-`ignore(Zone.named(id))`. With `enabled = false` it starts off, and only a route that calls
-`allow(Zone.named(id))` plans around it.
+Set `effect = "avoid"` to block routes unless they call `ignore(Zone.named(id))`.
+With `enabled = false`, only routes that call `allow(Zone.named(id))` avoid it.
 
 ## Symmetry
 
@@ -144,48 +143,47 @@ id = "centerStructure"
 alliance = "neutral"      # belongs to neither alliance, kept once
 ```
 
-Every element is `"blue"` unless it sets `alliance` to `"red"` or `"neutral"`. You write the
-blue and neutral elements, and `symmetry` sets how the red copies of the blue ones are made.
-Each red copy keeps its id, so a condition on a region, like `inside(id)`, matches either
-copy.
+By default, elements are blue. `symmetry` generates their red copies unless
+`mirror = false`. Set `alliance` to `"neutral"` for a shared element or
+`"red"` for a red one. Copies share an id, so `inside(id)` matches either.
 
 <span id="test-your-pack"></span>
 
 ## Validate and install the pack
 
-1. Open **Field** in [Tempo's GUI](/gui/game-packs/), click **Import**, paste the TOML and click
-   **Import** in the dialog.
-2. Click **Use this pack**, then draw paths near the structures and check the clearance.
-3. Save the file as <LangOnly langs="java cpp" inline>`src/main/deploy/tempo/game.toml`.</LangOnly><LangOnly langs="python" inline>`deploy/tempo/game.toml`
-   next to `robot.py`.</LangOnly> In the desktop app, the Field screen can
-   [copy it into the connected robot project](/gui/game-packs/#sending-a-pack-to-the-robot).
-4. Run an auto in simulation and compare the planned path with the robot's pose in
-   [AdvantageScope](/robot-code/advantagescope/).
+A [pack selected in code](/concepts/game-packs/#how-the-robot-finds-it)
+overrides the deploy file. Remove that selection before testing a custom pack.
 
-The robot loads the deploy file at startup with no loading code, unless a pack is picked in
-code ([How the robot finds it](/concepts/game-packs/#how-the-robot-finds-it)).
+1. Open **Field** in [Tempo's GUI](/gui/game-packs/), click **Import**,
+   paste the TOML and click **Import** again.
+2. Click **Use this pack**. Draw paths near the structures and check clearance.
+3. [Copy the active field](/gui/game-packs/#sending-a-pack-to-the-robot) or
+   save it as <LangOnly langs="java cpp" inline>`src/main/deploy/tempo/game.toml`.</LangOnly><LangOnly langs="python" inline>`deploy/tempo/game.toml`,
+   with `deploy` next to `robot.py`.</LangOnly>
+4. Simulate an auto and compare its planned path with the robot's pose in
+   [AdvantageScope](/robot-code/advantagescope/).
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="Shapes are too big or in the wrong place" href="#field-coordinates">
 
-Inches were left unconverted, or X and Y are swapped. Coordinates are meters, and X is the field length.
+Check for unconverted inches or swapped coordinates. X runs along the field's length.
 
 </Fail>
 <Fail symptom="A mirrored element is out of bounds" message="shape '{id}' extends outside field bounds (valid x=[{range}] y=[{range}]; shape aabb min=({point}), max=({point}))" href="#field-coordinates">
 
-`fieldCenterM` was rounded and the element touches the wall. Leave `fieldCenterM` out, or set it to half of `lengthM` and `widthM` without rounding.
+Check `fieldCenterM`. Omit it or use half of `lengthM` and `widthM` without rounding.
 
 </Fail>
 <Fail symptom="A polygon is rejected" message="polygon outline must be simple: distinct vertices, non-zero area, and no two non-adjacent edges crossing or touching" href="#obstacles">
 
-Remove repeated vertices and list the vertices in order around the boundary so no edges cross.
+Remove repeated vertices and list them in boundary order without crossing edges.
 
 </Fail>
 <Fail symptom="A custom game pack won't load" href="/troubleshooting/#a-custom-game-pack-wont-load">
 
-The parser error names the problem, including a misspelled key. Check the pack against [Game pack TOML](/reference/formats/game-pack-toml/).
+Compare the key named in the error with [Game pack TOML](/reference/formats/game-pack-toml/).
 
 </Fail>
 </IfItFails>

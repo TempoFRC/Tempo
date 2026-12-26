@@ -1,3 +1,4 @@
+import { describe, it } from "vitest";
 import { packName, renameToml, newPackToml, packView, clearPackViewCache } from "./packDoc";
 
 beforeEach(() => clearPackViewCache());
@@ -49,4 +50,23 @@ test("a document that does not parse views as null rather than throwing", () => 
 test("the same text views to the same object, so re-renders do not re-parse", () => {
   const toml = newPackToml("Cached");
   expect(packView(toml)).toBe(packView(toml));
+});
+
+describe("a [meta] name written as a quoted key or a literal string", () => {
+  const field = '\n[field]\nlengthM = 16.0\nwidthM = 8.0\norigin = "alwaysBlue"\nsymmetry = "rotational"\n';
+  it.each([
+    ['"name" = "Practice"', "Practice"],
+    ["'name' = \"Practice\"", "Practice"],
+    ["name = 'Practice'", "Practice"],
+    ["name = 'C:\\fields\\practice'", "C:\\fields\\practice"],
+  ])("reads %s", (line, name) => {
+    expect(packName(`[meta]\n${line}\nyear = 2026\nversion = 1\n${field}`)).toBe(name);
+  });
+
+  it.each(['"name" = "Practice"', "name = 'Practice'", "'name' = 'Practice' # the practice field"])("renames %s in place, with one name key", (line) => {
+    const renamed = renameToml(`[meta]\n${line}\nyear = 2026\nversion = 1\n${field}`, "Week 1");
+    expect(renamed.match(/name/g)).toHaveLength(1);
+    expect(packName(renamed)).toBe("Week 1");
+    expect(packView(renamed)?.name).toBe("Week 1");
+  });
 });

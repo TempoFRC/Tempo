@@ -1,18 +1,18 @@
 ---
 title: Condition
 description: A moment along a leg or a state the robot is in, for hooks, aims and Setlist branches.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-A `Condition` says when a hook or an aim starts. A moment happens once, like
-the robot passing a point on the leg. A state is true or false on every loop,
-like the robot being inside a region. The guide is
-[Conditions](/robot-code/conditions/).
+Use `run` for a command that starts once and `runWhile` for one that runs
+while a [condition](/robot-code/conditions/) holds. Here `progress(0.25)`
+counts distance along the leg and `matchTime` counts seconds from the
+start of the auto.
 
-This example uses the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack):
+The coordinates use the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -113,9 +113,21 @@ Python takes plain numbers for every distance and time, in meters and seconds.
 | `check` | `BooleanSupplier` | zero-argument callable | `std::function<bool()>` |
 
 When a leg arrives, it fires every `progress`, `remaining` and `passed` trigger
-it hasn't fired yet, so a `remaining` distance shorter than where the robot stops
-fires then. If an [`arriveWith`](/robot-code/arrive-with/) command ends a leg
-before the robot has driven a crossing with a target on that leg, none of them fire.
+it hasn't fired yet in the order they were written, before `runAfter`, so a `remaining`
+distance shorter than where the robot stops fires then.
+
+If the drive ends without arriving, its unreached positions don't fire and they don't carry
+over to the next waypoint. That covers `giveUpAfter`, `endWhen`, a
+[stall](/reference/api/composer/#stalls) and a
+[missed arrival](/reference/api/tempo-auto/#missed-arrivals).
+
+When an [`arriveWith`](/robot-code/arrive-with/) command ends, any
+[position triggers](/robot-code/conditions/#position-triggers-and-arrival) on the leg that
+haven't fired yet fire in the order they were declared. Then the waypoint's `runAfter`
+commands run. If the leg still has a
+[crossing with a target](/robot-code/terrain/#crossing-depth-and-targets) the command didn't
+drive, the leg has [failed](/robot-code/fail-cases/). Those triggers don't fire, `runAfter`
+is skipped and `runOnFailure` runs.
 
 `passed` is measured along the leg's straight line, so an element off to the
 side counts too. When that point on the line is within twice the arrival
@@ -129,8 +141,7 @@ Tempo prints a warning for it while the route warms up or as it starts:
 `near` points mirror with the route for the other alliance, the same as
 waypoints. `entered`, `exited` and `inside` take a `[[regions]]` entry of the
 loaded pack that has no `effect`. A blue region's red copy has the same id, and
-the robot is inside the region when it is inside either copy. Giving them an avoid
-zone's id (`effect = "avoid"`) throws, and `passed` takes any element.
+the robot is inside the region when it is inside either copy.
 
 ## Combinators
 
@@ -148,14 +159,14 @@ Java and Python also take a check in place of `b`, as in
 <LangOnly langs="python">
 
 Python raises `TypeError` when the `and`, `or` or `not` keyword is used on a
-`Condition`, so use `&`, `|` and `~`.
+`Condition` or one is tested in an `if`, so use `&`, `|` and `~`.
 
 </LangOnly>
 
 There's a limit of 64 checks per loop. On each leg, the route's distinct `when`
 checks plus that leg's run triggers can't pass 64, and neither can the `when`
 checks plus that leg's aims. A route over the limit fails to [freeze](/reference/api/composer/#freeze-and-errors). One check object
-counts once however many conditions read it, so pass the same object to each of them, or
+counts once, so pass the same object to each condition, or
 combine several checks into one lambda.
 
 ## Accepted by
@@ -163,7 +174,7 @@ combine several checks into one lambda.
 | Method | Takes | Fires |
 |---|---|---|
 | `Composer.run(condition, cmd)` | Every factory but `always`, and combinations | Once, the first time it holds on the leg. `matchTime` fires on any leg until the route ends |
-| `Composer.runWhile(condition, cmd)` | States | Each time the state comes to hold, from this leg until the route ends, and the command is interrupted each time it stops holding |
+| `Composer.runWhile(condition, cmd)` | States | Each time the state comes to hold, from this leg until the route ends, and the command is interrupted each time it stops holding. If the command finishes while the condition still holds, or another hook interrupts it, it only starts again the next time the condition goes from false to true |
 | `Composer.aimTarget(condition, target)` | `passed`, `entered`, `exited`, `inside`, `near`, `when`, `always`, combinations | A state aims while it holds, and a moment aims from its event to the end of the leg |
 | `run(condition, cmd)` on a Setlist `drive`, before [`.at(n)`](/reference/api/setlist/#commands-for-one-run-of-a-path) | `progress`, `matchTime`, `when`, `inside`, `near`, combinations | Once, while the run drives |
 | The same `run(condition, cmd)` after `.at(n)` | Everything `Composer.run` takes | Once, on the drive to waypoint `n` |

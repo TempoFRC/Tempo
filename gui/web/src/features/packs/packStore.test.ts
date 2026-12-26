@@ -1,4 +1,7 @@
-import { beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { wasmPackageDir } from "../../test/paths";
 import {
   BUILTIN_FIELD_IMAGE_2026, DEFAULT_ACTIVE_PACK_ID, ensureShapeUids, fieldImageSourceIssue,
   newShapeUid, packDocFromGamePack, packDocName, selectActivePack, usePackStore, type GamePack, type PackShape,
@@ -282,5 +285,34 @@ describe("a corrected builtin pack reaches an install that already has the old o
     usePackStore.setState(usePackStore.getInitialState(), true);
     await usePackStore.getState().hydrate();
     expect(usePackStore.getState().packs["pack-mine"].toml).toBe(OLD);
+  });
+});
+
+describe("a pack written with quoted keys, literal strings and type", () => {
+  let parseCore: (toml: string) => string;
+  beforeAll(async () => {
+    const generated = await import("@pkg/wasm.js");
+    generated.initSync({ module: readFileSync(resolve(wasmPackageDir, "wasm_bg.wasm")) });
+    parseCore = generated.parse_pack;
+  });
+  const AUTHORED = `[meta]\n"name" = 'Practice'\nyear = 2026\nversion = 1\n'fieldImage' = '/fields/practice.png'\n\n[field]\n"lengthIn" = 651.22\nwidthM = 8.069\norigin = 'alwaysBlue'\nsymmetry = "rotational"\n\n[[obstacles]]\n'id' = 'post'\ntype = 'circle'\n"centerIn" = [100, 100]\n'radiusIn' = 10\n`;
+
+  it("keeps it loadable by the core through import, rename, duplicate and the copy for the robot", () => {
+    const store = usePackStore.getState();
+    const imported = store.addPackToml(AUTHORED);
+    expect(packDocName(imported)).toBe("Practice");
+    store.setActivePack(imported.id);
+    const loads = (toml: string) => JSON.parse(parseCore(toml)).shapes.map((shape: { id: string }) => shape.id);
+    expect(loads(usePackStore.getState().getActivePackToml()!)).toEqual(["post", "post"]);
+    store.renamePack(imported.id, "Week 1");
+    const renamed = usePackStore.getState().packs[imported.id];
+    expect(packDocName(renamed)).toBe("Week 1");
+    expect(renamed.toml.match(/name/g)).toHaveLength(1);
+    expect(loads(usePackStore.getState().getActivePackToml()!)).toEqual(["post", "post"]);
+    const copy = usePackStore.getState().duplicatePack(renamed, "Week 2");
+    expect(packDocName(copy)).toBe("Week 2");
+    expect(packView(copy.toml)?.shapes.map((shape) => shape.geom)).toEqual([{ kind: "circle", centerM: [2.54, 2.54], radiusM: 0.254 }]);
+    usePackStore.getState().setActivePack(copy.id);
+    expect(loads(usePackStore.getState().getActivePackToml()!)).toEqual(["post", "post"]);
   });
 });

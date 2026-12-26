@@ -42,6 +42,7 @@ const resultFields = ["passed", "planning", "error", "feedback"] as const;
 
 interface RuntimeState {
   lesson: Lesson | null;
+  finishedLesson: Lesson | null;
   record: LessonRecord | null;
   planning: boolean;
   passed: boolean;
@@ -51,7 +52,7 @@ interface RuntimeState {
   mount: number;
 }
 export class TutorialRuntime {
-  readonly state = createStore<RuntimeState>(() => ({ lesson: null, record: null, planning: false, passed: false,
+  readonly state = createStore<RuntimeState>(() => ({ lesson: null, finishedLesson: null, record: null, planning: false, passed: false,
     feedback: "", error: null, sessionOnly: false, mount: 0 }));
   private unsubscribers: (() => void)[] = [];
   private readonly stopProgress: () => void;
@@ -136,7 +137,7 @@ export class TutorialRuntime {
     if (!this.starts.some((item) => item.id === record.stepId)) this.starts.push({ id: record.stepId, snapshot: this.snapshot() });
     this.stamp = currentEditorPlanStamp();
     this.workspaceStamp = practiceStamp();
-    this.state.setState({ lesson, record, passed: false, error: null, feedback: "Preparing the route…", planning: true, mount: this.state.getState().mount + 1 });
+    this.state.setState({ lesson, finishedLesson: null, record, passed: false, error: null, feedback: "Preparing the route…", planning: true, mount: this.state.getState().mount + 1 });
     this.progress.value.location = lesson.id;
     this.persist();
     if (!this.state.getState().record) return;
@@ -319,7 +320,7 @@ export class TutorialRuntime {
     if (next) this.starts.push({ id: next.id, snapshot: this.snapshot() });
     this.persist();
     if (next) this.evaluate();
-    else this.picker();
+    else this.picker(!skip && attemptCompleted(lesson, { ...record, checkpoints }) ? lesson : null);
   }
 
   back(): void {
@@ -374,12 +375,12 @@ export class TutorialRuntime {
     useEditorStore.getState().setPlaying(false);
     useAutoEditorStore.getState().setPlaying(false);
   }
-  picker(): void {
+  picker(finishedLesson: Lesson | null = null): void {
     flushCodeBuffers(); this.persist(); this.stop();
     void endPracticeProject();
     this.progress.value.location = null;
     this.progress.save();
-    this.state.setState({ lesson: null, record: null, passed: false, planning: false, error: null });
+    this.state.setState({ lesson: null, finishedLesson, record: null, passed: false, planning: false, error: null });
   }
   dispose(): void { flushCodeBuffers(); this.persist(); this.stopProgress(); this.stopSignals(); this.stopStep(); this.stop(); void endPracticeProject(); }
 }

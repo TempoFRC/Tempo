@@ -1,16 +1,14 @@
 # Path planning
 
-The core finds a collision-free path through a game pack and shapes it into a smooth
-curve. The sections below go through the visibility graph, the search, the spline, the
-clearance the planner prefers, the contact check and how a path threads a terrain
-crossing. This page is part of [Core modules](architecture.md).
+The [Rust core](architecture.md) builds a visibility graph around obstacles
+in the game pack. It searches that graph for a clear path, fits a spline
+and checks the robot's footprint along the curve.
 
 ## `visibility_graph`: Graph construction
 
-The module builds a graph from the start and end nodes and the nodes placed around each
-obstacle, and joins every pair whose straight edge keeps the robot clear.
+Join two nodes when the robot can travel along the straight edge between
+them without hitting an obstacle.
 
-Construction:
 1. Add start and end as nodes 0 and 1.
 2. Add each obstacle corner's miter node at the corner radius (`robot_radius_m`, or
    the swept outline's circumradius). Polygon corners are read counter-clockwise
@@ -186,13 +184,14 @@ Construction:
    Point-mode builds skip, unswept, the edges of a corner
    node that stands inside another obstacle's radius band.
 
-Two sets of nodes go beyond these, the second built only when a graph with the first
-finds no route. A plan whose start or goal is parked against an obstacle it does not
-stand inside, or stands where the field bounds let no corner node stand, builds with
-the first set from the start (`PlanSweep::needs_own_nodes`), because corners alone could
-route
-it the long way round where those nodes give a shorter route. Every other plan builds
-its corners first and adds the first set only when they find no route.
+### Extra nodes for narrow gaps and contact
+
+When corner nodes alone give no route, try two more sets of nodes in
+order. Build the second set only if the first fails. Start with the first
+set already included when either endpoint touches an obstacle without
+standing inside it, or when field bounds leave no room for a corner node
+(`PlanSweep::needs_own_nodes`). In those cases, corners alone can force
+a longer route.
 
 1. Arc, wall-band and slide-out nodes. A convex corner that lost a node in step 3, or
    whose node would already put the robot into another obstacle, gets the usable nodes
@@ -308,6 +307,8 @@ bakes them into the entry. An endpoint row to a corner swept in an earlier build
 plan is not
 swept again.
 
+### Edge tests for outlines and points
+
 A held or rotating outline's edge test builds the convex hull of the outline placed
 at both ends and runs `polygon_intersects_shape` against each obstacle the swept box
 reaches, and a spline certificate does the same at a Bezier interval's four controls.
@@ -388,6 +389,8 @@ replanner construction paths.
 4. Run `smooth_path()`, which drops a waypoint when its neighbors have clear LOS.
 5. Return `PlannedPath { waypoints, total_distance_m }` or `None`.
 
+### Plan and preview caches
+
 The plan cache keeps more than corner graphs, each served only where the computation
 it stands for gives the same bits, so a plan served from it is the plan computed in
 full:
@@ -455,6 +458,8 @@ unbaked at the place a bake would hold, and a lookup that matches it within the 
 tolerance bakes it from the first plan's key. Plans with a parked end, and first plans
 that find no route, bake as in any cache. Robot-side caches bake on the first plan.
 
+### Early rejection and no-route cases
+
 A key's barriers settle many plans that find no route before any search
 (`Barriers`). Each convex part of every obstacle, read by its authored outline, is a
 blocker, and its region is the centers that put a body inside every body the plans
@@ -495,7 +500,7 @@ robot center across the obstacle's outline, which every edge test refuses. On th
 seeded turning legs of `turning_leg_plan_time` (2026-10-16, no cache) these answer 208
 of the 228 legs with no route before any retry and 15 more before the contact retry.
 
-Returns `None` when start or end is inside a physical obstacle, when fewer than
+`find_path` returns `None` when start or end is inside a physical obstacle, when fewer than
 2 waypoints remain, or when no path exists. Terrain containing the start or end
 is crossable for that plan, allowing a robot standing on a bump to drive off it.
 Such a plan reads a key of its own, with that terrain dropped from its hard set, and a
@@ -606,7 +611,10 @@ simulated drivetrain lags and accelerations (2026-10-27). Every plan made on the
 still takes its
 exit-speed retry. Junction negotiation's pass window grows by
 `BIAS_SHRINKS + 2` per bias stage, so a junction whose bias and blend both fail
-still settles. The routed preview reports the reach each bias was planned with, by
+still settles. Two waypoints whose speeds each hold the other's down settle in shrinking
+steps, so from the third fall in a round each step is doubled, and once the window is
+spent the passes go on until the junctions stopped by it are planned. The routed preview
+reports the reach each bias was planned with, by
 waypoint the shorter side's (`PreviewPlan::take_bias_reaches`) and two to a
 waypoint, arriving then leaving (`take_bias_side_reaches`), and why, in plain
 words (`take_bias_reasons`, `take_bias_side_reasons`, `bias_rejection_words`).
@@ -646,6 +654,67 @@ knot speed caps and waypoint times read in place of a multiple of 50.
 The `s` parameter is the polynomial segment index plus a fraction, so `s = 1.5` is
 halfway through the second segment regardless of that segment's length, and the
 trajectory builder converts to arc length.
+
+## `shape`: The fastest curve through a route's waypoints
+
+The spline fit draws one tangent for each waypoint from its neighbors, and the tangent
+decides how tight the corner is and so how fast the robot can take it. `shape.rs`
+searches the tangents instead. At each waypoint the robot drives through it moves one
+direction, one length for the leg arriving and one for the leg leaving, and at a corner
+the planner put beside an obstacle the point itself, for the least time under each leg's
+speed, acceleration and centripetal limits. A run longer than `LONG_RUN_M` between two
+such corners takes a free point halfway. The authored waypoints never move.
+
+The time is a two-pass velocity profile over `SAMPLES` (10) points a leg. The same pass run
+backward gives the gradient in every tangent at once, so a step costs about two profiles
+however many waypoints the route has. The descent is a bounded BFGS (`MAX_STEPS` steps of
+at most `MAX_TRIES` profiles) that ends once two steps in a row gain less than
+`LEAST_GAIN`, so it does the same work for the same route every time and allocates nothing
+per step. A tangent stays between `SHORTEST_TANGENT` and `LONGEST_TANGENT` chords.
+
+`Around` holds what the curve keeps clear of: the obstacles near each leg's planned way
+and the field walls, each kept as far as the robot reaches, or as far as the planned way
+itself runs where that is nearer. Coming closer is a penalty on the time
+(`NEARNESS_COST`), and the search runs again with a wider margin, up to `MAX_SEARCHES`
+times, where the finished curve still came too near. The preferred gap
+(`obstacle_margin_m`) is a softer penalty (`GAP_COST`), so the curve gives up time for
+the gap and gives up the gap where there is no room for it. That gap is kept from where
+the robot runs, not from the curve: a robot lags the drawn path wide of a turn, so the
+outside of a turn is measured `WIDE_OF_TURN_S2` times the turning acceleration further
+out, counting at most `MOST_TURNING_MPS2` of it. Both cost by the meter driven, so a way
+costs the same however many legs it is split into. Around an obstacle a shaped curve can
+so take longer than the stock fit, which passes nearer. The search only proposes a
+shape. The fit through it passes the same clearance certificates, profile and heading
+checks as any plan, and a shape that fails one is dropped for the stock fit.
+
+`shape_routes` in `auto_runtime.rs` runs the search while the junctions are negotiated,
+on a worker, over each run of smooth legs the robot drives through without a stop,
+across the planning groups between them. A run ends at a stop and at a leg that is
+straight, biased, crosses terrain, follows a differential drive or has no route. The
+tangents reach the plans as `ReplannerConfig::curve`, so a replan from the middle of a
+leg keeps those of the waypoints still ahead and only its first tangent, which follows
+the robot's motion, is new. A robot handed a leg a loop past its waypoint gets the rest
+of the leg's own curve, and one that starts between two of the shape's added points goes
+on to the next of them (`curve_through`). A leg that a plan bends off the shape this way
+is dropped for the stock fit where it comes to a point the robot would have to stop at.
+A shape can also turn back inside a leg by itself, where that is the way to go: its run
+is always planned on the stock fit too, and the faster of the two is kept. A run around
+an obstacle whose shaped plans take longer than the search expects by `SLOW_SHAPE` is
+also planned on the stock fit, and keeps the faster of the two. Where one waypoint gives
+up its place on the shape, the leg after it still ends on the shape's tangent, as its
+junction was negotiated.
+`PlanReuse` keeps each search's answer beside the plans, so a route prepared again on the
+same pack searches nothing. Route JSON `config.fastestCurves: false` turns the search off,
+and every curve is then the stock fit.
+
+`cargo run --release -p tempo-core --example gap_bench -- cases.json out.json` plans and
+drives a file of routes with the search and without it, for comparing against an offline
+optimizer's times on the same routes. On 2026-12-22, over 40 routes with no obstacles
+against Choreo 2026.0.3 under the same limits, the stock fit's plans took a median 7.0%
+longer holding a heading and 4.3% longer turning, and the shaped ones 0.6% and 0.7% longer.
+With posts beside the same routes and no preferred gap, as Choreo plans them, the stock fit
+took 9.4% and 7.8% longer and the shaped curves 1.2% and 1.1%. With the default 10 cm gap,
+which Choreo does not keep, the shaped curves took 1.8% longer than Choreo's both ways.
 
 ## Preferred obstacle clearance
 
@@ -762,6 +831,8 @@ interval with an end in the run of samples in contact around such a point is
 left out, where the graph's parked-end rules govern it. A leg that starts where
 the leg before it ended inside a wall owns that contact the same way.
 
+### Fallbacks after a contact check
+
 A plan that enters something gives way, in order (`Replanner::kept_out`):
 
 1. The same plan with each turn that enters something moved to where the disk
@@ -786,8 +857,7 @@ A plan that enters something gives way, in order (`Replanner::kept_out`):
 4. The leg planned for its body grown by 1 cm, then 3 cm
    (`CONTACT_FALLBACK_MARGINS_M`).
 
-A leg whose plans all enter something has no route, and the runtime treats it
-as any leg without one.
+If every candidate enters an obstacle, the runtime reports no route.
 
 A leg facing its travel under an angular acceleration limit, which every
 binding writes (`outputAngularAccelerationRadS2`), leads and trails its travel
@@ -835,8 +905,15 @@ that plan and of the two plans tried after it, which start at the same pose. A
 keyed leg entered shedding a residual turn rate
 (`Replanner::sheds_only_a_residual_rate`) that finds no route plans as the same
 leg from rest does, under the same checks
-(`Replanner::plan_residual_rate_from_rest`). A plan with a route takes neither
-fallback. A cache that keeps plans keeps each fallback's result under a key
+(`Replanner::plan_residual_rate_from_rest`). Any leg entered turning at a
+standstill under an angular acceleration limit that still finds no route, or
+whose plan takes far longer than its length asks and longer than this one,
+plans from rest (`Replanner::plan_once_the_turn_is_shed`): a turn one loop
+removes (`RESIDUAL_TURN_S`) is left to the follower's heading feedback, and a
+larger one is put in front of the plan as the robot's own turn where it
+stands (`Trajectory::prepend_stationary_turn`), where the turning
+certificate passes it. Any other plan with a route takes none of
+these fallbacks. A cache that keeps plans keeps each fallback's result under a key
 naming the fallback (`PlanKey::of_fallback`), so the same inputs plan it once. On the
 `leg_plan_time.rs` corpus with a 9.42 rad/s cap and
 12.57 rad/s^2 (2026-11-04), 538 of its 5,760 legs are skipped with the

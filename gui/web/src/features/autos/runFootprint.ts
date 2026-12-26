@@ -6,7 +6,8 @@
 // no footprint keeps the legs the robot plans for the path (plannedLegExtensions)
 // and drives the path's own plan.
 import type { PathProject } from "../../workspace/projectStore";
-import type { NamedCommandLookup } from "../bindings/commandLookup";
+import type { CommandCodeLanguage, NamedCommandLookup, NamedCommandLookupEntry } from "../bindings/commandLookup";
+import { commandAlias } from "../bindings/cppNames";
 import { plannedLegExtensions, runLegExtensions, type EffectMap, type RunEffectCommand } from "../bindings/extensionResolve";
 import type { RobotExtensionSpec, Waypoint } from "../paths/pathEditorStore";
 import { legNumber, type RunPath } from "./runCommands";
@@ -27,6 +28,9 @@ export function runEffects(entries: readonly RunCommand[], path: RunPath, lookup
   });
 }
 
+/** the phases of a run's own commands footprint inference reads. */
+export const RUN_EFFECT_PHASES: ReadonlySet<string> = new Set(["before", "during", "at", "after"]);
+
 /** whether any of `run` changes the footprint. */
 const changes = (run: readonly RunEffectCommand[], effects: EffectMap) => run.some((command) => effects.has(command.name.trim()));
 
@@ -37,9 +41,69 @@ const changes = (run: readonly RunEffectCommand[], effects: EffectMap) => run.so
  */
 export function runLegs(step: RunStep, paths: Readonly<Record<string, PathProject>>, lookup: NamedCommandLookup, effects: EffectMap): Legs | null {
   const path = paths[runPathId(step)];
-  if (!path) return null;
-  const run = runEffects(step.commands ?? [], path, lookup);
+  return path ? legsOn(step.commands ?? [], path, lookup, effects) : null;
+}
+
+/** what `commands` leave each leg of `path`; null when they change no footprint. */
+function legsOn(commands: readonly RunCommand[], path: RunPath, lookup: NamedCommandLookup, effects: EffectMap): Legs | null {
+  const run = runEffects(commands, path, lookup);
   return changes(run, effects) ? runLegExtensions(path.waypoints as Waypoint[], effects, run) : null;
+}
+
+/**
+ * the Library commands an auto states the footprint of for one of its drives:
+ * each command with a footprint effect it adds to the drive itself (before,
+ * during, at, after), whatever it changes, since the drive's legs and its
+ * connecting drive to the path's start are planned with the run's commands.
+ * A command only the path runs is the path's: its legs carry the extension.
+ * Where a path's legs carry no extension, a Clear among its own commands
+ * still ends a Set the run adds (runLegExtensions walks both), so a run that
+ * adds a Set also states the path's Clears.
+ */
+export function runFootprintBindings(step: RunStep, path: RunPath, lookup: NamedCommandLookup, effects: EffectMap): NamedCommandLookupEntry[] {
+  const found = new Map<string, NamedCommandLookupEntry>();
+  const add = (command: NamedCommandLookupEntry | undefined) => {
+    if (command && effects.has(commandAlias(command)) && !found.has(command.id)) found.set(command.id, command);
+  };
+  for (const entry of step.commands ?? []) {
+    if (RUN_EFFECT_PHASES.has(entry.phase) && entry.commandId) add(lookup.byId[entry.commandId]);
+  }
+  if ([...found.values()].some((command) => effects.get(commandAlias(command))?.kind === "set")) {
+    for (const command of pathClears(path, lookup, effects)) add(command);
+  }
+  return [...found.values()];
+}
+
+/** the Library commands with a Clear effect a path runs as its own waypoint commands. */
+export function pathClears(path: RunPath, lookup: NamedCommandLookup, effects: EffectMap): NamedCommandLookupEntry[] {
+  const library = Object.values(lookup.byId);
+  return path.waypoints.flatMap((waypoint) => (waypoint.events ?? []).flatMap((event) => {
+    const command = library.find((entry) => commandAlias(entry) === event.name.trim());
+    return command && effects.get(commandAlias(command))?.kind === "clear" ? [command] : [];
+  }));
+}
+
+/**
+ * whether `language` passes `command` as one object robot code holds, which
+ * `Tempo.commands().bind(...)` can give its footprint: a C++ handle, or a Java
+ * or Python field. A method (`deploy()`) makes a new command at each use.
+ */
+export function bindsFootprint(command: Pick<NamedCommandLookupEntry, "codeRefs">, language: CommandCodeLanguage): boolean {
+  const ref = command.codeRefs[language].trim();
+  return language === "cpp" || (ref !== "" && !ref.endsWith("()"));
+}
+
+/**
+ * whether the preview plans `step`'s run otherwise without `entries`: its legs,
+ * or, for a path drive, the connecting drive to the path's start.
+ */
+export function plansWith(step: RunStep, path: RunPath, lookup: NamedCommandLookup, effects: EffectMap, entries: readonly RunCommand[]): boolean {
+  const commands = step.commands ?? [];
+  const without = commands.filter((other) => !entries.includes(other));
+  const own = plannedLegExtensions(path.waypoints as Waypoint[], effects);
+  if (!sameLegs(legsOn(commands, path, lookup, effects) ?? own, legsOn(without, path, lookup, effects) ?? own)) return true;
+  return step.kind === "composer"
+    && JSON.stringify(connectorExtension(step, lookup, effects)) !== JSON.stringify(connectorExtension({ ...step, commands: without }, lookup, effects));
 }
 
 /** the drive to a path's start as a path of one leg, which runs the whole run's commands. */

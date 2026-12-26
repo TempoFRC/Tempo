@@ -1,10 +1,22 @@
 // Import and export workspace files through blob downloads and file inputs,
 // supported by both browsers and the Tauri webview.
 import { serializeWorkspace, parseWorkspace, applyWorkspace, type ApplyCounts } from "./workspace";
+import { flushCodeBuffers } from "../code/useCodeBuffer";
+import { useAutoEditorStore } from "../features/autos/autoEditorStore";
+import { canSaveWorkspaceEdits } from "../features/bindings/bindingsStore";
+import { isPathOpen, useEditorStore } from "../features/paths/pathEditorStore";
 import { practiceSignal } from "../tutorial/signals";
 
 /** serialize the workspace and trigger a download of tempo-workspace-<date>.json. */
 export function downloadWorkspace(now: number = Date.now()): void {
+  // An auto and its in-place path can both be waiting for autosave.
+  if (canSaveWorkspaceEdits()) {
+    flushCodeBuffers();
+    const path = useEditorStore.getState();
+    if (path.dirty && isPathOpen(path)) path.saveProject();
+    const auto = useAutoEditorStore.getState();
+    if (path.screen.view === "auto" && auto.dirty && auto.auto?.id === path.screen.id) auto.save();
+  }
   const json = serializeWorkspace(now);
   practiceSignal({ kind: "workspace-export", contents: json });
   const blob = new Blob([json], { type: "application/json" });

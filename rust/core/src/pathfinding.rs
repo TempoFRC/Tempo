@@ -707,7 +707,7 @@ pub mod plan_probe {
 /// one certificate context's results ([`PlanGraphCache::certificates`]): by
 /// segment, its ends and tangents as bits, whether the segment was
 /// certified clear.
-pub(crate) type Certificates = std::sync::Arc<std::sync::Mutex<WordMap<[u64; 8], bool>>>;
+pub(crate) type Certificates = std::sync::Arc<std::sync::Mutex<WordMap<[u64; 9], bool>>>;
 
 /// a map keyed by words, hashed as [`words_hash`] folds them: a segment's
 /// certificate is looked up once per certification, and keys of a few
@@ -8678,6 +8678,7 @@ maxM = [10.0, 5.0]
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         let bits = |trajectory: Option<crate::trajectory::Trajectory>| {

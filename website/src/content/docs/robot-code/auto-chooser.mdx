@@ -1,6 +1,6 @@
 ---
 title: Auto chooser
-description: List every named auto on a stock dashboard chooser, planned ahead while the robot is disabled.
+description: Publish a chooser or add named autos to a chooser you already use.
 compatibility: "Examples: WPILib 2026"
 ---
 
@@ -12,8 +12,9 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-`TempoAutos.chooser()` returns a WPILib chooser with every named auto in it. Publish
-it, then schedule the selected auto in `autonomousInit`.
+For an existing chooser of commands, [add the named autos](#building-your-own-chooser)
+with `TempoAutos.populate(...)`, as in [Write the first auto](/getting-started/first-auto/).
+For a separate chooser of `Auto` objects, use `TempoAutos.chooser()`.
 
 ## Publish every named auto
 
@@ -83,64 +84,54 @@ void Robot::TeleopInit() {
   </Fragment>
 </CodeTabs>
 
-<GuideFigure image={chooserList} alt="Elastic with the Auto chooser open, listing Left coral, Ground intake left and Taxi, and nothing selected" caption="Nothing is selected until a driver picks an auto." />
+<GuideFigure image={chooserList} alt="Elastic with the Auto chooser open, listing Left coral, Ground intake left and Taxi, and nothing selected" />
 
-The chooser lists every `Setlist.named(...)` auto and every route written
-`Composer.named("Taxi").startAt(...)`. A Setlist made with `new Setlist()` (`Setlist()` in
-Python and C++) and a Composer without a name aren't listed.
-[Calibration autos](/robot-code/calibration/#tempos-chooser) are listed too, unless the chooser
-is filtered with `setlists()` or `composers()`. Named autos register themselves as they're made
-(this is called self-registration). An auto registered after `TempoAutos.chooser()` is built is
-still added to that chooser.
+`Setlist.named(...)` and `Composer.named(...)` register autos as you build
+them, even after you create the chooser. Unnamed autos don't appear.
+[Calibrations](/robot-code/calibration/#tempos-chooser) also appear unless
+you filter for `setlists()` or `composers()`.
 
-`TempoAutos.chooser()` sets no default, so if nothing is selected `getSelected()` returns
-`null` (`None` in Python, `nullptr` in C++) and no auto runs.
+There's no default. With nothing selected, `getSelected()` returns `null`
+and the robot runs no auto.
 
-In `teleopInit`, cancel the auto that was started, as in the example, and not whatever the
-chooser has selected by then. If your robot doesn't use the command scheduler, call `start()`
-instead of `schedule()` ([Schedule and cancel](/robot-code/scheduling/#without-the-command-scheduler)).
+Save the selected auto in `autonomousInit`. In `teleopInit`, cancel the one
+you started, even if the selection has changed. [Without the scheduler](/robot-code/scheduling/#without-the-command-scheduler),
+use `start()` instead of `schedule()`.
 
-While the robot is disabled, the selected auto's routes are built and planned. Selecting a
-different auto plans that one instead. The paths are worked out on helper threads, but the
-command scheduler (or `Tempo.update()` if your robot doesn't use it) has to keep running while
-the robot is disabled.
+By default Tempo plans the selected auto [while disabled](/robot-code/scheduling/#warm-up-while-disabled).
+Keep the scheduler or `Tempo.update()` running. A new selection changes
+which auto gets planned.
 
-To turn off planning while disabled, use `warmWhileDisabled(false)` on the
-[planning config](/reference/api/planning/#warmwhiledisabled). If Tempo finds no path to a
-waypoint, it prints a `[Tempo] auto '...': no path was found ...` line once while the robot is
-still disabled.
+If planning fails, look for `[Tempo] auto '...': no path was found ...`.
+Tempo reports it once while disabled.
 
 <LangOnly langs="cpp">
 
-In C++ the chooser holds pointers, so every auto has to outlive the chooser that lists it.
+C++ choosers hold pointers. Keep the listed autos alive longer than the chooser.
 
 </LangOnly>
 
 <YearTabs>
   <Fragment slot="y2026">
 
-`TempoAutos.chooser()` returns a `SendableChooser`, published with `putData` as above.
+Publish the `SendableChooser` with `putData`.
 
   </Fragment>
   <Fragment slot="y2027">
 
-On the alpha-6 [vendordep](/getting-started/wpilib-years/#which-2027-vendordep),
-`TempoAutos.chooser()` returns a `SendableChooser`, published with `putData` as above. On WPILib
-2027 alpha-7 and beyond, the tunables library's `Selectable` replaces it, so `TempoAutos.chooser()`
-returns a `Selectable`. Publish it through the tunables registry with
-`Tunables.publish("Auto", autos)` in Java, `tunables.publish("Auto", autos)` in Python and
-`wpi::tunables::Publish("Auto", *autos_)` in C++. Python reads the pick there with
-`autos.get_selected()`.
+The [alpha-6 vendordep](/getting-started/wpilib-years/#which-2027-vendordep)
+uses `SendableChooser` and `putData`. From alpha-7, `chooser()` returns a
+`Selectable`. Publish it with `Tunables.publish("Auto", autos)` in Java,
+`tunables.publish("Auto", autos)` in Python or `wpi::tunables::Publish("Auto", *autos_)`
+in C++. In Python, read the selection with `autos.get_selected()`.
 
   </Fragment>
 </YearTabs>
 
 ## Default and filters
 
-`TempoAutos.chooser(leftCoral)` lists every auto with `leftCoral` selected by default.
-`leftCoral` stands for one of your named autos (in C++ a `tempo::Auto&`).
-`chooser(...)` also takes a filter instead of a default auto, and the filter limits which
-autos are listed:
+Pass a registered auto as the default, e.g. `TempoAutos.chooser(leftCoral)`
+(`tempo::Auto&` in C++). To limit which autos appear, pass a filter instead:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -166,15 +157,15 @@ tempo::wpi::TempoAutos::chooser([](auto only) { return only.setlists().named("Co
   </Fragment>
 </CodeTabs>
 
-`named` takes a regular expression that has to match the whole name.
+The regular expression in `named` must match the entire name.
 
 <LangOnly langs="java">
 
 ## AdvantageKit
 
-AdvantageKit's `LoggedDashboardChooser` copies the options when it's built and keeps track of
-the selection itself. Build it after all the autos exist and give Tempo the selection with
-`prePlan`:
+When wrapping `TempoAutos.chooser()` in a `LoggedDashboardChooser`, create
+all autos first. The wrapper copies the options and tracks its own selection.
+Pass that selection to `prePlan`:
 
 ```java
 import org.littletonrobotics.junction.networktables.LoggedDashboardChooser;
@@ -192,9 +183,9 @@ if (auto != null) auto.schedule();
 
 ## Building your own chooser
 
-`TempoAutos.populate(autos)` adds every named auto to a chooser of commands you built, so your
-other autos can go on the same chooser. Tempo plans the picked auto while the robot is disabled,
-and a pick that isn't a Tempo auto plans nothing. Autos built later join the chooser.
+Call `TempoAutos.populate(autos)` to add named routes, Setlists and
+calibrations alongside your commands. Autos registered later appear too.
+Only Tempo selections get pre-planned.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -239,19 +230,16 @@ frc::SmartDashboard::PutData("Auto", &autos_);
   </Fragment>
 </CodeTabs>
 
-To make a Tempo auto the default, call `setDefaultOption` (`SetDefaultOption` in C++) with the
-auto's name before `populate`. `populate` replaces the command under that name with the auto's
-own, so the command you pass is only a placeholder, like `Commands.none()`
-(`commands2.cmd.none()` in Python, `nullptr` in C++). A default set after `populate` replaces
-the auto's command, and the auto isn't pre-planned.
+To default to a Tempo auto, call `setDefaultOption` with its name before
+`populate`. Use a placeholder like `Commands.none()`. `populate` replaces
+it with the actual command. Calling `setDefaultOption` afterward replaces
+the auto instead and disables pre-planning for that option.
 
-On WPILib 2027 alpha-7 and beyond the chooser is a `Selectable`, and `populate` takes that too.
-It adds routes, Setlists and calibration routines. Any other `Auto` you registered isn't a command,
-so add that one yourself.
+For any other registered `Auto`, add the command yourself.
 
 <LangOnly langs="java">
 
-AdvantageKit's `LoggedDashboardChooser` works with the two-argument form:
+For an AdvantageKit chooser of commands, use the two-argument form:
 
 ```java
 autos = new LoggedDashboardChooser<>("Auto");
@@ -260,82 +248,63 @@ TempoAutos.populate(autos::addOption, autos::get);
 
 </LangOnly>
 
-`TempoAutos.names()`, `TempoAutos.get(name)` and `TempoAutos.all()` return the registered autos
-for a chooser you fill yourself.
+For a chooser you fill without `populate`, get the registered autos with
+`TempoAutos.names()`, `TempoAutos.get(name)` or `TempoAutos.all()`.
 
-<LangOnly langs="cpp">
+To pre-plan a manual selection, choose one:
 
-In C++ every `TempoAutos` call except `chooser` and `populate` is on `tempo::TempoAutos`, in
-`<tempo/TempoAutos.h>`. `chooser` and `populate` are on `tempo::wpi::TempoAutos`.
+- Call `TempoAutos.prePlan(supplier)` once. Tempo reads the selection while
+  disabled. `TempoAutos.selected()` returns the auto being planned.
+- Call `warmup()` from `disabledPeriodic()` on the [selected auto](/robot-code/scheduling/#warm-up-while-disabled).
 
-</LangOnly>
+If your chooser stores commands, pass `prePlan` the route or Setlist behind
+the chosen command, not the command itself.
 
-If you fill it yourself, there are two ways to get your chooser's selection planned while the
-robot is disabled:
-
-- Pass the selection to `TempoAutos.prePlan(supplier)` (`pre_plan` in Python and C++) once.
-  Tempo reads the supplier on the disabled loop and plans what it returns.
-  `TempoAutos.selected()` returns the auto being planned.
-- Call `warmup()` on the selected auto from `disabledPeriodic()`, as in
-  [Warm up while disabled](/robot-code/scheduling/#warm-up-while-disabled).
-
-If your chooser holds commands made with a route's or Setlist's `command()`, give `prePlan` the
-route or Setlist behind the picked command. The command then starts on the plans made for it.
-
-Anything that implements `Auto`, such as a wrapped command from another library, can be
-registered and listed. Nothing is planned for it while disabled.
+You can register other `Auto` implementations, including wrapped commands
+from another library. Tempo doesn't pre-plan them.
 
 ## Names and registration
 
-Build each auto once and keep it in a field. Build it after `Tempo.configure(...)`, because
-`Composer.startAt` (`start_at` in Python and C++) throws `[Tempo] no config is applied yet; ...`
-before that.
+Build each auto once after `Tempo.configure(...)` and keep it in a field.
+An earlier `Composer.startAt` throws `[Tempo] no config is applied yet; ...`.
 
 <LangOnly langs="java">
 
-A Java field initializer that builds a route runs before the constructor and fails at startup
-this way.
+In Java, check field initializers. They run before the constructor body.
 
 </LangOnly>
 
-If an auto is built again under a name that's already taken, for example a Setlist made in a
-method that runs on every call, the two are compared. When they have the same steps and routes
-and their hooks are the same objects, the new copy is dropped and the first one keeps the name.
-A command made again is a new object, so the second build counts as a different auto.
+If two different autos share a name, a [lookup or chooser build](/reference/api/tempo-autos/#duplicate-names)
+can throw before first enable. After first enable, Tempo warns once and keeps
+the first auto in the chooser.
 
-Two different autos with one name are an error before Tempo has seen the robot enabled, which
-is normally robot init. After that the clash is printed to the console once for that name. The
-first auto keeps the name and its chooser entry, and the new one still runs when it's
-scheduled. [Registration](/reference/api/tempo-autos/#registration) has the details.
+Use `TempoAutos.register(auto)` (`register_auto` in C++) for the auto's
+own name or `register("Name", auto)` to supply one for an unnamed auto.
 
-`TempoAutos.register(auto)` (`register_auto` in C++) registers an auto under its own name, and
-`register("Name", auto)` registers it under a different one. An unnamed route or Setlist has to be
-registered with a name to be listed.
+`TempoAutos.autoRegister(false)` removes self-registered autos and stops
+self-registration. Manually registered autos stay.
 
-`TempoAutos.autoRegister(false)` (`auto_register` in Python and C++) turns off self-registration
-and removes every auto that registered itself. Autos registered by hand with `register` stay.
-
-Once a chooser lists a self-registered auto, turning
-self-registration off throws and so does renaming a listed auto with `register`. Name the autos
-and turn self-registration off before you build a chooser. The
-[TempoAutos reference](/reference/api/tempo-autos/) has every call and error message.
+Disable self-registration and finish naming autos before building a chooser.
+Disabling it after a self-registered auto is listed or renaming a listed
+auto with `register` throws.
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="The chooser shows no autos" href="/troubleshooting/#the-chooser-shows-no-autos">
 
-Only named autos are listed. Make each auto once with `Setlist.named(...)` or `Composer.named(...)` and keep it in a field.
+Check that you used `Setlist.named(...)` or `Composer.named(...)` and created the auto.
 
 </Fail>
 <Fail symptom="Building the chooser throws on a name" message='[Tempo] two different autos are named "Two Piece"; build it once or rename one' href="#names-and-registration">
 
-Two autos with different steps, routes or hooks share a name. Build the auto once and keep it in a field, or rename one.
+Build the auto once or rename one of the two autos.
 
 </Fail>
 <Fail symptom="The console says the first auto keeps the name" message='[Tempo] two different autos are named "Two Piece"; the first one keeps the name. Build the auto once or rename one' href="#names-and-registration">
 
-A named auto was built again after robot init, with a new command or lambda. The chooser still lists the first one. Build the auto once and keep it in a field.
+A different command or lambda created a second auto under the same name.
+Keep the first one in a field and reuse it.
 
 </Fail>
 <Fail symptom="Turning self-registration off throws" message="[Tempo] auto registration was turned off after a chooser was built; turn it off before building one" href="#names-and-registration">

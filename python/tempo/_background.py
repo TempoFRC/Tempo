@@ -123,15 +123,16 @@ class Task:
         """the work is no longer wanted. A task no thread has started never
         runs. One running hands its result to ``cleanup`` on the thread running
         it, once it ends. One that has finished hands its result to ``cleanup``
-        on the background helper. Never waits. Returns whether this call kept
-        the work from ever running."""
+        on the background helper. Repeated discards leave the first cleanup
+        in place. Never waits. Returns whether this call kept the work from
+        ever running."""
         with self._lock:
-            self._cleanup = cleanup
             state = self._state
             if state == _NEW:
                 self._state = _DISCARDED
                 return True
             if state in (_RUNNING, _RUNNING_URGENT):
+                self._cleanup = cleanup
                 self._state = _ABANDONED
                 return False
             if state != _DONE:
@@ -176,7 +177,9 @@ class Task:
         needs (:func:`loop_waits`); a loop whose plans run in the background
         never calls it."""
         self._run()
-        self._finished.wait()
+        # Only a task that started can signal completion.
+        if self.running():
+            self._finished.wait()
         if self._state != _DONE:
             raise RuntimeError("the task was discarded")
         return self.result()

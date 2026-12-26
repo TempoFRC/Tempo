@@ -381,12 +381,13 @@ pub enum Alliance {
 
 /// the coordinate system a game pack was authored in.
 ///
-/// `AlwaysBlue` is the WPILib 2026 convention: origin at the blue alliance
+/// `AlwaysBlue` is the convention of WPILib 2026 and the 2027 alphas: origin at the blue alliance
 /// driver-station corner, coordinates always positive, x in [0, length],
 /// y in [0, width].
 ///
-/// `FieldCenter` is the WPILib 2027+ convention: origin at the geometric
-/// center of the field, x in [-L/2, +L/2], y in [-W/2, +W/2]. The centerRotate
+/// `FieldCenter` is the convention from WPILib 2027 beta 1: origin at the
+/// geometric center of the field, x in [-L/2, +L/2], y in [-W/2, +W/2]. WPILib
+/// points +X at the blue wall; nothing here depends on which way it points. The centerRotate
 /// alliance mirror simplifies to negation: x' = -x, y' = -y, theta' = theta + pi.
 /// The `[mirroring.alliance] fieldCenterM` key is inferred as `[0, 0]` and may
 /// be omitted from the TOML. Every red-alliance structure is the exact

@@ -14,6 +14,8 @@
 .pose-code__source { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 0; background: var(--surface-canvas);
   font: 13px/1.6 var(--font-mono); }
 .pose-code__source:focus-visible { outline-offset: -2px; }
+.pose-code__draft { flex: 1 1 auto; min-height: 0; min-width: 0; overflow: auto; }
+.pose-code__draft > p { margin: 8px 16px; }
 .pose-code__line { display: flex; gap: 16px; min-height: 22px; align-items: center; padding: 0 16px; border-left: 2px solid transparent; }
 .pose-code__line[data-marked] { border-left-color: var(--tempo-accent); background: color-mix(in srgb, var(--tempo-accent) 8%, transparent); }
 .pose-code__number { flex: none; width: 24px; color: var(--text-muted); font-size: var(--fs-small); text-align: right; opacity: 0.65; }

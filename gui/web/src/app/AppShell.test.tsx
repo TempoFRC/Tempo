@@ -4,7 +4,7 @@ import App from "./App";
 import { navigate } from "./router";
 import { registerLeaveGuard } from "./leaveGuard";
 import { useRecentDocuments } from "./recentDocuments";
-import { tabScreen } from "./screenTabs";
+import { focusTabFallback, tabScreen } from "./screenTabs";
 import { useAppUiStore } from "./appUiStore";
 import { useEditorStore } from "../features/paths/pathEditorStore";
 import { useBindingsStore } from "../features/bindings/bindingsStore";
@@ -122,6 +122,21 @@ test("Paths and Autos reopen the last document that still exists, else the newes
   useRecentDocuments.getState().opened("path", "gone");
   expect(useRecentDocuments.getState().recent.path).toEqual(["gone", "a"]);
   expect(tabScreen("paths")).toEqual({ view: "path", id: "a" });
+});
+
+test("Paths or Autos with nothing to open lands on that list's New button on Home", async () => {
+  render(<><button type="button" aria-label="new path">New path</button><button type="button" aria-label="new auto">New auto</button></>);
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  focusTabFallback("autos", tabScreen("autos"));
+  await act(frame);
+  expect(screen.getByRole("button", { name: "new auto" })).toHaveFocus();
+  focusTabFallback("paths", tabScreen("paths"));
+  await act(frame);
+  expect(screen.getByRole("button", { name: "new path" })).toHaveFocus();
+  // a tab that opens a document leaves focus alone.
+  focusTabFallback("robot", { view: "robot" });
+  await act(frame);
+  expect(screen.getByRole("button", { name: "new path" })).toHaveFocus();
 });
 
 test("opening a document puts it first in its Recent list, which persists", () => {

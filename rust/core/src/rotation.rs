@@ -188,6 +188,20 @@ pub(crate) mod angular_profile {
         }
     }
 
+    /// The turn from `angle`, entered at `velocity`, to `target`: the
+    /// shortest one, or, for a start that needs half a turn or more to stop
+    /// under `alpha_cap`, the one that ends nearest where it stops. The
+    /// shortest would turn back a whole revolution from there.
+    pub(crate) fn turn_from(angle: f64, target: f64, velocity: f64, alpha_cap: f64) -> f64 {
+        let delta = wrap_pi(target - angle);
+        let stop = 0.5 * velocity * velocity.abs() / alpha_cap;
+        if stop.is_finite() && stop.abs() > std::f64::consts::PI - 1e-9 {
+            stop + wrap_pi(delta - stop)
+        } else {
+            delta
+        }
+    }
+
     /// The angular acceleration cap of the turn that reaches `key`: the
     /// spec's, lowered to the key's own where it has one.
     fn key_acceleration(spec: &HeadingSpec, key: &RotationKeyframe) -> f64 {
@@ -210,7 +224,10 @@ pub(crate) mod angular_profile {
         }
     }
 
-    fn braking_start(spec: &HeadingSpec) -> (f64, f64, f64) {
+    /// How a start turning faster than the rate cap slows to it before
+    /// translation starts: the time it takes, the angle it turns and the
+    /// rate it leaves. A start within the cap keeps its rate and takes none.
+    pub(crate) fn braking_start(spec: &HeadingSpec) -> (f64, f64, f64) {
         let velocity = initial_velocity(spec);
         let first = spec.keyframes.first().and_then(|first| {
             spec.keyframes
@@ -997,7 +1014,12 @@ pub(crate) mod angular_profile {
             };
             braking_duration
                 + required_span(
-                    wrap_pi(target.angle_rad - spec.start_heading_rad - braking_delta),
+                    turn_from(
+                        spec.start_heading_rad + braking_delta,
+                        target.angle_rad,
+                        velocity,
+                        key_acceleration(spec, target),
+                    ),
                     velocity,
                     target
                         .max_turn_rate_rad_s
@@ -1032,11 +1054,12 @@ pub(crate) mod angular_profile {
                 let width = key.at_fraction - fraction;
                 let cap = speed_cap(spec.max_angular_velocity_rad_s)
                     .min(key.max_turn_rate_rad_s.map_or(f64::INFINITY, speed_cap));
+                let alpha_cap = key_acceleration(spec, key);
                 let duration = required_span(
-                    wrap_pi(key.angle_rad - angle),
+                    turn_from(angle, key.angle_rad, velocity, alpha_cap),
                     velocity,
                     cap,
-                    key_acceleration(spec, key),
+                    alpha_cap,
                 );
                 required = required.max(duration / width);
                 fraction = key.at_fraction;
@@ -1090,11 +1113,11 @@ pub(crate) mod angular_profile {
                 } else {
                     prefix + key.at_fraction * duration_s
                 };
-                let delta = wrap_pi(key.angle_rad - angle);
+                let alpha_cap = key_acceleration(spec, key);
+                let delta = turn_from(angle, key.angle_rad, velocity, alpha_cap);
                 let cap = speed_cap(spec.max_angular_velocity_rad_s)
                     .min(key.max_turn_rate_rad_s.map_or(f64::INFINITY, speed_cap));
                 if deadline.is_finite() && deadline > time + 1e-12 {
-                    let alpha_cap = key_acceleration(spec, key);
                     let spread = (velocity.abs() > 1e-12 && !spec.keyframes.is_empty())
                         .then(|| {
                             moving_turn_spread(delta, velocity, cap, alpha_cap, deadline - time)
@@ -1439,8 +1462,8 @@ pub(crate) mod angular_profile {
             }
             let mut index = 0;
             points.iter().any(|&(time, angle)| {
-                let heading = if time.is_nan() || time < 0.0 {
-                    wrap_pi(self.initial_angle)
+                let turned = if time.is_nan() || time < 0.0 {
+                    self.initial_angle
                 } else {
                     while self
                         .spans
@@ -1450,11 +1473,16 @@ pub(crate) mod angular_profile {
                         index += 1;
                     }
                     match self.spans.get(index) {
-                        Some(span) => wrap_pi(span.at(time - span.start_s).0),
-                        None => wrap_pi(self.final_angle),
+                        Some(span) => span.at(time - span.start_s).0,
+                        None => self.final_angle,
                     }
                 };
-                wrap_pi(heading - angle).abs() > tolerance
+                // angles unwrapped alike are as near as they read, and the
+                // turns taken off below move the difference by rounding alone
+                if (turned - angle).abs() < tolerance - 1e-6 && angle.abs() < 1e6 {
+                    return false;
+                }
+                wrap_pi(wrap_pi(turned) - angle).abs() > tolerance
             })
         }
 
@@ -1661,10 +1689,13 @@ pub(crate) mod angular_profile {
                 })
         }
 
-        pub fn prepend(&mut self, start_angle: f64, omega_cap: f64) -> f64 {
+        /// Turn at rest from `start_angle`, entered turning at `start_rate`,
+        /// to the initial angle before the profile begins, within `omega_cap`
+        /// and the profile's acceleration cap. Returns the turn's duration.
+        pub fn prepend(&mut self, start_angle: f64, start_rate: f64, omega_cap: f64) -> f64 {
             let duration = required_span(
                 wrap_pi(self.initial_angle - start_angle),
-                0.0,
+                start_rate,
                 speed_cap(omega_cap),
                 self.acceleration_cap,
             );
@@ -1686,7 +1717,7 @@ pub(crate) mod angular_profile {
                 duration,
                 start_angle,
                 wrap_pi(self.initial_angle - start_angle),
-                0.0,
+                start_rate,
                 speed_cap(omega_cap),
                 self.acceleration_cap,
             );
@@ -1954,6 +1985,29 @@ pub(crate) mod angular_profile {
                     );
                 }
             }
+        }
+
+        /// a heading strays where [`AngularProfile::at`] reads it further
+        /// away than the tolerance, for headings a turn or more apart too
+        #[test]
+        fn straying_is_read_like_a_query_at_each_time() {
+            let points = [(0.0, 3.1), (0.3, -3.0), (0.8, 0.2), (1.4, -0.6)];
+            let profile = AngularProfile::interpolated(&points, 0.4, 3.0, 2.0, &[]);
+            let tolerance = 0.01;
+            let mut strayed = 0;
+            for step in -5..200 {
+                let time = f64::from(step) * 0.01;
+                let heading = profile.at(time).0;
+                for off in [0.0, 0.0099, 0.0101, -0.0099, -0.0101, 0.5, 3.0] {
+                    for turns in -2..=2 {
+                        let angle = heading + off + f64::from(turns) * std::f64::consts::TAU;
+                        let strays = profile.strays_from(&[(time, angle)], tolerance);
+                        assert_eq!(strays, off.abs() > tolerance, "{time} {off} {turns}");
+                        strayed += u32::from(strays);
+                    }
+                }
+            }
+            assert!(strayed > 0);
         }
 
         #[test]
@@ -2338,6 +2392,38 @@ pub(crate) mod angular_profile {
                     rate < 0.85 && alpha <= 3.0 * (1.0 + 1e-12),
                     "{rate} / {alpha}"
                 );
+            }
+        }
+
+        /// A start that takes more than half a turn to stop, 9^2 / (2 * 12) =
+        /// 3.375 rad, reaches a target at 1.57 rad by turning back 1.8 rad
+        /// from there, and one at -2 rad by turning on 0.91 rad. A start that
+        /// stops within half a turn takes the shortest turn.
+        #[test]
+        fn a_start_past_half_a_turn_ends_nearest_where_it_stops() {
+            let stop = 9.0_f64 * 9.0 / 24.0;
+            for sign in [1.0, -1.0] {
+                for (target, initial, turn) in [
+                    (1.57, 9.0, 1.57),
+                    (-2.0, 9.0, std::f64::consts::TAU - 2.0),
+                    (-3.0, 8.0, -3.0),
+                    (-3.0, 0.0, -3.0),
+                ] {
+                    let spec = turn_to(sign * target, sign * initial, 20.0, 12.0);
+                    let least = AngularProfile::required_duration(&spec);
+                    let profile = AngularProfile::authored(&spec, least);
+                    let turned: f64 = (0..1000)
+                        .map(|step| {
+                            let time = (f64::from(step) + 0.5) * least * 1e-3;
+                            profile.at(time).1 * least * 1e-3
+                        })
+                        .sum();
+                    assert!(
+                        (turned - sign * turn).abs() < 1e-3,
+                        "{initial} rad/s to {target}: {turned} rad, stopping at {stop}"
+                    );
+                    assert!(wrap_pi(profile.at(least).0 - sign * target).abs() < 1e-9);
+                }
             }
         }
 
@@ -4628,7 +4714,37 @@ mod excursion_identity_tests {
                     }
                 }
                 profile.slow_down(0.0, 1.4);
-                profile.prepend(-0.2, 3.0);
+                profile.prepend(-0.2, 0.0, 3.0);
+            }
+        }
+    }
+
+    /// A turn put before a profile opens at the rate it is entered with,
+    /// ends at rest where the profile starts, and keeps to the caps.
+    #[test]
+    fn a_prepended_turn_opens_at_the_rate_it_is_entered_with() {
+        let (rate_cap, acceleration_cap) = (3.0, 6.0);
+        for start_rate in [-2.5, -0.4, 0.4, 2.5] {
+            for start_angle in [-0.3, 0.0, 0.3] {
+                let mut profile =
+                    AngularProfile::single_span_for_tests(0.0, 0.5, 0.0, 0.0, [0.0, 0.0]);
+                profile.acceleration_cap = acceleration_cap;
+                let duration = profile.prepend(start_angle, start_rate, rate_cap);
+                let case = format!("{start_angle} at {start_rate}");
+                assert!(duration >= start_rate.abs() / acceleration_cap, "{case}");
+                let rate = |time: f64| profile.at(time).1;
+                let angle = |time: f64| profile.at(time).0;
+                assert!((angle(0.0) - start_angle).abs() < 1e-9, "{case}");
+                assert!((rate(0.0) - start_rate).abs() < 1e-9, "{case}");
+                assert!(super::wrap_pi(angle(duration)).abs() < 1e-9, "{case}");
+                let step = duration / 400.0;
+                for i in 0..400 {
+                    let time = f64::from(i) * step;
+                    assert!(rate(time).abs() <= rate_cap + 1e-6, "{case}");
+                    let next = if i == 399 { 0.0 } else { rate(time + step) };
+                    let change = (next - rate(time)).abs() / step;
+                    assert!(change <= acceleration_cap * 1.02, "{case}: {change}");
+                }
             }
         }
     }

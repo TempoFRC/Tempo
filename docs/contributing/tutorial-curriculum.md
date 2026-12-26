@@ -1,9 +1,9 @@
 # Editor course curriculum
 
-The course runs in the normal editor at `/?lesson=<id>`. Each lesson starts on
-practice Home and teaches one physical action per step. Instruction plus
-optional explanation is limited to 25 words. Finish lesson ends each lesson
-without a closing explanation.
+Open a lesson in the editor at `/?lesson=<id>`. Each starts on practice
+Home. The [step model](tutorial.md#step-model) allows one action and up to
+25 words per step, including the optional explanation. Finish lesson
+closes the lesson directly.
 
 ## Exercise map
 

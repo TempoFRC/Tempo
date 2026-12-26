@@ -5,18 +5,17 @@ description: The phases a route goes through when it runs, what robot code can r
 
 import Callout from '../../../../components/Callout.astro';
 
-Each run of a Composer route goes through the phases on this page. A `TempoAuto` runs
-them, but robot code doesn't build one and no supported call returns one. Java robot
-code reads a route's status from the
-`RouteHandle` that [`Composer.handle()`](/reference/api/composer/#reading-a-route-back)
-returns, and every language reads it through [logging](/reference/api/tempo-logging/).
+Read a running route's status through [logging](/reference/api/tempo-logging/).
+Java also exposes a `RouteHandle` through
+[`Composer.handle()`](/reference/api/composer/#reading-a-route-back).
+Robot code doesn't construct or receive a `TempoAuto` directly.
 
 ## Phases
 
-These are the phases Java's `RouteHandle.phase()` returns. The `state`
-[logging item](/reference/api/tempo-logging/#items) reports the same phases in every
-language as `State/Phase`, spelled `notStarted`, `preBlocking`, `driving`, `handedOff`,
-`postBlocking`, `waiting`, `done` and `cancelled`.
+Java's `RouteHandle.phase()` uses the names below. In every language,
+[`State/Phase`](/reference/api/tempo-logging/#items) logs `notStarted`,
+`preBlocking`, `driving`, `handedOff`, `postBlocking`, `waiting`, `done`
+or `cancelled`.
 
 ```text
 NOT_STARTED
@@ -49,9 +48,28 @@ CANCELLED from any phase when the run is canceled
   blocking phases.
 
 A leg ends once the robot is inside its arrival tolerance of the planned end, with the
-waits listed under [Missed arrivals](/robot-code/fail-cases/#missed-arrivals), which also
-covers a leg that ends outside the tolerance. Heading counts only on a leg with an end
-heading, and a pose with a NaN coordinate never arrives. `SimRun` uses the same test.
+waits listed below. Heading counts only on a leg with an end heading, and a pose with a NaN
+coordinate never arrives. `SimRun` uses the same test.
+
+<span id="missed-arrivals"></span>
+
+- A leg the robot drives through without stopping also ends, as arrived, when its planned
+  motion ends with the robot within the [replanning](/concepts/replanning/) threshold of
+  the waypoint.
+- A robot inside the tolerance that's behind its planned pose arrives when the planned
+  motion ends.
+- A robot inside the tolerance still waits when the leg ends in a stop, and the planned
+  motion is still slowing or the robot would coast to rest outside the tolerance.
+- A robot inside the tolerance still waits when the leg has a required crossing that
+  hasn't been driven.
+- A robot that's still outside the tolerance when the planned motion ends settles on the
+  target, and the follower keeps correcting toward it. Settling starts once the robot is
+  within the replanning threshold of the target and any required heading is within tolerance.
+- Settling ends after 1.0 s without 1 cm of improvement, or after 4.0 s total. If the robot is
+  then within twice the translation tolerance and has driven its required crossings, the leg
+  counts as arrived.
+- Farther than that is a missed arrival. If settling never starts, the leg runs until it
+  [stalls](/reference/api/composer/#stalls) or `giveUpAfter` ends it.
 
 <Callout type="warn" title="A finished run reads CANCELLED">
 `RouteHandle.phase()` reads `CANCELLED` after every run, including one that finished
@@ -74,6 +92,17 @@ The route's command reads the pose and sends robot-relative `ChassisSpeeds`
 plan slows to a stop at the leg's acceleration limit first. In `HANDED_OFF` Tempo sends
 nothing and the `arriveWith` command drives.
 
+While the pose is lost, these pause:
+
+- the leg's planned motion, custom controllers and stall timers
+- arrival, position and progress [conditions](/robot-code/conditions/), a
+  leg's [`endWhen`](/robot-code/fail-cases/#endwhen) and `Condition.when`
+- [live aim targets](/robot-code/headings/#live-aim-targets)
+
+The auto clock, `Condition.matchTime`,
+[`giveUpAfter`](/robot-code/fail-cases/#giveupafter) deadlines and a
+Setlist's own `endWhen` and `Condition.when` keep running.
+
 What robot code can read while the route runs (a segment in a method name is a leg):
 
 | Reading | Java `route.handle()` | Logging item |
@@ -81,7 +110,7 @@ What robot code can read while the route runs (a segment in a method name is a l
 | Phase | `phase()` | `state` |
 | Current leg | `progress(nowS)` | `state` |
 | Planned pose for this loop | `expectedPose(nowS)` | `plannedPose` |
-| Driving but not progressing ([Stalls](/robot-code/fail-cases/#stalls)) | `wedged()` | |
+| Driving but not progressing ([Stalls](/reference/api/composer/#stalls)) | `wedged()` | |
 | Replans | `replans()`, `replanFailed()` | `replans` |
 | Legs skipped or missed | `skippedSegments()`, `missedSegments()` | `giveUps`, `arrivals` |
 
@@ -91,11 +120,15 @@ time, or null when the route isn't driving.
 
 ## TempoCommand
 
-`TempoCommand` (`com.tempo.wpi`, `tempo.wpi`, `<tempo/wpi/TempoCommand.h>`) is a public
-command class, but its constructor needs a `TempoAuto` and robot code has no way to
-build one. Use the WPILib `Command` that `Composer.command()` and `Setlist.command()`
-return (`tempo::wpi::command(route)` and `tempo::wpi::Setlist::command(setlist)` in
-C++). In Java that command isn't a `TempoCommand`, so a cast fails.
+Use the WPILib `Command` returned by `Composer.command()` or
+`Setlist.command()` (C++: `tempo::wpi::command(route)` or
+`tempo::wpi::Setlist::command(setlist)`). In Java, casting that command
+to `com.tempo.wpi.TempoCommand` fails.
+
+The public `TempoCommand` constructor (`com.tempo.wpi`, `tempo.wpi`,
+`<tempo/wpi/TempoCommand.h>`) needs a `TempoAuto`. Java's
+`@com.tempo.TempoCommand` is a separate annotation for exposing a command
+to the editor.
 
 ## Named poses
 

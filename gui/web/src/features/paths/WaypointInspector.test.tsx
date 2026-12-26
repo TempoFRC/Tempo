@@ -16,7 +16,8 @@ beforeEach(() => {
   useEditorStore.setState(useEditorStore.getInitialState(), true);
   useRobotStore.setState({ config: structuredClone(DEFAULT_ROBOT), hydrated: true });
   usePoseStore.setState({ poses: {}, hydrated: true });
-  useSettingsStore.setState({ units: "m", angularUnit: "deg", simpleNames: false });
+  useSettingsStore.setState({ units: "m", angularUnit: "deg", simpleNames: false, maxV: 4.5, maxA: 3, maxC: 8.1,
+    autoPathLimits: { maxV: true, maxA: true, maxC: true } });
 });
 
 function seed() {
@@ -88,8 +89,8 @@ test("custom leg rotation limits use the angular preference without changing sav
     expect(screen.getByLabelText(label)).toHaveValue("");
     expect(screen.getByLabelText(label)).toHaveAttribute("placeholder", blank);
   }
-  expect(screen.getByText("Angular velocity (rad/s)")).toBeVisible();
-  expect(screen.getByText("Angular acceleration (rad/s²)")).toBeVisible();
+  expect(screen.getByLabelText("max angular velocity").closest(".right-panel__row")!.textContent).toBe("Angular velocityrad/s");
+  expect(screen.getByLabelText("max angular acceleration").closest(".right-panel__row")!.textContent).toBe("Angular accelerationrad/s²");
   expect(screen.getByLabelText("heading angle")).toHaveValue("0.785");
   commit("max angular velocity", "1.5");
   commit("max angular acceleration", "2.5");
@@ -808,6 +809,16 @@ test("the way here lists its rotation markers, and picking one selects it for it
   expect(useEditorStore.getState().rotTargets.map((target) => target.id)).not.toContain(id);
 });
 
+test("a rotation marker's angle reads in radians to three decimals", () => {
+  seed();
+  useSettingsStore.setState({ angularUnit: "rad" });
+  render(<WaypointInspector index={1} />);
+  act(() => useEditorStore.getState().addRotTarget(1, 0.5, Math.PI / 4));
+  openSection(/^Rotation/);
+  const id = useEditorStore.getState().rotTargets[0].id;
+  expect(screen.getByTestId(`wp-rotation-${id}`)).toHaveTextContent("Target 0.785 rad50%");
+});
+
 test("the bias is Automatic until set, then edited by direction and reach and removed from its row", () => {
   seed();
   useEditorStore.setState((s) => ({ waypoints: [...s.waypoints, { id: "c", x: 4, y: 2.5, heading: "any" }] }));
@@ -893,7 +904,10 @@ test("the panel's rows read in the order a waypoint is edited, X and Y on one li
   const labels = (testid: string) => [...screen.getByTestId(testid).querySelectorAll(".right-panel__section-body > .right-panel__row > .right-panel__label, .right-panel__section-body > div > .right-panel__row > .right-panel__label")]
     .map((label) => label.textContent);
   expect(screen.getByLabelText("waypoint x").closest(".waypoint-panel__pair")).toBe(screen.getByLabelText("waypoint y").closest(".waypoint-panel__pair"));
-  expect(labels("wp-position")).toEqual(["Position (m)", "Position source", "Heading", "Bias", "Crossing"]);
+  expect(labels("wp-position")).toEqual(["Position", "Position source", "Heading", "Bias", "Crossing"]);
+  // each box shows its unit, so the row's label carries none.
+  const position = screen.getByLabelText("waypoint x").closest<HTMLElement>(".right-panel__row")!;
+  expect(within(position).getAllByText("m")).toHaveLength(2);
   // the last waypoint finishes; the curve and its carry mark close the section.
   expect(labels("wp-getting-here")).toEqual(["Speed", "Finish", "Arrive within", "Position · rotation", "Curve", "Extension"]);
   expect(within(screen.getByTestId("wp-getting-here")).getAllByRole("img", { name: "Carries to later legs" })).toHaveLength(3);
@@ -988,7 +1002,22 @@ test("a facing point's X and Y share one row under the facing point", () => {
   render(<WaypointInspector index={1} />);
   const facing = screen.getByRole("group", { name: "Aim target point" });
   expect(facing).toHaveClass("waypoint-panel__pair");
-  expect(facing.closest(".right-panel__row")).toHaveTextContent("Aim target (m)");
+  expect(facing.closest(".right-panel__row")!.querySelector(".right-panel__label")).toHaveTextContent(/^Aim target$/);
+  expect(within(facing).getAllByText("m")).toHaveLength(2);
+});
+
+test("a leg's custom limits name each limit once, with its unit after the box in a shared slot", () => {
+  seed();
+  render(<WaypointInspector index={1} />);
+  selectOption(screen.getByLabelText("waypoint limits source"), "custom");
+  const block = screen.getByTestId("limit-values");
+  expect([...block.querySelectorAll(".right-panel__row")].map((row) => row.textContent))
+    .toEqual(["Velocitym/s", "Accelerationm/s²", "Centripetalm/s²", "Angular velocity°/s", "Angular acceleration°/s²"]);
+  // the angular units are the widest, so a block that holds them takes the wider slot.
+  expect(block).toHaveClass("limit-rows", "limit-rows--angular");
+  act(() => useRobotStore.getState().setRobot({ drivetrainType: "differential" }));
+  expect(screen.getByTestId("limit-values")).toHaveClass("limit-rows");
+  expect(screen.getByTestId("limit-values")).not.toHaveClass("limit-rows--angular");
 });
 
 test("a leg not on Custom shows no limit fields until Custom is chosen", () => {
@@ -1244,4 +1273,24 @@ test("inside an auto the path's own Before leaving and After arriving commands a
   expect(screen.getByTestId("wp-position")).toBeVisible();
   expect(screen.queryByTestId("wp-commands")).toBeNull();
   expect(screen.queryByRole("button", { name: "Add command" })).toBeNull();
+});
+
+test("a leg the robot's Speed.FULL lowers shows the limits it runs", () => {
+  // a 3 m/s default velocity is the robot's Speed.FULL velocity, which robot code lowers every leg to
+  useSettingsStore.setState({ maxV: 3, autoPathLimits: { maxV: false, maxA: true, maxC: true }, units: "m" });
+  useEditorStore.setState({ maxV: 4.5, maxA: 3, maxC: 8.1, robotLimits: false, waypoints: [
+    { id: "a", x: 0, y: 0, heading: { fixedRad: 0 } },
+    { id: "b", x: 2, y: 0, heading: "any", maxVel: 4, maxAccel: 2, maxCentripetal: 5 },
+    { id: "c", x: 4, y: 0, heading: "any", preset: "FULL" },
+  ] });
+  const { unmount } = render(<WaypointInspector index={1} />);
+  const status = within(screen.getByTestId("waypoint-limits")).getByRole("status");
+  expect(status).toHaveTextContent("Robot limits");
+  expect(status).toHaveTextContent("Velocity3 m/sAcceleration2 m/s²Centripetal5 m/s²");
+  expect(within(screen.getByTestId("limit-values")).getByLabelText("max vel")).toHaveValue("4");
+  unmount();
+  // a level is already the robot's own numbers
+  render(<WaypointInspector index={2} />);
+  expect(within(screen.getByTestId("waypoint-limits")).queryByRole("status")).toBeNull();
+  expect(pathLegLimits(useEditorStore.getState())[2]).toMatchObject({ maxV: 3, maxA: 8.819, maxC: 8.819, preset: "FULL" });
 });

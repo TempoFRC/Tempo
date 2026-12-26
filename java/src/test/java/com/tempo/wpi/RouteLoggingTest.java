@@ -264,7 +264,7 @@ class RouteLoggingTest {
         try {
             var core = com.tempo.internal.ConsoleSettings.coreSettings().getAsJsonObject();
             assertTrue(core.get("quiet").getAsBoolean(), core.toString());
-            assertEquals("[\"arrival\"]", core.get("silenced").toString());
+            assertEquals("[\"planWait\",\"arrival\"]", core.get("silenced").toString());
             String console = runCornerRoute(5.0);
             assertTrue(warnings.stream().anyMatch(w -> w.code() == TempoWarning.Code.ARRIVAL
                 && w.message().contains("carries no speed into leg 2")), warnings.toString());
@@ -275,7 +275,7 @@ class RouteLoggingTest {
         }
         var core = com.tempo.internal.ConsoleSettings.coreSettings().getAsJsonObject();
         assertFalse(core.get("quiet").getAsBoolean(), core.toString());
-        assertEquals("[]", core.get("silenced").toString());
+        assertEquals("[\"planWait\"]", core.get("silenced").toString());
         assertTrue(runCornerRoute(12.0).contains("asks for more than this drivetrain's Speed.FULL"));
     }
 
@@ -534,6 +534,31 @@ class RouteLoggingTest {
             Files.readString(Path.of("../tests/fixtures/api/logging.json"))).getAsJsonObject();
         assertEquals(table.get("frameLength").getAsInt(), RouteLog.FRAME_LEN);
         assertEquals(table.get("eventLength").getAsInt(), RouteLog.EVENT_LEN);
+    }
+
+    @Test
+    void firstTickConsoleTimingIsOptInButTheTimingSampleStillExists() {
+        var original = System.out;
+        var capture = new java.io.ByteArrayOutputStream();
+        var encoding = java.nio.charset.StandardCharsets.UTF_8;
+        assertTrue(com.tempo.internal.ConsoleSettings.silenced(TempoWarning.Code.PLAN_WAIT));
+        try {
+            System.setOut(new java.io.PrintStream(capture, true, encoding));
+            for (boolean timingVisible : new boolean[] {false, true}) {
+                if (timingVisible) TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, false);
+                var rig = new Rig(Composer.startAt(START).to(6.0, 10.0));
+                rig.start();
+                rig.step();
+                assertTrue(rig.command.firstTickMicros().isPresent());
+                com.tempo.internal.TempoConsole.flush();
+                assertEquals(timingVisible, capture.toString(encoding).contains("[Tempo] first tick"));
+                rig.command.end(true);
+                capture.reset();
+            }
+        } finally {
+            TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, true);
+            System.setOut(original);
+        }
     }
 
     @Test

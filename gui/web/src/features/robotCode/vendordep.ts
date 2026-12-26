@@ -5,11 +5,12 @@ import vendordeps from "virtual:tempo-vendordeps";
 import { createCodeFile, readCodeFile, writeCodeFile } from "../sync/sourceFiles";
 import { withSourceLock } from "../sync/codeSync";
 import { logActivity } from "./codeActivity";
-import { descriptorFor } from "./buildGradle";
-import { refreshProjectFacts, robotpyTable, robotpyTempo, tomlArray, tomlCode, type ProjectFacts } from "./projectFacts";
+import { checkGradlePin, processorDescriptor, unsupportedGradleReason } from "./buildGradle";
+import { readGradleProject, refreshProjectFacts, robotpyTable, robotpyTempo, tomlArray, tomlAssigns, tomlCode, type ProjectFacts } from "./projectFacts";
 
 export type LibraryCheck =
   | { state: "installed"; value: string }
+  | { state: "unsupported"; reason: string }
   | { state: "missing"; file: string; bundled: boolean; reason?: string }
   /** a Tempo descriptor for another WPILib line than the project's. */
   | { state: "mismatch"; value: string; file: string; bundled: boolean };
@@ -22,7 +23,8 @@ export function libraryCheck(facts: ProjectFacts, year: string): LibraryCheck {
     return { state: "missing", file: "pyproject.toml", bundled: true,
       reason: !facts.pyproject ? "This project has no pyproject.toml." : !robotpyTable(facts.pyproject) ? "pyproject.toml has no [tool.robotpy] table." : undefined };
   }
-  const file = descriptorFor(facts.year ?? year, facts.gradleRio);
+  const file = processorDescriptor(facts, year);
+  if (!file) return { state: "unsupported", reason: unsupportedGradleReason(facts) };
   const bundled = file in vendordeps.descriptors;
   if (facts.vendordeps.includes(file)) return { state: "installed", value: `vendordeps/${file}` };
   if (facts.vendordeps.length) return { state: "mismatch", value: facts.vendordeps.join(", "), file, bundled };
@@ -42,10 +44,13 @@ export function bundledReason(file: string): string | null {
 
 /** Adds the descriptor this build carries to the project's vendordeps folder. */
 export async function addVendordep(facts: ProjectFacts, year: string): Promise<void> {
-  const file = descriptorFor(facts.year ?? year, facts.gradleRio);
+  const file = checkGradlePin(facts, year);
   const reason = bundledReason(file);
   if (reason) throw new Error(reason);
-  await withSourceLock(() => createCodeFile(facts.root, `vendordeps/${file}`, vendordeps.descriptors[file]));
+  await withSourceLock(async () => {
+    checkGradlePin(facts, year, await readGradleProject(facts.root));
+    await createCodeFile(facts.root, `vendordeps/${file}`, vendordeps.descriptors[file]);
+  });
   const descriptor = JSON.parse(vendordeps.descriptors[file]) as { version?: string; mavenUrls?: unknown[] };
   logActivity({ tone: "success", icon: "check", title: `Added vendordeps/${file}`,
     detail: `Tempo ${descriptor.version ?? ""}. ${offlineOnly(file) ? "This copy names no download site: Gradle finds Tempo only in a WPILib install that has Tempo's offline bundle."
@@ -94,6 +99,7 @@ function withListItem(text: string, key: string, item: string, present: RegExp):
     if (present.test(tomlCode(text).slice(array.open, array.close + 1))) return text;
     return appendToArray(text, array.open, array.close, item);
   }
+  if (tomlAssigns(text, table, key)) throw new Error(`pyproject.toml sets ${key} in [tool.robotpy] to something other than a list. Add "${item}" to it by hand.`);
   const newline = text.includes("\r\n") ? "\r\n" : "\n";
   return `${text.slice(0, table.start)}${newline}${key} = ["${item}"]${text.slice(table.start)}`;
 }
@@ -110,7 +116,7 @@ export async function addRobotpyTempo(facts: ProjectFacts): Promise<void> {
     const current = await readCodeFile(facts.root, "pyproject.toml");
     const result = await writeCodeFile(facts.root, "pyproject.toml", current, withRobotpyTempo(current));
     logActivity({ tone: "success", icon: "pencil", title: "Added robotpy-tempo to pyproject.toml",
-      detail: `${ROBOTPY_REQUIREMENT}, and commands2 in components. robotpy sync installs it from the Tempo wheels with --find-links.${result.backupPath ? " Backup kept." : ""}`,
+      detail: `${ROBOTPY_REQUIREMENT}, and commands2 in components. Run robotpy sync to install it.${result.backupPath ? " Backup kept." : ""}`,
       actions: result.backupId ? ["restore-backup"] : [], backup: result.backupId ? { root: facts.root, path: "pyproject.toml", id: result.backupId } : undefined });
   });
   await refreshProjectFacts();

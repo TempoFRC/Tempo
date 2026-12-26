@@ -107,6 +107,9 @@ impl From<usize> for Sampling {
 impl Sampling {
     /// the most samples a spaced segment takes
     pub(crate) const SPACED_MOST: usize = 50;
+    /// the samples a short, gently turning segment takes where they are halved
+    /// ([`half_intervals`])
+    const SPACED_HALF: usize = Self::SPACED_MOST / 2;
     /// the fewest samples a spaced segment takes
     const SPACED_FEWEST: usize = 4;
     /// the length a spaced segment on its chord gives each sample (m)
@@ -118,7 +121,12 @@ impl Sampling {
 
     /// The samples taken of segment `index` of `spline`.
     ///
-    /// A spaced grid gives every segment [`Self::SPACED_MOST`], except on a
+    /// A spaced grid gives every segment [`Self::SPACED_MOST`], with two
+    /// exceptions. A short, gentle segment takes [`Self::SPACED_HALF`]
+    /// ([`half_intervals`]) on a route planned with the curve search
+    /// ([`Spline::halving_short`]): the search adds points to a leg, whose
+    /// short pieces would otherwise make its grid several times a plain
+    /// leg's. The other is a
     /// spline of more than [`Self::SPACED_PAST_SEGMENTS`] segments, which a
     /// fit makes by halving a route's chords until each piece clears. There
     /// a segment that lies on its chord ([`lies_on_its_chord`]) takes one
@@ -140,6 +148,9 @@ impl Sampling {
         };
         let segments = spline.segments();
         let segment = &segments[index];
+        if spline.halves_short && half_intervals(segment).is_some() {
+            return Self::SPACED_HALF;
+        }
         if segments.len() <= Self::SPACED_PAST_SEGMENTS || !lies_on_its_chord(segment) {
             return per_segment;
         }
@@ -189,6 +200,27 @@ impl Sampling {
     }
 }
 
+/// Half the samples a spaced grid takes of a segment, for one no longer than
+/// [`HALVED_SEGMENT_M`] that turns less than a quarter turn between its ends:
+/// its samples then stand no further apart than a 3 m segment's do. `None`
+/// for any other. The length is its control polygon's, which the curve's
+/// never exceeds.
+pub(crate) fn half_intervals(segment: &SplineSegment) -> Option<usize> {
+    let (t0, t1) = (segment.t0, segment.t1);
+    let across = Vector2d::new(
+        segment.p1.x_m - segment.p0.x_m - (t0.dx_m + t1.dx_m) / 3.0,
+        segment.p1.y_m - segment.p0.y_m - (t0.dy_m + t1.dy_m) / 3.0,
+    );
+    let polygon = (t0.magnitude() + t1.magnitude()) / 3.0 + across.magnitude();
+    let onward = |a: Vector2d, b: Vector2d| a.dx_m * b.dx_m + a.dy_m * b.dy_m > 0.0;
+    (polygon <= HALVED_SEGMENT_M && onward(t0, t1) && onward(t0, across) && onward(across, t1))
+        .then_some(Sampling::SPACED_HALF)
+}
+
+/// The length up to which a segment may take half the
+/// samples ([`half_intervals`]) (m).
+const HALVED_SEGMENT_M: f64 = 1.5;
+
 /// Whether `segment` runs along its chord from end to end without turning
 /// back: both tangents point along the chord and neither is longer than
 /// three chords, so its Bezier control points lie on the chord in order.
@@ -218,6 +250,9 @@ pub struct Spline {
     /// Clearance-certified profile replacements: first span, span count, curve.
     /// Each keeps the actual boundary velocities and cannot increase duration.
     pub(crate) turn_merges: Vec<(usize, usize, SplineSegment)>,
+    /// Whether a spaced grid gives this spline's short, gentle segments half
+    /// its samples ([`half_intervals`]).
+    halves_short: bool,
 }
 
 // Construction
@@ -227,7 +262,29 @@ impl Spline {
         Self {
             segments: vec![segment],
             turn_merges: Vec::new(),
+            halves_short: false,
         }
+    }
+
+    pub(crate) fn from_segments(segments: Vec<SplineSegment>) -> Self {
+        Self {
+            segments,
+            turn_merges: Vec::new(),
+            halves_short: false,
+        }
+    }
+
+    /// This spline, its short, gentle segments given half the samples on a
+    /// spaced grid where `halves` says so ([`half_intervals`]). Their
+    /// clearance certificates must have split them by as many.
+    pub(crate) fn halving_short(mut self, halves: bool) -> Self {
+        self.halves_short = halves;
+        self
+    }
+
+    /// whether a spaced grid gives its short, gentle segments half the samples
+    pub(crate) fn halves_short(&self) -> bool {
+        self.halves_short
     }
 
     pub(crate) fn held_bytes(&self) -> usize {
@@ -306,6 +363,7 @@ impl Spline {
         Some(Spline {
             segments,
             turn_merges: Vec::new(),
+            halves_short: false,
         })
     }
 
@@ -756,6 +814,7 @@ impl Spline {
         Some(Self {
             segments,
             turn_merges: Vec::new(),
+            halves_short: false,
         })
     }
 
@@ -1400,14 +1459,31 @@ static SAMPLING_BASES: [[SamplingBasis; BASIS_SAMPLES]; BASIS_SEGMENTS] = {
 pub(crate) fn with_sampling_basis<R>(
     segment: usize,
     count: usize,
-    read: impl FnOnce(Option<&[SamplingBasis]>) -> R,
+    read: impl FnOnce(Option<SegmentBasis>) -> R,
 ) -> R {
-    read(
-        (count == BASIS_SAMPLES)
-            .then(|| SAMPLING_BASES.get(segment))
-            .flatten()
-            .map(|grid| grid.as_slice()),
-    )
+    let stride = match count {
+        BASIS_SAMPLES => Some(1),
+        _ if 2 * count == BASIS_SAMPLES => Some(2),
+        _ => None,
+    };
+    read(stride.and_then(|stride| {
+        let grid = SAMPLING_BASES.get(segment)?;
+        Some(SegmentBasis { grid, stride })
+    }))
+}
+
+/// One segment's sampling basis, every sample or every other one: `i / 25`
+/// and `2 i / 50` are the same number, so both grids read one table.
+#[derive(Clone, Copy)]
+pub(crate) struct SegmentBasis {
+    grid: &'static [SamplingBasis; BASIS_SAMPLES],
+    stride: usize,
+}
+
+impl SegmentBasis {
+    pub(crate) fn at(&self, i: usize) -> &'static SamplingBasis {
+        &self.grid[i * self.stride]
+    }
 }
 
 // Tests
@@ -1523,7 +1599,8 @@ mod tests {
             }
             assert!(Spline {
                 segments: Vec::new(),
-                turn_merges: Vec::new()
+                turn_merges: Vec::new(),
+                halves_short: false,
             }
             .with_endpoint_chord(at_start, 0.25)
             .is_none());
@@ -2402,12 +2479,14 @@ mod sampling_basis_identity_tests {
             t0: Vector2d::new(1.19, -0.37),
             t1: Vector2d::new(-0.83, 2.41),
         };
-        for index in 0..BASIS_SEGMENTS {
-            with_sampling_basis(index, BASIS_SAMPLES, |basis| {
-                for (i, basis) in basis.unwrap().iter().enumerate() {
-                    let global = index as f64 + i as f64 / BASIS_SAMPLES as f64;
+        let grids = (0..BASIS_SEGMENTS).flat_map(|k| [(k, BASIS_SAMPLES), (k, BASIS_SAMPLES / 2)]);
+        for (index, count) in grids {
+            with_sampling_basis(index, count, |basis| {
+                let basis = basis.unwrap();
+                for i in 0..count {
+                    let global = index as f64 + i as f64 / count as f64;
                     let u = global - index as f64;
-                    let (p, d, dd) = basis.evaluate(&segment);
+                    let (p, d, dd) = basis.at(i).evaluate(&segment);
                     let expected = (
                         hermite_interpolate(&segment, u),
                         hermite_tangent(&segment, u),
@@ -2434,6 +2513,32 @@ mod sampling_basis_identity_tests {
         with_sampling_basis(BASIS_SEGMENTS, BASIS_SAMPLES, |basis| {
             assert!(basis.is_none())
         });
+    }
+
+    #[test]
+    fn only_a_short_gentle_segment_takes_half_the_samples() {
+        let bend = |length: f64, turn: f64| {
+            let (sin, cos) = turn.sin_cos();
+            let segment = SplineSegment {
+                p0: Point2d::new(0.0, 0.0),
+                p1: Point2d::new(length * (turn / 2.0).cos(), length * (turn / 2.0).sin()),
+                t0: Vector2d::new(length, 0.0),
+                t1: Vector2d::new(length * cos, length * sin),
+            };
+            let half = half_intervals(&segment);
+            let spline = Spline::single(segment);
+            assert_eq!(Sampling::Spaced.knot_indices(&spline), [0, 50]);
+            let spline = spline.halving_short(true);
+            let count = half.unwrap_or(50);
+            assert_eq!(Sampling::Spaced.knot_indices(&spline), [0, count]);
+            assert_eq!(Sampling::Uniform(9).knot_indices(&spline), [0, 9]);
+            count
+        };
+        assert_eq!(bend(1.0, 0.8), 25);
+        assert_eq!(bend(1.0, -0.8), 25);
+        assert_eq!(bend(2.0, 0.8), 50);
+        assert_eq!(bend(1.0, 1.7), 50);
+        assert_eq!(bend(0.0, 0.0), 50);
     }
 
     #[test]

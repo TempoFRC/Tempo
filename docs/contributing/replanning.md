@@ -1,17 +1,13 @@
 # Replanning and rejoining the line
 
-How a leg notices drift, plans a way back onto its original line, falls back
-to a fresh path, and hands the result to the follower. Read it before
-changing `rust/core/src/replanner.rs`, the replan knobs in any binding, or a
-test that shoves a robot off its path.
+After a disturbance, the replanner tries to rejoin the planned path ahead
+of the robot. If it can't find a clear join, it plans a new path to the
+leg's end. `NEW_PATH` skips the join attempt.
 
-The long-form rules (clock jumps, pose loss, the resume ramp, curve
-certificates) are in the
-[Architecture](architecture-runtime.md#replanner-drift-detection--blend) chapter
-and in the [rejoin section](architecture-motion.md#rejoining-the-line)
-of its `rotation` chapter, and the team-facing page is
-[Replanning](../../website/src/content/docs/concepts/replanning.mdx). This
-chapter ties those to the code.
+For clock jumps, pose loss, the resume ramp and curve certificates, see
+[Drift detection](architecture-runtime.md#replanner-drift-detection--blend).
+For heading continuity, see [Rejoining the line](architecture-motion.md#rejoining-the-line).
+Robot code examples are in [Replanning](../../website/src/content/docs/concepts/replanning.mdx).
 
 ## Where the code lives
 
@@ -34,8 +30,8 @@ grep -n "fn should_attempt_replan\|fn rejoin_ask\|fn plan_rejoin\|fn plan_connec
 
 ## Settings
 
-`ReplanSettings` is the runtime record, mirrored field for field by
-`CReplanSettings` in `ffi.rs` (the two booleans travel as `u8`).
+`CReplanSettings` in `ffi.rs` mirrors the fields of `ReplanSettings`.
+The two booleans and the mode each cross the C ABI as a `u8`.
 
 | Field | Default (`ReplanSettings::default`) | Meaning |
 |---|---|---|
@@ -43,16 +39,17 @@ grep -n "fn should_attempt_replan\|fn rejoin_ask\|fn plan_rejoin\|fn plan_connec
 | `tracking_error_threshold_m` | 0.25 | cross-track distance that triggers a replan |
 | `min_interval_s` | 0.1 | least time between attempts, successful or not |
 | `blend_duration_s` | 0.25 | linear blend from the old command to the new |
-| `async_replan` | `false` | replans on a worker even in a replay runtime or a standalone `Replanner` |
+| `async_replan` | `false` | When true, a standalone or replay replanner also uses a worker. A robot-mode runtime uses a worker either way |
+| `mode` | `RejoinPath` | Rejoin the planned path (`0`) or plan a new path to the end (`NewPath`, `1`) |
 
-The bindings never hand the core the 0.25 m record default on a built
-robot, because each config builder derives the threshold as
+For a robot config, the bindings derive the drift threshold as
 `max(3 * translation tolerance, 0.4 * footprint circumradius)` unless a
-threshold is given. The builders are Java `TempoConfig.Settings.resolveReplanning`,
-Python `_ConfigSettings._resolve_replanning` and C++
+threshold is given. `drift(Sensitivity.HIGH)` halves that value;
+`drift(Sensitivity.LOW)` doubles it. The calculation lives in Java's
+`TempoConfig.Settings.resolveReplanning`, Python's
+`_ConfigSettings._resolve_replanning` and C++'s
 `ConfigAssembler::resolve_replanning` in
-`cpp/include/tempo/detail/ConfigAssembler.h`. `drift(Sensitivity.HIGH)` scales the
-derived value by 0.5 and `drift(Sensitivity.LOW)` by 2.0.
+`cpp/include/tempo/detail/ConfigAssembler.h`.
 
 The public surface for teams is `ReplanningConfigs`
 (`java/src/main/java/com/tempo/config/ReplanningConfigs.java`,
@@ -76,7 +73,10 @@ leg does not name at the robot's value (a bit mask, `NAMED_THRESHOLD`,
 applies it at freeze. On the wire the robot settings are the route config's
 `replan` object and a leg's override is its segment's `replan` object, both
 read in `auto_runtime.rs` (`replan.trackingErrorThresholdM`,
-`replan.minIntervalS`, `replan.blendDurationS`, `replan.enabled`).
+`replan.minIntervalS`, `replan.blendDurationS`, `replan.enabled`,
+`replan.asyncReplan`, `replan.mode`). The bindings omit the default
+`REJOIN_PATH` mode and write `NEW_PATH` for a fresh path. See
+`tests/fixtures/api/replanMode.json` for values and refusal messages.
 
 ## When a replan triggers
 
@@ -103,6 +103,10 @@ holds the output at zero until the replacement installs.
    window: distance to the clock-indexed reference above
    `TEMPORAL_DRIFT_MULTIPLIER` (2.0) times the threshold gives reason
    `BehindSchedule` and feeds `note_speed_deficit`.
+
+Below that distance the follower brings the robot back by itself, at the
+planned speeds where a tight bend is ahead (see
+[architecture-following.md](architecture-following.md)).
 
 Ahead of the spatial trigger, a leg whose plan asks for more acceleration
 than the drivetrain was measured to reach replans once with reason
@@ -136,6 +140,38 @@ under:
   start speed by more than `FRESH_DEPARTURE_TOLERANCE_MPS` (0.1 m/s), it
   plans the path again from it (`plan_fresh`), so a path bending around
   what stands on the chord starts at the speed the robot carries its way.
+- A fresh path that starts more than `CATCH_UP_GAP_MPS` (0.5 m/s) from the
+  departure velocity, in speed and direction together, leaves the robot off it
+  for a while: a shove just before a waypoint asks for a turn the robot is
+  moving too fast to make. `plan_fresh` plans it again within
+  `CATCH_UP_ACCELERATION_SHARE` (0.65) of the leg's acceleration, along the way
+  and across it, so the follower has the rest to bring the robot back onto the
+  path with. From the first via ahead on, `eased_to_first_via` joins the path
+  planned at the full acceleration (`Trajectory::rejoin_line`), so the
+  waypoints after it are driven as fast as ever. A path that stops at the
+  next waypoint keeps the full acceleration throughout, since the robot closes
+  on that waypoint as it slows. So does the path of a robot spinning faster
+  than `CATCH_UP_TURN_RATE_SHARE` (0.25) of its turn-rate limit, as after a hard
+  hit: its modules are short of speed, not acceleration.
+- A path in motion that takes far longer than its own length asks
+  (`far_slower_than_its_path`) gives way to the path from rest where that and
+  the time to stop are shorter together. A plan entered at speed or turning
+  slows as a whole until its heading fits, so a 2.5 m leg facing its travel
+  entered at 2.2 m/s across it takes 20 s in motion and 2.5 s from rest.
+- Where no path carries the robot's speed, `plan_fresh` plans one from rest.
+  A relocalized robot has none while it moves: its replan installs with a hard
+  cut, so it brakes and plans once stopped.
+  A path from rest for a robot still turning opens with the turn it makes as it
+  stops turning (`Trajectory::prepend_stationary_turn`). A mecanum robot
+  spinning faster than its wheels can turn it is planned as turning at the rate
+  they can, and the path is certified against their limits again.
+  Where none from rest reaches the leg's keyed headings either, it plans one
+  that holds the heading the robot was knocked to, and the replanner marks the
+  leg's headings owed (`headings_owed`). It then asks again one replan interval
+  later, and after each refusal waits twice as long, up to
+  `HEADINGS_RETRY_MOST_S` (0.5 s) between asks, since each plans up to three
+  paths. The first path that takes the headings up is installed. An attempt
+  that can only hold the heading again is dropped, and the robot drives on.
 - `follower_latency_s` is zero for the replan.
 
 Heading intent survives the replan. A leg that names no keyframes, does not
@@ -159,10 +195,13 @@ each crossing's terrain stretches, measured where the line was planned).
 `Replanner::rejoin_ask` runs on the control tick that asks and returns
 `None`, meaning a fresh path, when:
 
+- The mode is `NEW_PATH`.
 - The reason is `FullRoute` or `Crossing` (only `OffPath`,
   `BehindSchedule` and `Relocalized` rejoin).
-- `fresh_only` is set, meaning the active plan is an opening head or a plan
-  whose end an endpoint hold changed.
+- `fresh_only` is set, meaning the active plan is an opening head, a plan
+  whose end an endpoint hold changed, or one that replaced the line and holds
+  the heading a hit left the robot at. A path that rejoined that one would
+  never turn to the leg's headings.
 - The leg has planned aims (`heading.planned_aims`, filled only for mecanum
   legs in `auto_runtime.rs`), which place headings by distance.
 - The robot is inside a crossing it has entered and not passed.
@@ -274,6 +313,22 @@ and the leg is planned afresh where the join does not hold or is not
 permitted. The rules and the measured cost are in
 [Architecture](architecture-runtime.md#auto_runtime-route-sequencing).
 
+The certificate reads the combined outline displacement as position error
+plus the footprint radius times the heading error. Every positive swept
+clearance keeps its geometric bound. At a nominal contact, numerical
+displacement is limited to 0.5 mm and checked against every chord. Position
+and heading reach share this budget at a start contact too. Larger heading
+errors still need room for the bumper corners as the heading closes, even
+where the nominal plan never comes closer to the contact. The closing
+certificate requires 5% of the heading error to fit the whole trajectory,
+so a later zero bound refuses errors larger than numerical noise.
+Unprepared plans permit no displacement.
+
+A plan with a stationary prefix or a planned heading change keeps the
+geometric adoption bounds. A leg-start join can omit the stationary prefix
+while checking the heading transition onto the moving path, and the worker
+attempts the join when those bounds refuse the start.
+
 The warning text is
 `[Tempo] no clear way back onto the planned path ahead; driving a new path to the target`.
 A replan with reason `FullRoute` or `Crossing`, or one installed after an
@@ -299,6 +354,11 @@ the running mean of the shares stands below 0.8, the runtime hands the
 mean reach to the driving leg's replanner (`Replanner::plan_within_reach`).
 A drivetrain that only trails its commands by up to 0.1 s reads 0.89 or
 more of the ramp and is left alone.
+
+A robot shoved partway up a ramp reads as held back or thrown forward, which
+says nothing of its drivetrain. A reading further than `RAMP_SPREAD` (0.35)
+from the mean of its ramp's others ends that ramp's readings and takes the ones
+before it back out of the running means (`keeps_to_its_ramp`).
 
 With a reach, every replan plans within it, along the way and across it
 (`remaining_route_config`). A leg whose plan asks for more than 1.1 times
@@ -401,12 +461,15 @@ the old follower on the reclaimer thread (`worker_pool::retire`).
 | `rust/core/src/replanner.rs`, `mod rejoin_tests` | rejoins ahead and never behind (`a_shove_backward_never_rejoins_behind`), on-path lag (`behind_schedule_on_the_path_joins_where_the_robot_stands`), progress through a splice, second shove returns to the original line, angular limits, a drifting robot's join sized for its command (`a_drifting_robot_rejoins_over_the_run_its_command_needs`), worker equals tick, relocalization from rest with a hard cut, heads replaced before any rejoin, skip distance on a curve, field-edge lines, keyframes ahead, wedged robot stall latch, a straight join through an obstacle takes a connector, no join past an unentered crossing, heading that cannot catch the line |
 | `rejoin_plan_time` (ignored) | plan time of a rejoin against a fresh path from the same inputs, the sweep shoved 0.6 m to either side at 40 points; run with `cargo test --release -p tempo-core --lib rejoin_plan_time -- --ignored --nocapture` |
 | `rust/core/src/replanner.rs`, `mod tests` | pose jump hold and hard cut, worker landing, failed worker clears `pending_replan`, endpoint hold replacing a relocalization |
+| `rust/core/tests/shove_before_waypoint.rs` | robots shoved just before a waypoint, inside a drivetrain with lags, come back toward it instead of passing as wide as they overshot |
 | `rust/core/tests/replan_rejoin.rs` | a shoved sweep still passes every sweep point and keeps a whole-drive trigger in place; a shoved sweep rejoins before a targeted crossing |
 | `rust/core/tests/replan_heading_intent.rs` | a lagging robot on the regions page's bump route keeps its heading intent and crosses on target |
 | `rust/core/tests/replanner_shove.rs` | the canonical 1.2 m lateral shove recovers and completes; two shoves each trigger one clean replan |
 | `rust/core/tests/replan_stutter.rs` | noisy odometry around the trench keeps corner speed and preplans |
 | `rust/core/tests/weak_drivetrain.rs` | a drivetrain reaching 3.6 of the 7.2 m/s^2 authored replans about once a leg and settles within 0.5 s of a route authored at 3.6 |
-| `rust/core/src/replanner.rs`, `mod departure_tests` | the ground velocity passes over a pose correction, a replan departs at the robot's speed, a fresh path departs at the robot's motion along its own way, a plan beyond the measured reach replans within it |
+| `rust/core/src/replanner.rs`, `mod after_a_hit_tests` | a leg entered turning plans once the turn is shed, a crawl in motion gives way to the path from rest, a path from rest where none carries the robot's speed, a knocked heading held and then taken up on the way |
+| `rust/core/src/auto_runtime.rs`, `mod drive_reach_tests` | a shove on a ramp leaves the measured reach alone, and a weak drivetrain reads its reach around one |
+| `rust/core/src/replanner.rs`, `mod departure_tests` | the ground velocity passes over a pose correction, a replan departs at the robot's speed, a fresh path departs at the robot's motion along its own way, a path that starts off that motion leaves the follower acceleration up to the next waypoint and spends all of it past that, a plan beyond the measured reach replans within it |
 | `rust/core/src/rotation.rs` | `a_rejoined_profile_follows_the_head_then_the_shifted_tail` and the other `AngularProfile::rejoined` cases |
 | `java/.../ShoveRecoveryTest.java`, `python/tests/test_simulator.py` (`test_replanner_recovers_from_mid_run_shove`), `cpp/tests/test_shove_recovery.cpp` | the same shove through each binding; keep them in step with the constants in `replanner_shove.rs` |
 

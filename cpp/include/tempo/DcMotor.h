@@ -77,10 +77,19 @@ struct DcMotor {
     // include path, each preset is that DCMotor factory's model; without WPILib
     // (desktop builds), the constants WPILib 2026.2.1 and 2027 alpha-6 and alpha-7 ship.
     // tests/fixtures/api/motorPresets.json lists them per WPILib release.
+    //
+    // WPILib 2027 beta 1 spells three of the factories differently (NEO -> Neo), so
+    // those presets name both spellings and call the one the header declares.
 #if defined(TEMPO_DCMOTOR_PRESETS_FROM_WPILIB)
 #define TEMPO_DCMOTOR_PRESET(wpilib, ...) return from_wpilib(detail::WpilibDcMotor::wpilib())
+#define TEMPO_DCMOTOR_PRESET_EITHER(alpha, beta, ...)                                      \
+    return from_wpilib([]<typename Motor>(const Motor*) {                                  \
+        if constexpr (requires { Motor::beta(); }) return Motor::beta();                   \
+        else return Motor::alpha();                                                        \
+    }(static_cast<const detail::WpilibDcMotor*>(nullptr)))
 #else
 #define TEMPO_DCMOTOR_PRESET(wpilib, ...) return DcMotor{__VA_ARGS__}
+#define TEMPO_DCMOTOR_PRESET_EITHER(alpha, beta, ...) return DcMotor{__VA_ARGS__}
 #endif
     /// one Kraken X60, before gearing.
     ///
@@ -89,7 +98,7 @@ struct DcMotor {
     /// one Kraken X60 with FOC, before gearing.
     ///
     /// @return the motor model
-    static DcMotor kraken_x60_foc() { TEMPO_DCMOTOR_PRESET(KrakenX60FOC, 12.0, 9.37, 483.0, 2.0,   5800 * std::numbers::pi / 30); }
+    static DcMotor kraken_x60_foc() { TEMPO_DCMOTOR_PRESET_EITHER(KrakenX60FOC, KrakenX60Foc, 12.0, 9.37, 483.0, 2.0,   5800 * std::numbers::pi / 30); }
     /// one Falcon 500, before gearing.
     ///
     /// @return the motor model
@@ -97,11 +106,11 @@ struct DcMotor {
     /// one Falcon 500 with FOC, before gearing.
     ///
     /// @return the motor model
-    static DcMotor falcon500_foc()  { TEMPO_DCMOTOR_PRESET(Falcon500FOC, 12.0, 5.84, 304.0, 1.5,   6080 * std::numbers::pi / 30); }
+    static DcMotor falcon500_foc()  { TEMPO_DCMOTOR_PRESET_EITHER(Falcon500FOC, Falcon500Foc, 12.0, 5.84, 304.0, 1.5,   6080 * std::numbers::pi / 30); }
     /// one REV NEO, before gearing.
     ///
     /// @return the motor model
-    static DcMotor neo()            { TEMPO_DCMOTOR_PRESET(NEO,          12.0, 2.60, 105.0, 1.8,   5676 * std::numbers::pi / 30); }
+    static DcMotor neo()            { TEMPO_DCMOTOR_PRESET_EITHER(NEO, Neo, 12.0, 2.60, 105.0, 1.8,   5676 * std::numbers::pi / 30); }
     /// one REV NEO Vortex, before gearing.
     ///
     /// @return the motor model
@@ -115,6 +124,7 @@ struct DcMotor {
     /// @return the motor model
     static DcMotor mini_cim()       { TEMPO_DCMOTOR_PRESET(MiniCIM,      12.0, 1.41, 89.0,  3.0,   5840 * std::numbers::pi / 30); }
 #undef TEMPO_DCMOTOR_PRESET
+#undef TEMPO_DCMOTOR_PRESET_EITHER
 
 private:
 #if defined(TEMPO_DCMOTOR_PRESETS_FROM_WPILIB)

@@ -1,15 +1,16 @@
 ---
 title: TempoLogging
-description: Every item Tempo can log, its value type and timing, the keys a sink receives, the sink interface and the event records.
+description: Look up log keys, value types and when each item is sent to a sink.
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`TempoLogging` sends an item to a consumer, a function you give for that one item, or
-sends every item to a sink as keyed values under a prefix. The class is `com.tempo.logging.TempoLogging` in Java, `tempo.logging.TempoLogging` in Python and
-`tempo::wpi::TempoLogging` (`<tempo/wpi/TempoLogging.h>`) in C++, which passes WPILib
-types. The guide and ready-made sinks are in [Log Tempo state](/robot-code/logging-sink/).
+Start with `TempoLogging.everything(...)` to send [items](#items) to a
+[sink](/robot-code/logging-sink/). This example skips timing and also
+prints warnings. The imports are `com.tempo.logging.TempoLogging` in Java
+and `tempo.logging.TempoLogging` in Python. C++ uses the WPILib adapter,
+`tempo::wpi::TempoLogging` in `<tempo/wpi/TempoLogging.h>`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -55,7 +56,7 @@ tempo::wpi::TempoLogging::everything("Tempo", sink)
 | `silence(TempoWarning.Code, boolean)` | `silence(code, silence)` | `silence(TempoWarning::Code, bool)` | Stops or restarts the console lines of one warning code, at once |
 | `silenceConsole(boolean)` | `silence_console(silence)` | `silence_console(bool)` | Stops or restarts every `[Tempo]` console line except fatal ones, at once |
 
-`everything` has to come first in a chain. Called after an item consumer, it doesn't
+Called after an item consumer, `everything` doesn't
 compile in Java and C++ and raises `TypeError` in Python.
 
 Tempo skips any item with no consumer. Consumers run on the robot loop, except the
@@ -64,6 +65,14 @@ values they receive as read-only, because arrays and speed objects can be shared
 the item's other consumers.
 
 ## Items
+
+Log keys include the prefix passed to `everything`, such as
+`Tempo/Replans/Reason`. For `speeds` and `plannedSpeeds`, WPILib 2027
+uses `ChassisVelocities` in place of `ChassisSpeeds`.
+
+`step` counts the auto's routes from 0. `waypoint` and `leg` count a
+route's legs from 0. Console lines and [`.at(n)`](/reference/api/setlist/#commands-for-one-run-of-a-path)
+count from 1.
 
 | Item | Value | Arrives | Keys under the prefix |
 |---|---|---|---|
@@ -110,8 +119,6 @@ first time and then at most once every 5 seconds.
 | `number(key, value)` | `double` | `float` |
 | `text(key, value)` | `String` | `str` |
 | `flag(key, value)` | `boolean` | `bool` |
-
-Each call gets the full key, such as `Tempo/Replans/Reason`.
 
 <LangOnly langs="python">
 
@@ -160,13 +167,10 @@ outlines are read with `tempo::wpi::from(event)`, `tempo::wpi::to(event)`,
 | `TempoPrePlan` | `auto`, `ready`, `plansReady`, `plansTotal` |
 | `TempoCalibrationResult` | `routine`, `finished`, `maxVelocityMps`, `maxAccelerationMps2`, `maxDecelerationMps2`, `maxAngularVelocityRadS`, `maxAngularAccelerationRadS2`, `lagS`, `steeringLagS`, `wheelRadiusM`, `acceleration`, `turning`, `capped`, `extrapolatedAboveMps`, `report`, `json`. `limits()` gives a `MeasuredConfigs` ([Calibrate the drivetrain](/robot-code/calibration/)) |
 
-`step` counts the auto's routes from 0, and `waypoint` and `leg` count a route's legs from 0.
-Console lines and [`.at(n)`](/reference/api/setlist/#commands-for-one-run-of-a-path) count from 1.
-
 `reached` is true only when the robot ended within the leg's translation tolerance with
 its required crossings driven. It is false after a give-up, for a leg that `endWhen`
 ended early, and for a leg that stopped past its tolerance but within twice the
-tolerance ([Missed arrivals](/robot-code/fail-cases/#missed-arrivals)). The route
+tolerance ([Missed arrivals](/reference/api/tempo-auto/#missed-arrivals)). The route
 counts the last two as arrived, so `reached` is stricter than Java's
 `arrivedEveryLeg()`.
 

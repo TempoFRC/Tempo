@@ -41,7 +41,7 @@ export function usedBy(statement: string, inserted: string, lang: Lang): boolean
 }
 
 /** The lines of generated `imports` that `source` does not already bring in. */
-function missingImports(source: string, lang: Lang, imports: string): string[] {
+export function missingImports(source: string, lang: Lang, imports: string): string[] {
   const have = importStatements(source, lang);
   const wanted = importStatements(imports, lang);
   if (lang === "java") {
@@ -171,7 +171,20 @@ export function editedSetupFile(source: string, lang: Lang, year: WpilibYear, st
     }
   }
   const respelled = inYear(edited);
-  const missing = missingImports(respelled, lang, imports);
-  const lines = inserted === null ? missing : missing.filter((line) => usedBy(line, inserted, lang));
-  return withImports(respelled, lang, lines);
+  // a Java import Tempo last wrote gives way to a new one of the config's that brings the same name from elsewhere,
+  // as a gear's member does when the module changes, so the name has one meaning.
+  const compact = (text: string) => text.replace(/\s+/g, "");
+  const last = new Set(importStatements(inYear(written ?? ""), lang).map((entry) => compact(entry.text)));
+  const wanted = importStatements(imports, lang);
+  const replaces = (entry: { text: string }, other: { text: string }) => compact(entry.text) !== compact(other.text)
+    && importedNames(entry.text, lang).some((name) => name !== "*" && importedNames(other.text, lang).includes(name));
+  const stale = lang !== "java" ? [] : importStatements(respelled, lang).filter((entry) => last.has(compact(entry.text))
+    && !wanted.some((other) => compact(other.text) === compact(entry.text)) && wanted.some((other) => replaces(other, entry)));
+  const kept = stale.reverse().reduce((out, entry) => {
+    const end = /^[\t ]*(?:\r\n|\r|\n)?/.exec(out.slice(entry.end))![0].length;
+    return out.slice(0, entry.start) + out.slice(entry.end + end);
+  }, respelled);
+  const missing = missingImports(kept, lang, imports);
+  const lines = inserted === null ? missing : missing.filter((line) => usedBy(line, inserted, lang) || stale.some((entry) => replaces({ text: line }, entry)));
+  return withImports(kept, lang, lines);
 }

@@ -1,25 +1,23 @@
 # Tempo for Python
 
-The `robotpy-tempo` package for RobotPy robot projects. The `tempo` module
-calls the Rust core through ctypes.
-
-- `tempo/` is the package, with the WPILib command adapter in `tempo/wpi/`.
-- `tests/` is the unit suite.
-- `robot_sim/` runs whole robot programs under RobotPy's HAL simulation,
-  and the Python code blocks from the docs site.
-
 ## Use in a robot project
 
-Add `robotpy-tempo==<version>` to `requires` in the project's
-`pyproject.toml`, then run `robotpy sync` and `robotpy deploy`. The same
-release works with RobotPy 2026 and 2027, because `tempo` reads the year from
-the installed RobotPy. The [installation
-page](https://docs.tempofrc.com/getting-started/installation/) has the steps.
+The same `robotpy-tempo` package supports RobotPy 2026 and 2027.
+Desktop wheels target Windows and Linux. There is no macOS wheel.
+
+In `pyproject.toml`, add `robotpy-tempo==<version>` to `requires` under
+`[tool.robotpy]`. Use the version on the
+[installation page](https://docs.tempofrc.com/getting-started/installation/).
+For command-based projects, include `commands2` in `components`.
+
+Run `robotpy sync` to install the package, then `robotpy deploy` when the
+robot code is ready. The [Python examples](../examples/README.md) include
+complete projects.
 
 ## Build and test
 
-In a checkout, `tempo/_native.py` loads the core from `rust/target/release`,
-so build it first. From the repository root:
+The `tempo` package calls the Rust core through ctypes. Build the core first.
+From the repository root in a Python virtual environment:
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release -p tempo-core
@@ -28,22 +26,26 @@ cd python
 sh run-suites.sh
 ```
 
-The `test` extra installs pytest and `robotpy-commands-v2`.
+The `test` extra installs pytest and `robotpy-commands-v2`. Use
+`run-suites.sh` for the full suite. Running pytest alone can skip the
+`tempo/wpi/` tests when `commands2` is missing.
 
-`run-suites.sh` is the only Python gate. A bare `python -m pytest` isn't
-enough, because the `tempo/wpi` tests skip themselves when `commands2` is
-missing and the run still reports green. The script runs pytest on the default
-interpreter, then on one with RobotPy, then runs `robot_sim/` on the RobotPy
-one. It takes the RobotPy interpreter from `TEMPO_WPI_PYTHON`, else
-`.venv-wpi/bin/python`, else the default interpreter if it has `commands2`, and
-fails when there is none. Arguments pass through to pytest, and a run given a
-test path leaves `robot_sim/` out.
+The script runs `tests/` on the default interpreter, repeats it if RobotPy
+uses a different environment, then runs `robot_sim/` under RobotPy. The last
+suite runs robot programs and Python examples from the docs in HAL simulation.
 
-To test RobotPy 2027, point `TEMPO_WPI_PYTHON` at an interpreter with a RobotPy
-2027 pre-release and run the script again.
-[Building and testing](../docs/contributing/testing.md) has the details.
+The script checks `TEMPO_WPI_PYTHON`, `.venv-wpi/bin/python` and the default
+interpreter in that order. It fails if the selected interpreter can't import
+`commands2`. For RobotPy 2027, set `TEMPO_WPI_PYTHON` to a Python with the
+2027 pre-release installed.
+
+Arguments pass through to pytest. A bare argument, including a test path or
+the value in `-k pattern`, skips `robot_sim/`.
+See [Building and testing](../docs/contributing/testing.md).
 
 ## Build the wheels
+
+From the repository root:
 
 ```sh
 sh python/build-wheels.sh <version>
@@ -64,8 +66,7 @@ installer also downloads manylinux AArch64 wheels, and the roboRIO installer
 falls back to a `py3-none-any` wheel. pip prefers a platform wheel, so only the
 roboRIO and computers with no wheel of their own get the `any` wheel, and
 `tempo/_native.py` loads its library on a roboRIO only. `<N>` is the newest
-glibc symbol version the library imports. macOS wheels need a macOS host and
-aren't built here.
+glibc symbol version the library imports. A macOS build needs a macOS host.
 
 `<version>` has to match the version in `pyproject.toml`. RobotPy projects pin
 one `robotpy-tempo` version, so every drop needs a new version, and the script

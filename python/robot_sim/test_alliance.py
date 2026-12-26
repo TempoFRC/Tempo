@@ -16,24 +16,16 @@ import math
 
 import pytest
 
-from _year import Pose2d, Rotation2d, Translation2d, rotation_deg
+from _year import Pose2d, Rotation2d
+from field import FIELD_LENGTH_M, installed, point, pose, red
 from harness import distance, heading_error
 from swerve import SwerveRobot
 
 from tempo import Alliance, Arrival, Composer, Setlist
 
-FIELD_LENGTH_M = 16.541
-FIELD_WIDTH_M = 8.0693
-
-START = Pose2d(2.0, 1.0, Rotation2d(0.0))
-VIA = Translation2d(3.0, 2.4)
-END = Pose2d(6.5, 2.4, rotation_deg(90.0))
-
-
-def red(pose: Pose2d) -> Pose2d:
-    """``pose`` rotated about the bundled field's center."""
-    return Pose2d(FIELD_LENGTH_M - pose.x, FIELD_WIDTH_M - pose.y,
-                  pose.rotation() + Rotation2d(math.pi))
+START = pose(2.0, 1.0)
+VIA = point(3.0, 2.4)
+END = pose(6.5, 2.4, 90.0)
 
 
 def taxi(origin: Alliance = Alliance.BLUE) -> Composer:
@@ -88,7 +80,7 @@ def test_each_station_runs_the_route_on_its_alliance(sim_factory, station):
     paths = [path for path in robot.recorder.paths if path]
     assert distance(paths[0][0], start) < 0.05
     assert distance(paths[-1][-1], end) < 0.05
-    on_red_half = [p.x > FIELD_LENGTH_M / 2 for path in paths for p in path]
+    on_red_half = [installed(p).x > FIELD_LENGTH_M / 2 for path in paths for p in path]
     assert all(on_red_half) if flip else not any(on_red_half)
 
 

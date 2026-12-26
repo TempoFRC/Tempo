@@ -31,6 +31,14 @@ it("keeps the log across restarts, per robot project, with each entry's backup",
   expect(second.useCodeActivity.getState().entries[0].id).toBeGreaterThan(entries[0].id);
 });
 
+it("keeps a Library add's entry across a restart without its Undo", async () => {
+  const first = await reload();
+  first.logActivity({ tone: "success", icon: "check", title: "Added a command to Library", detail: "spinUp.", actions: ["undo-library"], library: ["command-1"] });
+  expect(first.useCodeActivity.getState().entries[0].actions).toEqual(["undo-library"]);
+  const second = await reload();
+  expect(second.useCodeActivity.getState().entries[0]).toMatchObject({ title: "Added a command to Library", actions: [] });
+});
+
 it("drops malformed stored entries and a Restore backup without a backup", async () => {
   localStorage.setItem(KEY, JSON.stringify([
     { id: 1, at: 1, tone: "success", icon: "pencil", title: "Wrote A", detail: "", actions: ["restore-backup"] },

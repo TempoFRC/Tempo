@@ -1,24 +1,17 @@
 # The docs site
 
-The documentation site at `docs.tempofrc.com` is a static Astro build in
-`website/`. It publishes two books from one build, which are the user docs
-written for robot teams and this Contributing book rendered from
-`docs/contributing/*.md`. Read this chapter before changing navigation,
-components, search, or the site gates. The [docs style guide](docs-style.md)
-covers writing and visual rules.
+One Astro build in `website/` publishes both books at `docs.tempofrc.com`.
+Edit [user pages](#adding-a-user-page) in `website/src/content/docs/` and
+[contributor guides](#adding-a-contributor-guide) in `docs/contributing/`.
+See the [style guide](docs-style.md) for writing and layout.
 
 ## Stack and layout
 
-The site runs Astro 5 with the Starlight 0.30 integration
-(`website/package.json`). Starlight supplies routing, the content schema and
-the page shell, but almost every visible part of it is replaced. The
-`components` map in `website/astro.config.mjs` overrides `Head`, `PageFrame`,
-`Header`, `Sidebar`, `TwoColumnContent`, `PageSidebar`, `PageTitle`,
-`MarkdownContent`, `ContentPanel`, `Footer`, `ThemeSelect`, `ThemeProvider` and
-`MobileMenuToggle` with files in `website/src/components/`. Starlight's own
-Pagefind search and Expressive Code are turned off (`pagefind: false`,
-`expressiveCode: false`), and the site has its own search index and highlights
-code with Shiki at build time.
+Astro 5 and Starlight 0.30 handle routing, the content schema and the page
+shell. See `website/package.json` for dependencies and the `components`
+map in `website/astro.config.mjs` for Starlight overrides. The site uses
+[its own search index](#search) and Shiki at build time. Pagefind and
+Expressive Code are off (`pagefind: false`, `expressiveCode: false`).
 
 Use Node 24 (`website/.node-version`). From `website/`:
 
@@ -64,38 +57,35 @@ untracked file.
 
 ## The two books
 
-`website/src/nav.ts` is the single source for navigation. `sections` is the
-user book and `contributingSections` is the Contributing book, and both are arrays of
-`DocSection` chapters holding pages and groups of pages. `numberBook` numbers
-each book's pages through their chapter (`2.3`), with group labels inside a
-chapter leaving the count alone and a `single` chapter numbered as one row.
-`bookFor(path)` returns the chapters, numbered pages and home page of the book
-a path belongs to. `Sidebar.astro`, `PageTitle.astro` and `Footer.astro` all
-call it, so the sidebar, the title number, the breadcrumbs and the
-previous/next links follow the right book without a second code path.
+`website/src/nav.ts` defines both books. Edit `sections` for user pages
+and `contributingSections` for contributor guides. Each `DocSection`
+chapter holds pages and groups of pages. `numberBook` numbers pages within
+a chapter (`2.3`). Group labels don't restart the count. A chapter marked
+`single` gets one numbered row.
+
+`frontPages` lists unnumbered pages after Introduction and before the
+first user chapter. This order also sets the previous and next links and
+the text exports. `bookFor(path)` returns the chapters, numbered pages and
+home page for a path.
 
 | | User docs | Contributing book |
 | --- | --- | --- |
-| Routes | `/`, `/getting-started/`, `/concepts/`, `/robot-code/`, `/reference/`, `/gui/`, `/troubleshooting/`, `/error-messages/` | `/contributing/` and `/contributing/<slug>/` |
+| Routes | `/` and the slugs in `nav.ts` | `/contributing/` and `/contributing/<slug>/` |
 | Source | MDX in `website/src/content/docs/` | Markdown in `docs/contributing/` |
 | Chapters | `sections` | `contributingSections` |
 | Home row | Introduction (`/`) | Contributing home (`docs/contributing/README.md`) |
 | Header wordmark | "Tempo", gold mark, "Docs" | "Tempo", red mark, "Contributing" |
-| Header right | Language, WPILib year, Contributing link, GitHub | User docs link, GitHub |
+| Header right | Language, WPILib year, GitHub | User docs link, GitHub |
 | Last sidebar row | Tempo Contributing | Back to the user docs |
 | Search index | `/search-index.json` | `/contributing/search-index.json` |
 | Accent | `--accent` gold | `--contrib` red, set by `.shell-contrib` |
 
-`inContributing(path)` decides which book a page is in. `PageFrame.astro` adds
-the `shell-contrib` class to the page shell on Contributing pages, and
-`custom.css` redefines `--accent`, `--accent-hi` and `--tempo-icon-accent`
-under that class, so every accent on those pages (links, chapter numbers, the
-current row, the wordmark) turns red without separate rules. The Tempo mark
-is `TempoIcon.astro`, which is the three bars of `assets/brand/tempoIcon.svg`
-with the background tile removed, filled with
-`var(--tempo-icon-accent, #ffc544)`. Setting that variable on any ancestor
-recolors the mark, and that is how the header's Contributing link and the
-sidebar's crossing row show a red mark inside the gold user docs.
+`inContributing(path)` selects the book. On contributor pages
+`PageFrame.astro` adds `shell-contrib`, which overrides `--accent`,
+`--accent-hi` and `--tempo-icon-accent` in `custom.css`. `TempoIcon.astro`
+uses the three bars from `assets/brand/tempoIcon.svg` without the background
+tile. Its fill, `var(--tempo-icon-accent, #ffc544)`, lets the sidebar
+show a red mark on the link to the Contributing book.
 
 A contributor guide's slug is its file name in lowercase kebab case
 (`contributingSlug`), so `simValidation.md` -> `/contributing/sim-validation/` and
@@ -114,27 +104,24 @@ its `/internals/<slug>/` address through redirects generated from
 4. `git add` the file, because the content test only sees tracked files.
 5. Run `npm run check`.
 
-Links between guides are relative Markdown links (`[FFI contract](ffi-contract.md#known-hazards)`).
-`website/plugins/rehypeInternals.mjs` rewrites them at build time. A link to a
-listed guide becomes its `/contributing/` route, a link to a page under
-`website/src/content/docs/` becomes that page's route, and a link to any other
-repository file becomes plain text, because the site does not serve the source
-tree. The same plugin drops the file's H1, since `PageTitle.astro` renders the
-title with its book number. With the rewrite, links work both on GitHub and on
-the site.
+Link to a guide by file name, for example
+`[FFI contract](ffi-contract.md#known-hazards)`. For a user page, link to
+its `.mdx` file rather than a directory. `website/plugins/rehypeInternals.mjs`
+maps listed guides and user pages to site routes and keeps their fragments.
+Other relative links become plain text. The plugin also drops the H1 because
+`PageTitle.astro` renders it with its book number.
 
 ### Adding a user page
 
-Create the MDX file under `website/src/content/docs/` in the folder of its
-chapter (`getting-started/`, `concepts/`, `robot-code/`, `reference/` or
-`gui/`, and a single-page chapter sits at the top level), add one entry for it to
-a chapter in `sections`, and keep the existing URLs. A moved or merged page
-gets a line in the `redirects` map of `astro.config.mjs`, pointing at the
-current page and never at another redirect. The build writes the same map to
-`dist/_redirects`, which Cloudflare Pages serves as 301s that keep the URL
-fragment, and Astro's own redirect pages are the fallback. The content test
-`every public page has exactly one navigation entry` fails on an orphan page,
-a duplicate entry, or an entry with no page.
+1. Create the MDX file in `website/src/content/docs/`. Its path sets its URL.
+2. Add one entry to `sections` or `frontPages` in `website/src/nav.ts`.
+   Changing the label or the order doesn't require moving the file.
+3. If a URL must change, add the old path to `redirects` in
+   `website/astro.config.mjs`. Point straight to the final page and
+   preserve heading anchors. The build writes `dist/_redirects` for
+   Cloudflare Pages (301s that keep the fragment) and fallback HTML for Astro.
+4. Run `npm run check` from `website/`. The content test checks for missing
+   pages and duplicate or missing navigation entries.
 
 ## Rendering pipeline
 
@@ -158,17 +145,18 @@ control and the right rail, which `PageSidebar.astro` fills with "On this
 page" and, on pages in an ordered group, the group's steps.
 
 The site has one deferred module script, `website/src/scripts/docs.ts`, plus
-an inline script in `Head.astro`. The inline script reads the stored language,
-WPILib year, app and zoom from `localStorage` (`tempo-docs-lang`,
-`tempo-docs-year`, `tempo-docs-app`, `tempo-docs-zoom`) and sets them as
-`data-*` attributes on `<html>` before first paint. CSS draws every tab group
-and language-only block from those attributes, so the right pane is visible
-before any script runs. `docs.ts` changes the attributes on request and runs
-the sidebar filter, copy buttons, scroll-spy, the phone menu, keyboard keys
-(Ctrl K or Cmd K for search, `/` for the filter, left and right arrows for the
-previous and next page), the sidebar's saved scroll position
-(`sessionStorage` key `tempo-docs-sidebar`), the recently read list, and a
-hover prefetch for browsers without speculation rules.
+an inline script in `Head.astro`. Before first paint, the inline script reads
+language, year, app and zoom from `localStorage` (`tempo-docs-lang`,
+`tempo-docs-year`, `tempo-docs-app`, `tempo-docs-zoom`). CSS selects the
+visible panes and language-only blocks from the resulting `data-*`
+attributes on `<html>`.
+
+`docs.ts` updates those attributes and handles filtering, copying, section
+highlighting, the phone menu and keyboard shortcuts (Ctrl K or Cmd K for
+search, `/` for the filter, left and right arrows for the adjacent pages).
+It restores sidebar scroll from `sessionStorage` (`tempo-docs-sidebar`),
+tracks recent pages and prefetches on hover in browsers without
+speculation rules.
 
 A section link puts its heading's address in the address bar with
 `history.replaceState` and copies it to the clipboard, then shows "Link
@@ -209,17 +197,11 @@ are plain Markdown and use none of them.
 
 ## Search
 
-Search is a palette (`SearchPalette.astro`) whose code and data load on first
-use. `docs.ts` imports `search.ts` when the palette opens (or when the pointer
-first enters the search button), and `search.ts` fetches one JSON index. The
-index is chosen by the page's path, so a `/contributing/` page fetches
-`/contributing/search-index.json` and any other page fetches `/search-index.json`.
-The two books never mix in one result list, so a team searching for a method
-name does not land in a build guide, and a maintainer searching for a source
-file stays in the guides.
-
-Both indexes are arrays of `[kind, title, trail, href, detail, extra]`
-tuples built at build time.
+On first opening `SearchPalette.astro` or hovering over the search button,
+`docs.ts` loads `search.ts`. Searches stay in the current book:
+`/contributing/` pages use `/contributing/search-index.json`; all others
+use `/search-index.json`. Both indexes contain
+`[kind, title, trail, href, detail, extra]` tuples.
 
 - `website/src/pages/search-index.json.ts` reads the MDX sources and emits
   `page`, `heading`, `api` and `error` entries. API entries come from the first
@@ -246,19 +228,23 @@ Markdown file. `website/src/flatDocs.ts` builds both from the MDX sources and
 
 ## Gates
 
-`npm run check` (`website/scripts/check.mjs`) runs the source checks in
-parallel with `astro build`, then the checks that read `dist/`. Any failure
-fails the gate, and each part also runs alone.
+`npm run check` (`website/scripts/check.mjs`) runs source checks alongside
+`astro build`, then checks `dist/`. Each check can also run separately.
 
 | Check | Script | Fails on |
 | --- | --- | --- |
 | `check:api` | `scripts/check-api.mjs` | A member call, type, import, include or `tempo::` name in a `java`, `python` or `cpp` fence that the binding sources do not define. Names only, not signatures |
 | `check:glyphs` | `scripts/check-glyphs.mjs` | En or em dashes, ellipses, curly quotes or box-drawing characters in user-page prose |
-| `check:cpp-snippets` | `scripts/check-cpp-snippets.mjs` | A `cpp` fence that is not a snippet `tests/robot/cpp_docs/src/test/cpp/sim/DocsSnippetsTest.cpp` compiles, or a marked snippet missing from its page |
+| `check:cpp-snippets` | `scripts/check-cpp-snippets.mjs` | A C++ fence with no matching marked snippet or `kExcused` entry in `tests/robot/cpp_docs/src/test/cpp/sim/DocsSnippetsTest.cpp`, or a marked snippet missing from its page |
 | `test:content` | `scripts/content.test.mjs`, `scripts/checks.test.mjs` | Navigation contracts (one entry per page, one row per guide), teaching-example contracts, and the checkers' own tests |
 | `check:links` | `scripts/check-links.mjs` | A built link to a missing page, asset or fragment, or a relative `href` |
 | `test:budget` | `scripts/budget.test.mjs` | Page weight over budget (below) |
 | `test:text` | `scripts/docs-text.test.mjs` | A sidebar page missing from `/llms.txt` or `/llms-full.txt`, MDX left in the text, a lost code fence, or a link to a missing page or fragment |
+
+The C++ check compares normalized text. The [C++ robot simulation](testing.md#the-c-robot-simulation)
+builds and runs the enabled tests. The [Python gate](testing.md#per-language-suites)
+runs the RobotPy 2026 examples in simulation. See
+`python/robot_sim/test_docs_snippets.py` for skipped blocks and their reasons.
 
 `npm run test:ui` (`scripts/ui.test.mjs`) serves `dist/` on a temporary port
 and drives Chromium through Playwright. It covers the header and both
@@ -291,12 +277,6 @@ that grows past it instead of raising the limit.
 
 ## Deployment
 
-The docs' Python blocks (all but the WPILib 2027 panes and two skipped
-placeholders) run in the robot simulation
-(`python/robot_sim/test_docs_snippets.py`), part of the
-[Python gate](testing.md#per-language-suites).
-
-The site deploys as static files from `website/dist/` on Cloudflare Pages.
-`website/public/_headers` caches the content-hashed `/_astro/*` files for a
-year and leaves pages and search indexes on the default revalidation, so a
-deploy shows at once.
+Cloudflare Pages serves `website/dist/`. `website/public/_headers` caches
+content-hashed `/_astro/*` files for a year. Pages and search indexes use
+the default revalidation policy.

@@ -221,7 +221,7 @@ describe("generatePathCode: the emitted calls are the current Composer API", () 
     expect(gen(p, "python")).toContain(".aim_target(0.2, 0.6, Translation2d(2, 5), 2)");
     expect(gen(p, "cpp")).toContain(".aim_target(0.2, 0.6, tempo::wpilib::Translation2d{tempo::wpilib::units::meter_t{2}, tempo::wpilib::units::meter_t{5}}, 2)");
     expect(generatePathCode(p, "java", undefined, undefined, undefined, { angleUnit: "deg" }))
-      .toContain(".aimTarget(0.2, 0.6, new Translation2d(2, 5), DegreesPerSecond.of(114.592))");
+      .toContain(".aimTarget(0.2, 0.6, new Translation2d(2, 5), DegreesPerSecond.of(114.59))");
     // an aim from 0 on a leg with a fixed end heading keeps the heading: (point) alone would clear it.
     expect(gen(rotPath([aim(0, 1)], { fixedRad: 1 }))).toContain(".aimTarget(0, new Translation2d(2, 5))");
   });

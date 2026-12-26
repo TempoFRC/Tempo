@@ -1,13 +1,13 @@
 # Following, limits and calibration
 
-How the follower tracks a trajectory, what limits the commands before they
-reach the motors, and how measured limits feed back into planning. Part of
-[Core modules](architecture.md).
+The [Rust core](architecture.md) computes a chassis command each tick,
+limits what reaches the drivetrain and uses calibration results to plan
+future routes.
 
 ## `follower`: PID + feedforward
 
-The follower computes one command per control tick, normally every 20 ms.
-This helper shows the types used inside `tempo-core`:
+The follower normally runs every 20 ms. Its first command uses these
+`tempo-core` types:
 
 ```rust
 use crate::field::Pose2d;
@@ -133,6 +133,8 @@ robot will have when the command acts:
 - The turn rate stays within the turn-rate bound, and its change within
   the angular acceleration bound times `dt`.
 
+### Feedback headroom and drivetrain ceilings
+
 The bounds are the ceilings while a leg's follower commands, its plan plus
 feedback (`AutoRuntime::follower_commands`, `leg_command_limits`). Only that
 feedback may ask for more than the leg's limits. Where the ceilings are
@@ -234,6 +236,20 @@ and for native commands when the host relinquishes control, and wheel slew
 bounds use the same separation. A scaled suggestion can therefore keep
 accelerating, and native braking steps from the scaled command actually sent.
 
+A robot behind its reference asks for speed to catch up, and before a tight
+bend that speed carries it wide. So between `BEHIND_M` (2 cm) and `LOST_M` (0.5
+m) behind, where the path within the distance the command needs to stop, `v^2 /
+(2 A)`, bends hard enough to ask for `TIGHT_BEND_SHARE` (0.8) of the plan's
+acceleration sideways, or of 8.1 m/s^2 where that is less
+(`Trajectory::bends_harder_than`), two things hold it back. Its speed stays
+under the largest of the plan's speed where the robot is, the plan's speed
+where the reference is, the feedforward's speed, which leads the reference by
+the drivetrain's latency, and `sqrt(2 A e)`, the speed that closes the gap `e`
+and still stops. A robot more than `WAIT_BEHIND_M` (0.1 m) behind also has its
+reference wait for it, for at most `MOST_WAIT_S` (0.2 s) of a trajectory in
+all. Everywhere else, and past 0.5 m, where a replan takes over, the reference
+keeps its clock.
+
 A command already inside every bound passes bit for bit, so a robot on its
 plan sees no lag. `dt` is the time since the last command, at most 0.1 s, and
 a command repeated within one tick is bounded against the one before it. The
@@ -255,6 +271,8 @@ seed or the preceding command in its original robot frame, the same elapsed
 time, and recording the result actually sent. A cancelled, poisoned or
 non-finite tick commands zero and starts the limiter over, through the C ABI
 as through `AutoRuntime::tick`.
+
+### Angular limits and arrival
 
 A leg's angular limits, which its plan and its heading references turn
 within and which bound its commands where no ceiling is known, are the route
@@ -298,7 +316,9 @@ limiter rarely acts:
   correction asks for no more than the robot can stop from, and caps its
   command at `sqrt(v_end^2 + 2 A L + (A dt / 2)^2) - A dt / 2`, the speed
   that still comes down to the leg's end speed over the path `L` left as the
-  command steps down once per loop. A plan that starts at rest delays its
+  command steps down once per loop. A robot left behind before a tight bend
+  is held to the speeds the path was planned at, and its reference waits up
+  to 0.2 s. A plan that starts at rest delays its
   clock by `followerLatencyS`, the time a command takes to act.
 - A leg that ends at rest arrives once its reference has slowed to within
   one loop's acceleration step of rest, a robot trailing its reference
@@ -320,6 +340,8 @@ limiter rarely acts:
   the end of the turn in whole loops, and a Lock stops a turn under way at
   the angular acceleration limit. A mecanum aim keeps the per-loop slew
   `tests/fixtures/api/mecanumAimLimit.json` records.
+
+### Estimating drivetrain lag
 
 With strict limits and a plan at those limits, feedback has no margin left
 to correct with, and tracking then depends on `followerLatencyS` matching the
@@ -381,6 +403,8 @@ motion in flight over it. The plans keep the configured latency, which names
 them where they are reused. A stated or calibrated latency is never
 replaced, and a drivetrain that answers within half a loop of its estimate
 keeps the estimate and the commands it had.
+
+### Measuring steering lag
 
 `LeadLag` reads the steering's lag beside the drive's. A second filter per
 candidate runs on the direction of the command in the robot's frame, the
@@ -491,6 +515,8 @@ the next leg's direction before the robot moves, four loops in that
 simulation, which the delay covers. Without it the robot trails its
 reference by 12 cm for the leg in place of 8, and reaches the flowing
 junction that follows too far off for the plan made ahead.
+
+### Which lag readings carry across routes
 
 The lags are kept for the robot, not the route (`MeasuredLead`, a
 `follower::Lags` of the drive's and the steering's): every config a binding
@@ -668,6 +694,8 @@ The routines, in `Routine::ALL` order:
   estimate. It keeps or replaces the two lags together: a run that read
   the drive's lag saves its own steering lag or none, and a run without
   the lag routine keeps both.
+
+### Applying measured limits to a route
 
 `MeasuredLimits` is the result's `measured` block and a route config's
 `measured` block. `ResolvedConfig` takes the measured top speed and the

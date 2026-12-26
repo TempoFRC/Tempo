@@ -19,6 +19,9 @@ export class PoseReadBackError extends Error {
   constructor(readonly state: "conflict" | "blocked", message: string, readonly versions = false) { super(message); }
 }
 
+/** which waypoint a constant in the file stands for. */
+export interface PoseLink { id: string; name: string }
+
 export interface PosePlan {
   /** poses the file changed, as the file leaves them, by id; added poses carry ids not in the library yet. */
   poses: NamedPose[];
@@ -30,6 +33,8 @@ export interface PosePlan {
   overrode: string[];
   /** whether Tempo changed a pose the plan leaves as it is, so the next write still changes the file. */
   tempoChanged: boolean;
+  /** which pose each constant the file declares stands for once the plan applies, where that is known. */
+  links: PoseLink[];
 }
 
 /** a constant's values agree with another's to the precision the file is written at. */
@@ -86,9 +91,17 @@ function readSpans(text: string, lang: Lang, file: string) {
  * when Tempo has not changed that pose since the file became Tempo's;
  * otherwise both changed and the edit is a conflict, unless `fileWins`. A
  * removed constant whose pose a path still uses is a conflict too.
+ *
+ * `links` is which pose each written constant was written for, as the record
+ * of the write keeps it. Constants are named from the library as it is now, so
+ * a name alone does not say which pose a written constant was: a rename in
+ * Tempo hands a numbered name to another pose, and a copy can sit where a
+ * moved pose was written. A constant the record does not name is matched by
+ * its values where one pose fits, and refused where two do.
  */
 export function planPoseReadBack(written: string, source: string, file: string, lang: Lang, generated: string,
-  poses: readonly NamedPose[], paths: Readonly<Record<string, PathProject>>, fileWins: boolean, newId: (name: string) => string): PosePlan {
+  poses: readonly NamedPose[], paths: Readonly<Record<string, PathProject>>, fileWins: boolean, newId: (name: string) => string,
+  links?: readonly PoseLink[]): PosePlan {
   const thenSpans = readSpans(written, lang, file), fileSpans = readSpans(source, lang, file);
   if (skeleton(written, thenSpans, lang) !== skeleton(source, fileSpans, lang)) {
     throw new PoseReadBackError("blocked", `Only the poses in ${file} can be edited outside Tempo.`);
@@ -97,8 +110,19 @@ export function planPoseReadBack(written: string, source: string, file: string, 
   const then = byName(thenSpans), edited = byName(fileSpans), now = byName(readSpans(generated, lang, file));
   const names = uniqueNames(poses, lang === "cpp" ? cppConstant : screamingSnake);
   const poseOf = new Map(poses.map((pose) => [names.get(pose.id)!, pose]));
-  const plan: PosePlan = { poses: [], removed: [], imported: [], overrode: [], tempoChanged: false };
-  const tempoChanged = (name: string) => !same(then.get(name), now.get(name));
+  const plan: PosePlan = { poses: [], removed: [], imported: [], overrode: [], tempoChanged: false, links: [] };
+  const linked = new Map((links ?? []).map((link) => [link.name, link.id]));
+  const byId = new Map(poses.map((pose) => [pose.id, pose]));
+  /**
+   * Whether Tempo changed the pose written as `name`. For a pose the record names, that is the pose's own
+   * constant now: gone, under another name, or with other values. Another pose under the written name
+   * with the written values says nothing about it. With no record of the pose, the name is compared.
+   */
+  const tempoChanged = (name: string) => {
+    if (!linked.has(name)) return !same(then.get(name), now.get(name));
+    const current = names.get(linked.get(name)!);
+    return current !== name || !same(then.get(name), now.get(current));
+  };
   const take = (name: string, message: string) => {
     if (!tempoChanged(name)) return;
     if (!fileWins) throw new PoseReadBackError("conflict", `${message} Pick a version, or undo one of the two changes.`, true);
@@ -114,11 +138,28 @@ export function planPoseReadBack(written: string, source: string, file: string, 
     const matches = [...now.keys()].filter((next) => !then.has(next) && same(then.get(name), now.get(next)));
     return matches.length === 1 ? poseOf.get(matches[0]) : undefined;
   };
+  /**
+   * The pose Tempo wrote as `name`: the one the record names, which may be gone since. With no record
+   * of it, the pose under the name while that pose still has the values written; else the pose Tempo
+   * renamed since. A pose written under another name that took this one is not it, and where both the
+   * pose under the name and a renamed one fit, nothing says which it was.
+   */
+  const writtenPose = (name: string) => {
+    if (linked.has(name)) return byId.get(linked.get(name)!);
+    const holder = poseOf.get(name);
+    if (holder && !tempoChanged(name)) return holder;
+    const renamedPose = renamedInTempo(name);
+    const took = [...then].some(([other, constant]) => other !== name && same(constant, now.get(name)) && !same(constant, now.get(other)));
+    if (!holder || took) return renamedPose;
+    if (renamedPose) throw new PoseReadBackError("conflict",
+      `${name} was changed in ${file}, and Waypoints now has two waypoints it could be. Change it in Waypoints, or undo the edit in the file.`);
+    return holder;
+  };
   // poses that share a name are written HUB, HUB_2, ... in name order (HUB_2, HUB_2_2 for a name ending in
   // a number), so a rename or removal in Tempo hands those numbered names to other poses. Two of them
   // written with the same values leave nothing in the file that says which pose a constant was.
   const family = (name: string) => name.replace(/(?:_\d+)+$/, "");
-  const ambiguous = (name: string) => [...then].some(([other, constant]) => other !== name
+  const ambiguous = (name: string) => !linked.has(name) && [...then].some(([other, constant]) => other !== name
     && family(other) === family(name) && same(constant, then.get(name)));
   // without the pose, the file's version could only add a second one beside a waypoint Tempo renamed and moved.
   const missing = (name: string) => new PoseReadBackError("conflict",
@@ -131,11 +172,13 @@ export function planPoseReadBack(written: string, source: string, file: string, 
     const matches = added.filter((name) => ![...renamed.values()].includes(name) && same(then.get(previous), edited.get(name)));
     if (matches.length === 1) renamed.set(previous, matches[0]);
   }
+  /** the pose each constant the plan changes or adds stands for. */
+  const stands = new Map<string, string>();
   for (const [name, constant] of edited) {
     if (!then.has(name) || same(then.get(name), constant)) continue;
     take(name, `${name} changed in both Tempo and ${file}.`);
     if (ambiguous(name)) throw missing(name);
-    const pose = poseOf.get(name) ?? renamedInTempo(name);
+    const pose = writtenPose(name);
     if (!pose) throw missing(name);
     if (pose && pose.kind !== constant.kind) {
       throw new PoseReadBackError("blocked", `${name} changed between a waypoint and a landmark in ${file}. Change its kind in Waypoints.`);
@@ -143,11 +186,12 @@ export function planPoseReadBack(written: string, source: string, file: string, 
     plan.poses.push(pose ? { ...pose, ...values(constant) } as NamedPose
       : { id: newId(name), name: named(name), createdAt: 0, updatedAt: 0, ...values(constant) } as NamedPose);
     plan.imported.push(name);
+    stands.set(name, plan.poses.at(-1)!.id);
   }
   for (const [previous, next] of renamed) {
     take(previous, `${previous} was renamed in ${file} but changed in Tempo.`);
     if (ambiguous(previous)) throw missing(previous);
-    const pose = poseOf.get(previous) ?? renamedInTempo(previous);
+    const pose = writtenPose(previous);
     if (!pose) throw missing(previous);
     const holder = poseOf.get(next);
     if (holder && holder !== pose) throw new PoseReadBackError("conflict", `${next} in ${file} has the name of a waypoint added in Tempo. Rename one of them to continue.`);
@@ -155,11 +199,12 @@ export function planPoseReadBack(written: string, source: string, file: string, 
     plan.poses.push(pose ? { ...pose, ...values(constant), name: named(next) } as NamedPose
       : { id: newId(next), name: named(next), createdAt: 0, updatedAt: 0, ...values(constant) } as NamedPose);
     plan.imported.push(next);
+    stands.set(next, plan.poses.at(-1)!.id);
   }
   for (const name of gone.filter((entry) => !renamed.has(entry))) {
     take(name, `${name} was removed from ${file} but changed in Tempo.`);
     if (ambiguous(name)) throw missing(name);
-    const pose = poseOf.get(name) ?? renamedInTempo(name);
+    const pose = writtenPose(name);
     if (!pose) throw missing(name);
     const uses = usesOfPose(paths as Record<string, PathProject>, pose.id);
     if (uses.length) {
@@ -174,6 +219,14 @@ export function planPoseReadBack(written: string, source: string, file: string, 
     if (taken.has(name)) throw new PoseReadBackError("conflict", `${name} in ${file} has the name of a waypoint added in Tempo. Rename one of them to continue.`);
     plan.poses.push({ id: newId(name), name: named(name), createdAt: 0, updatedAt: 0, ...values(edited.get(name)!) } as NamedPose);
     plan.imported.push(name);
+    stands.set(name, plan.poses.at(-1)!.id);
+  }
+  // a constant the plan leaves alone keeps the pose the record names; one the record does not name is
+  // the pose under its name while that pose has the values written and no other was written alike.
+  for (const name of edited.keys()) {
+    const id = stands.get(name) ?? linked.get(name)
+      ?? (then.has(name) && !tempoChanged(name) && !ambiguous(name) ? poseOf.get(name)?.id : undefined);
+    if (id !== undefined) plan.links.push({ id, name });
   }
   const left = (name: string) => !plan.imported.includes(name) && !renamed.has(name);
   plan.tempoChanged = [...then.keys()].some((name) => left(name) && tempoChanged(name))

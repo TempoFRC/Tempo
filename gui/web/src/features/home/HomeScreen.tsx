@@ -14,6 +14,7 @@ import { usePracticeStage } from "../../app/shellMain";
 import { ProjectCard, type CardRename } from "../../components/layout/ProjectCard";
 import { Modal } from "../../components/layout/Modal";
 import { Field } from "../../components/form/Field";
+import { InfoHint } from "../../components/InfoHint";
 import { Button } from "../../components/Button";
 import { SearchInput } from "../../components/form/SearchInput";
 import { SegmentedControl } from "../../components/form/SegmentedControl";
@@ -277,7 +278,7 @@ export function HomeScreen({ onLearn }: { onLearn?: () => void } = {}) {
         visibleItems={paths.length} query={pathQuery} onQuery={setPathQuery}
         onAdd={() => createProject("path")}
         onAddFolder={openFolder.paths ? undefined : () => { setDraftName(""); setPending({ kind: "new-folder", section: "paths" }); }}
-        empty="No paths" selection={selectionSpec("paths", paths)}
+        empty="No paths" about="A path is one drive across the field. Press New path to draw one." selection={selectionSpec("paths", paths)}
         back={openFolder.paths ? { name: openFolder.paths, onBack: () => { setPathQuery(""); setOpenFolder((s) => ({ ...s, paths: null })); }, onDrop: onDrop("paths", null) } : null}
         folders={openFolder.paths ? [] : folders.paths.map((name) => ({
           name, count: folderCount("paths", name),
@@ -308,7 +309,7 @@ export function HomeScreen({ onLearn }: { onLearn?: () => void } = {}) {
         visibleItems={autos.length} query={autoQuery} onQuery={setAutoQuery}
         onAdd={() => createProject("auto")}
         onAddFolder={openFolder.autos ? undefined : () => { setDraftName(""); setPending({ kind: "new-folder", section: "autos" }); }}
-        empty="No autos" selection={selectionSpec("autos", autos)}
+        empty="No autos" about="An auto is the steps the robot runs in autonomous. Press New auto to build one." selection={selectionSpec("autos", autos)}
         back={openFolder.autos ? { name: openFolder.autos, onBack: () => { setAutoQuery(""); setOpenFolder((s) => ({ ...s, autos: null })); }, onDrop: onDrop("autos", null) } : null}
         folders={openFolder.autos ? [] : folders.autos.map((name) => ({
           name, count: folderCount("autos", name),
@@ -439,10 +440,12 @@ function usedBy(autos: Record<string, AutoProject>, section: FolderSection, ids:
   return users.length === 0 ? "" : ` Used by ${namesOf(users)}.`;
 }
 
-function Section({ title, singularLabel, itemTotal, collectionTotal = itemTotal, visibleItems, query, onQuery, onAdd, onAddFolder, empty, back, folders, selection, children }: {
+function Section({ title, singularLabel, itemTotal, collectionTotal = itemTotal, visibleItems, query, onQuery, onAdd, onAddFolder, empty, about, back, folders, selection, children }: {
   title: string; singularLabel: string; itemTotal: number; visibleItems: number; query: string; onQuery: (v: string) => void; onAdd: () => void;
   collectionTotal?: number; selection: SelectionSpec;
   onAddFolder?: () => void; empty: string;
+  /** what the kind of item is and which button makes one, behind the empty list's "?". */
+  about?: string;
   back?: BackSpec | null; folders?: FolderSpec[]; children: React.ReactNode;
 }) {
   const folderTiles = folders ?? [];
@@ -504,7 +507,8 @@ function Section({ title, singularLabel, itemTotal, collectionTotal = itemTotal,
           {matchingFolders.map((folder) => <FolderCard key={folder.name} spec={folder} noun={singularLabel} />)}
           {visibleItems > 0 && children}
         </div>}
-        {showEmpty ? <div className="tempo-home__empty">{back ? `${empty} in this folder` : empty}</div>
+        {showEmpty ? <div className="tempo-home__empty">{back ? `${empty} in this folder` : empty}
+          {!back && about && <InfoHint text={about} />}</div>
           : query && visibleItems === 0 && matchingFolders.length === 0
             ? <div className="tempo-home__empty">{`No matches for "${query}".`}</div> : null}
       </div>

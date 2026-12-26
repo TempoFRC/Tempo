@@ -26,6 +26,8 @@ interface FieldViewOptions {
   /** the end of x the blue half is on, for the alliance focus; low when absent. */
   blueEnd?: BlueEnd;
   margin?: (width: number, dpr: number) => number;
+  /** the margin above and below the field in canvas pixels, for bars that float over the canvas; `margin` when absent. */
+  marginY?: (dpr: number) => number;
   /** what Fit frames, or a reader of it called when the view fits and when the page renders. */
   points: readonly { x: number; y: number }[] | (() => readonly { x: number; y: number }[]);
   session?: FieldViewSession;
@@ -69,10 +71,11 @@ export function useFieldView(canvasRef: RefObject<HTMLCanvasElement>, options: F
   const frame = useCallback((): CameraFrame => {
     const canvas = canvasRef.current;
     const o = optionsRef.current;
-    const width = canvas?.width ?? 1, dpr = window.devicePixelRatio || 1;
-    return { width, height: canvas?.height ?? 1,
+    const width = canvas?.width ?? 1, height = canvas?.height ?? 1, dpr = window.devicePixelRatio || 1;
+    // a short canvas keeps at least half its height for the field.
+    return { width, height,
       fieldLen: o.fieldLen, fieldWid: o.fieldWid, origin: o.origin, blueEnd: o.blueEnd,
-      margin: o.margin?.(width, dpr) ?? 16 * dpr };
+      margin: o.margin?.(width, dpr) ?? 16 * dpr, marginY: o.marginY ? Math.min(o.marginY(dpr), height / 4) : undefined };
   }, [canvasRef]);
   const camera = useCallback(() => viewRef.current.camera
     ?? fitFieldCamera(frame(), viewRef.current.focus, optionsRef.current.alliance), [frame]);
@@ -81,7 +84,7 @@ export function useFieldView(canvasRef: RefObject<HTMLCanvasElement>, options: F
   const lastTransform = useRef<{ key: unknown[]; transform: FieldTransform } | null>(null);
   const getTransform = useCallback((): FieldTransform => {
     const canvas = canvasRef.current, o = optionsRef.current, v = viewRef.current;
-    const key = [canvas?.width, canvas?.height, window.devicePixelRatio || 1, o.fieldLen, o.fieldWid, o.origin, o.blueEnd, o.margin,
+    const key = [canvas?.width, canvas?.height, window.devicePixelRatio || 1, o.fieldLen, o.fieldWid, o.origin, o.blueEnd, o.margin, o.marginY,
       o.alliance, v.camera, v.focus];
     const last = lastTransform.current;
     if (last && key.every((value, index) => Object.is(value, last.key[index]))) return last.transform;

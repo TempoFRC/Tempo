@@ -1,13 +1,13 @@
 # Editor design system
 
-Editor screens use shared tokens and components. The colours, themes and
-full component catalogue are in the [GUI design guide](gui-app.md).
-Paths below are relative to `gui/web/src/`.
+Use the shared screen layouts, controls and design tokens in `gui/web/src/`.
+See [colour themes](gui-app.md#colour-themes) and the
+[component catalogue](gui-app.md#components) for examples.
 
 ## Tokens
 
-`styles/tokens.css` is the only place a raw value appears. A stylesheet
-that needs a colour, size, radius or font reads a token.
+Read colours, sizes, radii and fonts from `styles/tokens.css`. Use the
+token for the role rather than copying its current value.
 
 - Surfaces: `--surface-app` behind everything, `--surface-chrome` for
   headers, sidebars and panels, `--surface-control` for inputs and buttons at
@@ -16,8 +16,8 @@ that needs a colour, size, radius or font reads a token.
 - Ink: `--text-heading` for names and titles, `--text-body` for values and
   controls, `--text-muted` for labels, help and counts, `--tempo-faint` for
   disabled or empty values. `--state-danger` marks a problem.
-- Accent: gold marks the selection, the screen's primary action and keyboard
-  focus. A pressed view toggle uses the neutral `--toggle-on-*` tokens.
+- Accent: use the theme accent (gold by default) for selection, the primary
+  action and keyboard focus. A pressed view toggle uses `--toggle-on-*`.
 - Type: a rule sets `font` from one of these roles.
 
 | Role | Token | Use |
@@ -34,7 +34,7 @@ that needs a colour, size, radius or font reads a token.
 - Radii: `--radius-xs` for tags and dots, `--radius-sm` for inputs,
   `--radius-md` for buttons and selects, `--radius-lg` for groups, cards and
   panels, `--radius-xl` for dialogs.
-- Heights: `--header-h` (56 px) for the top bar, `--control-h` for a control,
+- Heights: `--header-h` (48 px) for the top bar, `--control-h` for a control,
   `--control-h-compact` for a control in an inspector, `--row-h` for a list
   row, `--setting-row-h` for a row of a settings group.
 
@@ -64,9 +64,26 @@ is missing, or App Settings' narrow-dialog row override is not unlayered.
 
 ## Components
 
-Use the shared component before writing a new control.
+Choose the shared control by task:
 
-Check that numbers shown to users are short and round. The units module sets
+| Need | Use |
+|---|---|
+| An action | `Button`: `primary` for the screen's main action, `ghost` for quiet ones, `danger` to confirm a delete |
+| An icon action | `IconButton` |
+| Text or a number | `Field`, `NumberField`, `UnitLengthField` |
+| One of a few choices | `SegmentedControl`; `ChoiceCards` when each choice needs a sentence |
+| One of many choices | `Select` |
+| A form checkbox | `Toggle` |
+| A setting that applies at once | `Switch` in a settings row |
+| An explanation | `InfoHint` beside the label it explains |
+| Optional depth | `Disclosure`; pass `right` to summarise what it holds while closed |
+| A list | `OutlineRow` rows in a listbox, `AddButton` to add |
+| A side panel of settings | `InspectorSection` and `InspectorRow` |
+| A dialog | `Modal`, with `Tabs` in its toolbar for several pages |
+
+### Number fields and unit precision
+
+The units module sets
 display precision: inches, speeds, accelerations and masses use at most two
 decimal places, meters and radians three, degrees one, and MOI three. Trim
 trailing zeros and limit readouts to six significant digits. Fields keep the
@@ -85,21 +102,6 @@ Tutorial targets use clean steps in the selected units. A goal accepts only an
 entry that displays as the instructed number at the field's display precision.
 Both half-step boundaries are excluded, independent of trimmed zeros in the
 instruction. A visibly different entry must fail.
-
-| Need | Use |
-|---|---|
-| An action | `Button`: `primary` for the screen's main action, `ghost` for quiet ones, `danger` to confirm a delete |
-| An icon action | `IconButton` |
-| Text or a number | `Field`, `NumberField`, `UnitLengthField` |
-| One of a few choices | `SegmentedControl`; `ChoiceCards` when each choice needs a sentence |
-| One of many choices | `Select` |
-| A form checkbox | `Toggle` |
-| A setting that applies at once | `Switch` in a settings row |
-| An explanation | `InfoHint` beside the label it explains |
-| Optional depth | `Disclosure`; pass `right` to summarise what it holds while closed |
-| A list | `OutlineRow` rows in a listbox, `AddButton` to add |
-| A side panel of settings | `InspectorSection` and `InspectorRow` |
-| A dialog | `Modal`, with `Tabs` in its toolbar for several pages |
 
 ## Screen layout
 

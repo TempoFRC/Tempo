@@ -149,7 +149,7 @@ describe("a Check step", () => {
     expect(screen.getByTestId("playback-total")).toHaveTextContent(/^1\.000 s$/);
     // the No side's steps dim in the graph.
     expect(node("n")).toHaveStyle({ opacity: "0.4" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Branch to preview" }), { target: { value: "no" } });
+    selectOption(screen.getByRole("combobox", { name: "Branch to preview" }), "no");
     expect(useAutoEditorStore.getState().branchPreview).toEqual({ k: "no" });
     expect(screen.getByTestId("bar-n")).toBeInTheDocument();
     expect(screen.queryByTestId("bar-y")).toBeNull();

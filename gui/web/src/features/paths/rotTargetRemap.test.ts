@@ -35,11 +35,69 @@ describe("rotation targets follow their leg", () => {
     expect(segments()).toEqual([1]);
   });
 
-  it("keeps a target on the split leg's first half", () => {
+  it("keeps a target at the new waypoint on the split leg's first half", () => {
     fourWaypointPath();
     useEditorStore.getState().addRotTarget(2, 0.5, Math.PI / 2);
     useEditorStore.getState().insertWaypoint(1, 1.5, 0);
     expect(segments()).toEqual([2]);
+    expect(useEditorStore.getState().rotTargets[0].at).toBe(1);
+  });
+
+  // where a marker sits on the field: x along a path on the x axis.
+  const placeOf = (id: string) => {
+    const s = useEditorStore.getState();
+    const r = s.rotTargets.find((target) => target.id === id)!;
+    const from = s.waypoints[r.segment - 1], to = s.waypoints[r.segment];
+    const at = (fraction: number) => from.x + fraction * (to.x - from.x);
+    return r.kind === "aim" ? [r.segment, at(r.at), at(r.until)] : [r.segment, at(r.at)];
+  };
+
+  it("keeps every marker on the split leg where it was on the field", () => {
+    const s = useEditorStore.getState();
+    s.addWaypoint(2, 2);
+    s.addWaypoint(12, 2);
+    s.addRotTarget(1, 0.8, Math.PI / 2);
+    const target = useEditorStore.getState().selectedRot!;
+    s.addLockMarker(1, 0.2, "lock");
+    const lock = useEditorStore.getState().selectedRot!;
+    s.addRotTarget(1, 0.6, 0);
+    const aim = useEditorStore.getState().selectedRot!;
+    s.setRotTargetKind(aim, "aim");
+    s.updateRotTarget(aim, { at: 0.6, until: 0.9 });
+    useEditorStore.getState().insertWaypoint(0, 7, 2);
+    expect(placeOf(target)).toEqual([2, 10]);
+    expect(placeOf(lock)).toEqual([1, 4]);
+    expect(placeOf(aim)).toEqual([2, 8, 11]);
+  });
+
+  it("splits an aim window that spans the new waypoint into one on each half", () => {
+    const s = useEditorStore.getState();
+    s.addWaypoint(2, 2);
+    s.addWaypoint(12, 2);
+    s.addRotTarget(1, 0.2, 0);
+    const aim = useEditorStore.getState().selectedRot!;
+    s.setRotTargetKind(aim, "aim");
+    s.updateRotTarget(aim, { until: 0.9, aimX: 8, aimY: 6, poseId: "hub" });
+    useEditorStore.getState().insertWaypoint(0, 7, 2);
+    const aims = useEditorStore.getState().rotTargets;
+    expect(aims).toHaveLength(2);
+    expect(placeOf(aim)).toEqual([1, 4, 7]);
+    const rest = aims.find((target) => target.id !== aim)!;
+    expect(placeOf(rest.id)).toEqual([2, 7, 11]);
+    expect(rest).toMatchObject({ kind: "aim", aimX: 8, aimY: 6, poseId: "hub" });
+  });
+
+  it("keeps a Lock and the Key that releases it where they were, holding the same stretch", () => {
+    const s = useEditorStore.getState();
+    s.addWaypoint(2, 2);
+    s.addWaypoint(12, 2);
+    s.addLockMarker(1, 0.2, "lock");
+    const lock = useEditorStore.getState().selectedRot!;
+    s.addLockMarker(1, 0.9, "key");
+    const key = useEditorStore.getState().selectedRot!;
+    useEditorStore.getState().insertWaypoint(0, 7, 2);
+    expect(placeOf(lock)).toEqual([1, 4]);
+    expect(placeOf(key)).toEqual([2, 11]);
   });
 
   it("renumbers targets after a deleted waypoint", () => {

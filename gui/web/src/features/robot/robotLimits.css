@@ -8,6 +8,8 @@
 .robot-limits__settings { min-width: 0; padding-left: 32px; border-left: 1px solid var(--tempo-line); container: robot-limit-settings / inline-size; }
 .robot-limits__fields { display: grid; margin-top: 8px; }
 .robot-limits__field { display: grid; grid-template-columns: minmax(0, 1fr) var(--limit-value-width, 126px); grid-template-areas: "label value" "source value"; align-items: center; gap: 6px 12px; min-height: 64px; padding-block: 10px; box-sizing: border-box; border-bottom: 1px solid var(--tempo-line); }
+/* a readout that belongs to its source control sits on that control's row. */
+.robot-limits__field--paired { grid-template-areas: "label ." "source value"; }
 .robot-limits__field--unit { --limit-value-width: 176px; }
 .robot-limits__label { grid-area: label; color: var(--text-muted); font-size: var(--fs-small); line-height: 1.5; }
 .robot-limits__field > [role="radiogroup"] { grid-area: source; }

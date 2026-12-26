@@ -57,6 +57,7 @@ test("a section with an id stays as it was left when it mounts again, and ends i
 test("a row puts its label left of its control and can mark that it carries to later legs", () => {
   render(<><PanelRow label="Speed" carries row="speed"><select aria-label="speed" /></PanelRow><PanelNote warning>Shortened.</PanelNote></>);
   expect(document.querySelector('[data-row="speed"]')).toHaveTextContent("Speed");
-  expect(screen.getByRole("img", { name: "Carries to later legs" })).toBeInTheDocument();
+  // the mark's name also shows on hover.
+  expect(screen.getByRole("img", { name: "Carries to later legs" })).toHaveAttribute("title", "Carries to later legs");
   expect(screen.getByText("Shortened.")).toHaveClass("right-panel__note--warning");
 });

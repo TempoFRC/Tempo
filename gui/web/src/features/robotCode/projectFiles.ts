@@ -7,6 +7,7 @@ import { canonicalDeclaration } from "../robot/code/chainSyntax";
 import type { ConfigEdit } from "../robot/code/robotCodegen";
 import type { RobotPathLimits } from "../robot/code/robotCodegen";
 import { poseMembers, posesFile } from "../poses/PoseCodeMode";
+import { poseConstantNames } from "../poses/poseConstantNames";
 import type { NamedPose } from "../poses/poseStore";
 import type { SyncPayload } from "../sync/syncPayload";
 import { destinationIssue, PIECES, type CodeDestinations, type Piece } from "./destinations";
@@ -38,6 +39,8 @@ export interface RobotCodeFile {
   setupIntent?: { config: RobotConfig; limits: RobotPathLimits; year: WpilibYear; respell: boolean };
   /** the autos file's path definitions: which path each symbol stands for. */
   pathLinks?: readonly { id: string; symbol: string }[];
+  /** the waypoints' constants: which waypoint each name stands for. */
+  poseLinks?: readonly { id: string; name: string }[];
 }
 
 /** A piece of generated code as it is shown to copy: what its file holds once it has one, else code to paste into a class. */
@@ -123,7 +126,8 @@ export function robotProjectFiles(config: RobotConfig, lang: Lang, year: WpilibY
   const poseFile = posesFile(poses, lang, year, destinations, format);
   if (poseFile) {
     files.push({ id: "poses", destination: poseFile.destination, imports: poseFile.imports, body: poseFile.body, text: poseFile.text,
-      wholeFile: !poseFile.destination.connected, ready: true });
+      wholeFile: !poseFile.destination.connected, ready: true,
+      poseLinks: [...poseConstantNames(poses, lang)].map(([name, pose]) => ({ id: pose.id, name })) });
   }
   return files;
 }

@@ -5,8 +5,7 @@ import { rotationRadians, turnRateRadians } from "../features/paths/angleStorage
 
 import type { Waypoint, RotTarget, ConstraintZone } from "../features/paths/pathEditorStore";
 import type { PathAvoidance } from "../workspace/projectStore";
-import { configuredRobotLimits } from "../features/paths/pathLimits";
-import { configuredAngularLimits } from "../features/robot/angularLimits";
+import { configuredRobotLimits, robotAngularLimits } from "../features/paths/pathLimits";
 import { useRobotStore } from "../features/robot/robotStore";
 
 export interface PlanInputs extends PathAvoidance {
@@ -60,8 +59,9 @@ export function planStampOf(i: PlanInputs): string {
     q(i.maxV), q(i.maxA), q(i.maxC),
     q(i.maxOmega ?? 0), q(i.maxAlpha ?? 0),
     q(i.endVel ?? 0), JSON.stringify([i.avoidZones ?? [], i.disableZones ?? [], i.enableZones ?? []]),
-    i.waypoints.some((w) => w.preset) ? JSON.stringify(configuredRobotLimits()) : "",
-    JSON.stringify(configuredAngularLimits(useRobotStore.getState().config)),
+    // the robot's Speed.FULL lowers every leg, and a leg at a speed level takes that level's limits
+    JSON.stringify(i.waypoints.some((w) => w.preset) ? configuredRobotLimits() : { ...configuredRobotLimits(), hardwarePresets: undefined }),
+    JSON.stringify(robotAngularLimits()),
     useRobotStore.getState().config.obstacleMarginM ?? 0.10,
     i.packStamp, i.footprintStamp, i.drivetrain,
   ].join("~");

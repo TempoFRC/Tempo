@@ -34,5 +34,13 @@ the same waypoints as Over the trench in a path named New Path (the name the
 editor gives a new path). It's captured at 1080 x 820 CSS pixels and a
 device-pixel ratio of 2.
 
+`../concepts/replan-shove.png` shows a simulation. The robot drives from
+(2.0, 2.2) to (9.6, 5.6) on the REBUILT 2026 test field at up to 4 m/s, and a
+push of 1.2 m lands over four 20 ms loops as the robot passes x = 6.9 m, the
+way `rust/core/tests/replanner_shove.rs` pushes its robot. The gold line is the
+same run without the push, the white line is the run with it, and the field
+elements are the pack's obstacles. It is 960 x 660 CSS pixels at a
+device-pixel ratio of 2.
+
 Capture after fonts, field images and planning or parsing have loaded. Leave
 out personal project names, filesystem paths and account data.

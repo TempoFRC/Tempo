@@ -1,27 +1,30 @@
 # Replanner and auto runtime
 
-The replanner detects drift and blends a new plan in, and the native auto runtime
-sequences routes, hooks and recoveries. This page is part of [Core
-modules](architecture.md).
+The replanner handles drift and blends in a new plan. The
+[auto runtime](#auto_runtime-route-sequencing) sequences routes, hooks and
+recoveries. See [Core modules](architecture.md) for the rest of the pipeline.
 
 ## `replanner`: Drift detection + blend
 
-The replanner wraps a follower, and each `tick()` updates physical route progress and
-checks
-enabled drift triggers and rate limits. The standard thresholds are 0.25 m
-and 0.1 s. A triggered plan uses the remaining vias/crossings and shared graph
-cache, then installs a new trajectory and follower on success.
+Each `tick()` updates progress, checks enabled drift triggers and applies
+rate limits. The core defaults to a 0.25 m drift threshold and at least
+0.1 s between attempts. The
+[bindings derive the drift threshold](replanning.md#settings) from the arrival
+tolerance and footprint unless the config sets one. A replan uses the
+remaining vias and crossings and the shared graph cache. If it succeeds,
+the replanner installs a new trajectory and follower.
 
-Standard replanning is synchronous. With `openingFirst(true)`
-(`opening_first(true)`, `ReplanSettings::async_replan`) configured, `compute`
-polls a worker result and keeps tracking the existing trajectory while that plan runs,
-and an auto runtime also plans a 3 m head of a leg whose via chain is longer
-than `HEAD_TRIGGER_M` (8 m) and takes the whole leg as a replan. Force-route planning
-also runs off-thread, and failed replans retain the existing follower and set
-failure diagnostics.
+The standalone replanner works synchronously by default. With
+`openingFirst(true)` (`opening_first(true)`, `ReplanSettings::async_replan`),
+`compute` polls a worker while following the existing trajectory. The auto
+runtime can then plan the first 3 m of a leg whose via chain exceeds
+`HEAD_TRIGGER_M` (8 m) and take the whole leg as a replan. Force-route
+planning also runs off-thread. A failed replan keeps the existing follower
+and sets failure diagnostics. See [planning modes](#robot-and-replay-planning)
+for the auto runtime's worker policy.
 
-Three guards run ahead of ordinary drift handling, on the standalone
-`Replanner` and on a leg the auto runtime drives alike:
+The standalone `Replanner` and the auto runtime check three conditions
+before handling drift:
 
 - A clock step longer than 5 s either way is a clock jump. Every stored time
   moves by the jump less one 20 ms loop, so the leg carries on from where it
@@ -76,6 +79,8 @@ During a blend, `output = alpha * new + (1 - alpha) * old`, with `alpha` ramping
 from 0 to 1 over `blend_duration_s`. Both followers receive a reactive heading override.
 Tracking error and stall checks share an already-computed projection when
 their trigger gates permit it, and this does not change custom-follower semantics.
+
+### Curve clearance and corner repair
 
 A fitted curve is cleared by certificate, not by sampling. A tangent circle
 route can use the graph's full robot radius and 1 nm contact tolerance. Only a
@@ -175,6 +180,8 @@ and the fitter and cache use the same test. Targeted crossing approaches retain 
 buffer because contact starts a crossing and requires the crossing heading
 to be aligned.
 
+### Replanner calls and crossing progress
+
 | Method on `Replanner` | Result |
 |---|---|
 | `tick(current_pose, now_s)` | `ChassisSpeeds` |
@@ -233,12 +240,13 @@ the terrain reached without passing the start of the line.
 
 ## `auto_runtime`: Route sequencing
 
-The module handles route progression, prepared plans, hook/event queues and replanner
-handoffs for Composer autos, and host bindings supply live predicates and command
-callbacks. Every route uses the Rust sequencer and there is no host sequencer fallback.
-Warmup prepares a plan without advancing runtime clocks or firing
-hooks. Native pose queries write only the requested prefix while preserving
-the full per-unit sampling grid.
+Every Composer route uses the Rust sequencer. It advances the route, queues
+hook events, manages prepared plans and hands off to the replanner. The
+bindings supply live predicates and command callbacks. Warm-up prepares a
+plan without advancing clocks or firing hooks. Native pose queries write
+only the requested prefix and preserve the full per-unit sampling grid.
+
+### Route templates and configuration
 
 A runtime takes a route in two halves. `drive_model::ResolvedConfig`, read once
 per configuration (`tempo.route-config/v1`), holds the route settings block, each
@@ -266,6 +274,8 @@ start when the run begins, and the runtime plans its one leg from there. The
 core has no separate entry for the step and makes no connector for it
 ([Wrapper conventions](wrappers.md#the-to-step-of-a-setlist)).
 
+### Arrival commands and failed legs
+
 A segment's optional `arriveWith` object hands its arrival to a host command,
 at `atFraction` of the progress `Condition.progress` reads or, without one, where
 the leg would end by arriving (in the tick or on the host's arrival signal).
@@ -291,6 +301,8 @@ Construction turns a flowing junction after an `arriveWith` leg into a stop, and
 `can_merge` keeps the leg alone, so the next leg's look-ahead plan starts at rest
 at the waypoint and is taken only within the look-ahead reuse distance (0.30 m)
 and heading tolerance of the live pose, and otherwise the leg plans from the live pose.
+
+### Look-ahead and warm-up
 
 The look-ahead buffer (`preplanAhead`) plans each later planning unit from
 its expected start. The driving tick that reaches a unit fixes its inputs
@@ -389,6 +401,8 @@ about 190 ms (shipped) and 300 ms (Field) per auto to the warm-up at the median,
 1.1 s at most. The baked entries keep about 0.6 MB (shipped) and 0.9 MB (Field)
 more live per auto, 2.6 MB at most (2026-10-16).
 
+### When the runtime can reuse a plan
+
 When a driving tick requests a unit's look-ahead plan, it takes the warmed
 plan only when it matches what a worker would build from the current request:
 
@@ -460,6 +474,8 @@ replay commands with warmed plans matched bit for bit against
 `warm_without_later_legs` on an independent cache and against the baseline build of
 the same day, over 40 ten-leg autos on each of the shipped and Field packs.
 
+### Junction handoff and arrival
+
 At a junction the robot tracked, the outgoing plan's reference ends on the
 next unit's planned start position to the bit, and on the junction's speed to
 within 4 ulp of the speed recomputed from its reference velocity (629 of 637
@@ -507,6 +523,8 @@ motion on shipped auto 15 of the probe (2026-11-19). A robot farther off than
 that plans from where it stands with no tangent, as one shoved off its
 route does.
 
+### Checks before running hooks
+
 A leg start checks that its leg has a route before the leg's `runBefore`
 hooks run. A look-ahead plan proves it, and otherwise a trial plan from the
 leg's start does, which skips the leg when it finds none. A planning group of
@@ -541,8 +559,12 @@ console read the line. Over 60 seeded legs held at a heading that fits no gap
 on the 2026 field (x86, 2026-11-14), the loop that skips the leg took 0.62 ms
 at the median with the line's plans on it and 0.33 ms without, the rest being
 its wait for the worker's plan of the leg.
-A plan that loses its route at blocking-done fails on where the robot stands,
-and skips its leg without a split. A robot runtime's
+A leg start plans again at blocking-done, from where the robot stands and at
+the turn rate it has. A group left with no route there is split the same way:
+a replay plans its first leg alone at once
+(`AutoRuntime::build_first_leg_alone`), and a robot runtime asks a worker for
+it (`AutoRuntime::install_landed`). A leg that is alone and has none is
+skipped. A robot runtime's
 look-ahead plan that finds no route goes on to the retries a leg's plan makes
 (`plan_leg_retries`: stopped handoffs, then the waypoint bias shortened,
 clamped or left out), without making the failed plan again, and a warmed plan
@@ -566,18 +588,21 @@ not reachable. It reads only inputs the tick fixes, and what it changes in the
 runtime (the junctions it stopped, the next junction's speed) is applied when
 the runtime takes it.
 
-`AutoRuntimeConfig::planning_mode` (route JSON `config.planningMode`; a route
-without it takes the `TEMPO_PLANNING_MODE` environment variable, else `Robot`,
-and an unrecognized value reads as `Robot` with one `[Tempo]` line) decides
-what the tick does with a plan that is not ready. Each binding names the mode
-from the config the route was built under (`tests/fixtures/api/planningSettings.json`).
-A stated `PlanningConfigs.inBackground` names `robot` for true and `replay`
-for false, on a real robot too. Unstated, a real robot (`RobotBase.isReal()`)
-names `robot`, so it never reads the variable, and elsewhere no mode is named.
-Each binding says once on the console when the config turns background planning
-off, and when a runtime outside a test plans in replay mode.
+### Robot and replay planning
 
-- `Robot`, the default and what a robot runs: no tick plans.
+The bindings set `AutoRuntimeConfig::planning_mode` from the route's config
+(`tests/fixtures/api/planningSettings.json`). An explicit
+`PlanningConfigs.inBackground(true)` sets `config.planningMode` to `robot`;
+`false` sets it to `replay`, even on a real robot.
+
+Without an explicit choice, the bindings set `robot` on hardware
+(`RobotBase.isReal()`) and omit the key elsewhere. With no key, the core
+reads `TEMPO_PLANNING_MODE`, defaulting to `Robot`. An unknown value
+prints one `[Tempo]` line and falls back to `Robot`. Each binding warns
+once when the config disables background planning and when a runtime
+outside a test uses replay mode.
+
+- `Robot` (default): workers plan outside the control loop.
   - Planning runs on the process-wide pool in `worker_pool.rs`. Bindings start
     it during `Tempo.configure`, and otherwise its first use starts it. Its two
     worker classes never
@@ -671,7 +696,15 @@ off, and when a runtime outside a test plans in replay mode.
     most 160 placements a sweep. The plan it waits for starts from the
     coast: at the coasting speed and travel direction from where the robot
     is, for a leg the robot would have entered at speed, and from rest where
-    the coast stops otherwise. A plan at speed leaves on a start handle as
+    the coast stops otherwise, whatever speed the leg's junction carries
+    (`AutoRuntime::robot_plan_params`). A robot that is not moving cannot
+    step onto a plan that leaves at the junction's speed within one loop of
+    acceleration, so the coast would refuse such a plan every time it was
+    made again. On auto 29 of the shipped pack's ten-leg autos under 2 cm
+    odometry noise and 40 ms lag (x86, no wait within the loop, 2026-12-06),
+    a robot that stopped short of a carrying junction was handed 2,037 such
+    plans and held 40.8 s; planned from rest, its leg holds one loop. A plan
+    at speed leaves on a start handle as
     long as the robot's speed (m for m/s). Where that start bends too
     tightly for the speed, the plan's reference starts slower than the robot
     moves and the robot would refuse the plan a loop on
@@ -680,7 +713,10 @@ off, and when a runtime outside a test plans in replay mode.
     the leg again along the same motion on the handle the leg's junction
     negotiated (read as the leg starts and kept while the robot coasts out
     of the junction's tolerance) and lands both plans
-    (`LegPlan::alternate`). The tick that lands them reads each as the take
+    (`LegPlan::alternate`). Where the leg's curve is shaped
+    ([the shape search](architecture-planning.md#shape-the-fastest-curve-through-a-routes-waypoints)),
+    this second plan takes the stock fit instead, on the longer of the two
+    handles. The tick that lands them reads each as the take
     does, at most nine reference states apiece, and goes on with the first
     where the robot takes it then, the second where it takes only that, and
     else the first (`AutoRuntime::choose_landed`), so a pair that lands late
@@ -699,11 +735,15 @@ off, and when a runtime outside a test plans in replay mode.
     default arrival tolerance (at most the 0.30 m look-ahead reuse tolerance).
     A moving reference that leads the braking robot can start up to one loop
     later, in eight bounded clock checks that enforce both adoption limits.
-    The first commands ramp from the last held one within the same ellipse
-    (`Replanner::begin_departure_ramp`) until the follower's own command fits
-    that ramp and itself moves within the limits. A plan at speed
+    The first commands step from the last held one within the leg's limits, as
+    every command does (`AutoRuntime::limit_output`). The follower keeps its
+    whole correction while they do, so a leg that held for one loop holds its
+    line as closely as one that did not. A plan at speed
     that misses is made again from the coast, and a plan from rest waits for
-    the robot to slow.
+    the robot to slow. A robot that comes back to a waypoint it was knocked
+    past, moving 90 degrees or more off the way the leg leaves, gets a plan
+    from rest (`AutoRuntime::moves_against`), since none of its speed carries
+    onto one that leaves at speed.
   - The leg's give-up clock (`timeout_s`) counts its held time, so a leg can
     give up during a hold and is missed as usual. A hold of 5 s of wall time
     (`HOLD_WATCHDOG_S`) without the pool passing a cancellation check or
@@ -768,9 +808,20 @@ off, and when a runtime outside a test plans in replay mode.
     fit the gap to each wall, keep-in and obstacle, and the offset plus the
     heading error's reach must fit the clearance left where the plan comes
     closer than it starts, and 5% of the heading error (`HORIZON_RESIDUAL`,
-    above `e^-3`) must still fit the whole leg. An error the follower closes
-    before the plan's tight places is then taken, and one beside a tight
-    start is refused as before. Both certificates read the obstacles a plan
+    above `e^-3`) must still fit the whole leg.
+    A numerical-contact certificate also bounds the combined displacement
+    against every chord. Where the nominal swept outline touches or overlaps,
+    it allows at most 0.5 mm (`REUSE_CONTACT_NOISE_M`); positive clearance
+    retains its geometric bound, including gaps smaller than 0.5 mm. Its
+    numerical bound assumes the whole displacement persists, with position
+    and heading reach sharing that budget at a start contact too. Larger
+    heading errors still need clearance for the bumper corners while the
+    heading closes, even where the nominal plan never comes closer to the
+    contact. The horizon branch retains its whole-plan check on
+    the residual heading error, so a later zero bound refuses an error
+    larger than numerical noise. Without a closing horizon, the certificate
+    does not reduce the error as the plan advances.
+    Both certificates read the obstacles a plan
     made from the robot's pose would have its poses checked against
     (`Replanner::pose_obstacles`): terrain under the plan's end is left
     out, and terrain under its start is left out for a robot that stands on
@@ -785,8 +836,8 @@ off, and when a runtime outside a test plans in replay mode.
     past a field wall or on terrain. Leaving the terrain out gives 14 of
     them slack. A heading error inside the whole-leg slack is taken only
     with an offset that, with the error's reach, fits the first
-    certificate's clearance (`ReuseClearance::permits_held`), so bounds of
-    zero take the exact start alone; that refuses 3, 1 and 4 leg starts
+    certificate's clearance (`ReuseClearance::permits_held`). Geometry-only
+    bounds of zero take the exact start alone; that refused 3, 1 and 4 leg starts
     whose heading error fitted. In all 52, 54 and 58 refuse. The other 60 stand an
     end in contact with something a plan from the robot's pose is checked
     against too, and no bound on the plan's own distance from it holds a
@@ -794,7 +845,14 @@ off, and when a runtime outside a test plans in replay mode.
     (`handoff_reuse_refuses_errors_that_turn_a_corner_into_what_the_plan_passes`):
     those legs plan at the leg start. Adoption compares the offset with
     those stored bounds, and a failed certificate asks for a plan from the
-    live pose.
+    live pose. Numerical displacement requires a prepared certificate;
+    malformed or unprepared plans retain zero bounds.
+    A plan that starts with stationary samples or has a planned heading change
+    retains the geometry-only adoption bounds. If those bounds reject the
+    robot's start pose, the worker attempts a leg-start join.
+    `Trajectory::rejoin_line` starts at the last sample of a
+    repeated arc length, so a join can omit a stationary prefix while its
+    heading join checks the turn onto the moving path.
     A robot runtime keeps the refused plan made ahead of a later group
     (`StartJoin`), and the worker making the leg's plan first joins it where
     the robot stands (`Replanner::join_at_leg_start`), as a `REJOIN_PATH`
@@ -817,16 +875,15 @@ off, and when a runtime outside a test plans in replay mode.
     differential base, a `NEW_PATH` route, a robot that flows into the leg
     moving, and a first group the route plans from its authored start plan
     the leg afresh, as does a join that does not hold or whose bounds do
-    not permit the robot's start. On 2556's "Auto Side
-    Test" (2026-11-03) the legs that end 0.5 to 5 cm and up to 1 degree off
-    waypoints 3 cm from a wall, where no offset is certified, joined in
-    0.07 to 0.08 ms of x86 CPU against about 1 ms for the leg's own plan;
-    that was before the join's bounds were read, and a join onto a plan with
-    no certified offset is refused since (2026-11-14), so those legs plan
-    afresh again (not measured on that route). Over 20 ten-leg autos a pack
-    with no plan landing inside its tick, the bounds refuse 6 of the 10
-    joins that held on the shipped pack and 8 of 24 on the Field pack, each
-    a robot 0.006 to 0.28 mm from a plan with every bound zero.
+    not permit the robot's start. On 2556's "Auto Side Test" (2026-11-03),
+    legs ending 0.5 to 5 cm and up to 1 degree off waypoints 3 cm from a
+    wall joined in 0.07 to 0.08 ms of x86 CPU, against about 1 ms for the
+    leg's own plan. The geometry-only bounds certified no offset for those
+    legs. In 20 ten-leg autos per pack, with no plan completing within its
+    tick, the geometry-only bounds refused 6 of the 10 joins that held on
+    the shipped pack and 8 of 24 on the Field pack. In each refusal, the
+    robot was 0.006 to 0.28 mm from a plan whose bounds were all zero
+    (2026-11-14).
     Install products and
     flowing-coast probes do not prepare this certificate, because installation uses
     the new plan's moving reference, without a fixed-clock heading offset.
@@ -841,15 +898,16 @@ off, and when a runtime outside a test plans in replay mode.
     warm-up while disabled, which takes in the first plan once it lands. A
     negotiation the first leg holds for past the hold watchdog stops every
     junction.
-- `Replay`, for trace replay and deterministic tests: the tick plans in place
-  or waits for the worker making a look-ahead plan, so each plan lands on the
-  tick that asks for it and a run repeats tick for tick on any machine, and replans
-  follow `ReplanSettings::async_replan`. The sequencing traces replay
-  in this mode, the test suites set it through the environment variable, and
-  each binding's `SimRun` builds its runtime in it. A robot never runs it, because the
-  wait stalls the loop for the plan's length.
+- `Replay`: the tick plans in place or waits for the worker. Each plan is
+  ready on the tick that requests it, so a run repeats tick for tick.
+  Replans follow `ReplanSettings::async_replan`. Sequencing traces and
+  each binding's `SimRun` use this mode. The test suites select it through
+  the environment variable. Avoid it on hardware: the wait can stall
+  the robot loop for the full planning time.
 
 wasm32 has no threads and makes every plan in the tick in either mode.
+
+### Junction speed and tangent negotiation
 
 Legs that stay separately timed but meet at a smooth junction negotiate that
 boundary before either is profiled. `prepare_junction_plans` produces a
@@ -881,6 +939,15 @@ negotiated from that plan's end heading and turn rate (`EntryHeading`), as the
 look-ahead plans it, so under those limits the two meet without a step. A speed
 under one loop of the lower acceleration is a stop.
 
+After the first plans, `shape_routes` replaces the tangents of a run of smooth legs with the
+ones that drive the whole run fastest
+([the shape search](architecture-planning.md#shape-the-fastest-curve-through-a-routes-waypoints)).
+A shaped junction gives each side its own handle length along one shared direction. Where a
+plan through a shaped junction collides, the junction goes back to its bisector tangent
+before anything below shortens it, and where stopping is faster it goes back to half of
+that. A route of one planning group has no junction, and is prepared the same way when it
+has a curve to shape (`shapes_lone_group`).
+
 Once the junctions settle, each flowing junction compares the time of its two
 plans with the time of the same two plans meeting at rest without the tangent.
 Where the stop is faster, the shared tangent halves, up to `TANGENT_SHRINKS`
@@ -903,6 +970,8 @@ A boundary that negotiation stops,
 or whose handoff pose lands outside the previous leg's translation tolerance,
 drops its tangent and is rebuilt, so a displaced start cannot inherit a curve it
 no longer meets.
+
+### Moving joins between Setlist routes
 
 A route can end moving into the drive after it, a Setlist join treated as a
 junction between runtimes. `AutoRuntime::flow_into` takes a `FlowTarget`: the

@@ -1,6 +1,6 @@
 ---
 title: Alliance flipping
-description: Author a route once in blue coordinates and run it on either alliance without changing the odometry frame.
+description: Run one route on both alliances without changing your odometry frame.
 ---
 
 import CodeTabs from '../../../components/CodeTabs.astro';
@@ -8,10 +8,8 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-`originAlliance(BLUE)` marks a `Setlist` or `Composer`
-as written for blue, and blue is also the default. When the robot is on
-red, Tempo mirrors the route's poses and headings to the red side before
-planning it.
+Write poses for blue and keep the same odometry frame on both alliances.
+On red, Tempo mirrors these poses and headings before planning.
 
 ## Write the route for blue
 
@@ -59,15 +57,14 @@ auto approach = tempo::Composer::start_at(START_CENTER)
   </Fragment>
 </CodeTabs>
 
-Don't mirror the poses in robot code when the robot is on red, or they get
-flipped twice.
+Blue is the default for both `Composer` and `Setlist`. Don't also flip
+these poses in robot code.
 
 ## When the route is flipped
 
-Tempo reads the robot's alliance when it plans a route ahead of time and again
-when the route starts. If that alliance is the opposite of the origin
-alliance, the route is mirrored. A route keeps the alliance it started with
-until it ends, so an alliance change takes effect on the next route.
+Tempo checks the alliance when it pre-plans a route and again when the route
+starts. A route flips if the robot's alliance differs from the one you wrote
+it for. An alliance change during a route applies to the next route.
 
 For a pack with rotational symmetry:
 
@@ -77,21 +74,23 @@ y' = 2 * cy - y
 theta' = wrap_pi(theta + pi)
 ```
 
-A pack with `symmetry = "mirror"` reflects X across the center line, keeps Y,
-and maps a heading to `pi - theta`. A pack with `symmetry = "none"` still flips
-routes with the rotational formula. `none` only stops the pack from
-building red copies of its field elements. In a pack whose origin is
-`fieldCenter`, the center is `(0, 0)`.
+With `symmetry = "mirror"`, only X reflects across the center line. Y stays
+the same and the heading becomes `pi - theta`. With `symmetry = "none"`,
+routes still rotate, but the pack doesn't generate red copies of field elements.
+For `fieldCenter`, the center is `(0, 0)`.
 
-Targets read from a supplier while the robot drives are in the field frame and
-are never flipped. To mirror a single pose or point yourself, use
-`Field.mirror` ([Mirroring](/reference/api/mirroring/)).
+Supply live targets in field coordinates. Tempo never flips values read
+from a supplier during the drive. To flip one pose or point, use
+[`Field.mirror`](/reference/api/mirroring/).
 
 ## Where the alliance comes from
 
-Tempo reads the alliance from the Driver Station. If your robot has its own
-alliance logic, pass it to `Tempo.configure(...)` right after the config. It's optional
-and takes anything that returns true on red, like 6328's `AllianceFlipUtil.shouldFlip()`:
+By default, Tempo uses the Driver Station alliance, or blue if none is
+reported. In that case a red route flips to blue. Check the reported
+alliance before a field run.
+
+To override the Driver Station, pass a check that returns true on red, such
+as 6328's `AllianceFlipUtil.shouldFlip()`, after the config in `Tempo.configure(...)`:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -124,28 +123,23 @@ tempo::wpi::configure(
 
 <LangOnly langs="cpp">
 
-`tempo::wpi::configure(...)` reads the Driver Station. A robot that connects its
-drivetrain some other way runs every route as blue unless it passes the check to
-`tempo::Tempo::configure(config, check)` ([Alliance, C++](/reference/api/alliance/#c)).
+In C++, `tempo::wpi::configure(...)` reads the Driver Station. If you connect
+the drivetrain another way, pass the check to
+[`tempo::Tempo::configure(config, check)`](/reference/api/alliance/#c)
+or every route runs as blue.
 
 </LangOnly>
 
-Every language uses blue when the Driver Station reports no alliance, for
-example before it connects or in a simulation without one. A route written
-for blue then runs as written and a route written for red is flipped to blue.
-Check the alliance the robot reports before a field run.
-
 ## Neutral routes
 
-A route with `originAlliance(Alliance.NEUTRAL)`
+For fixed field targets and tests, set `originAlliance(Alliance.NEUTRAL)`
 (`origin_alliance(Alliance.NEUTRAL)` in Python,
-`origin_alliance(tempo::Alliance::Neutral)` in C++) is never flipped and runs
-the same coordinates on both alliances. Use it for targets that are fixed on
-the field and for tests.
+`origin_alliance(tempo::Alliance::Neutral)` in C++). The route runs at the
+same coordinates on both alliances.
 
 ## Tests
 
-To test the red side, pass a check that returns true after the test's config.
+For a red-side test, pass a check that always returns true:
 
 <CodeTabs>
   <Fragment slot="java">
@@ -165,25 +159,24 @@ tempo::Tempo::configure(kConfig, [] { return true; });
   </Fragment>
 </CodeTabs>
 
-[Test an auto](/robot-code/testing-autos/#test-the-red-run) covers setting up
-the Driver Station for a red run.
+To test with the simulated Driver Station, see [Test the red run](/robot-code/testing-autos/#test-the-red-run).
 
 ## If it fails...
 
 <IfItFails>
 <Fail symptom="On red, the robot drives to the blue side" href="#write-the-route-for-blue">
 
-The poses were mirrored in robot code as well as by Tempo, so they were flipped twice. Write them for blue and leave the mirroring to `originAlliance`.
+Check for a second flip in robot code. Pass the original blue poses to Tempo.
 
 </Fail>
 <Fail symptom="On red, a route written for blue isn't flipped" href="#where-the-alliance-comes-from">
 
-No alliance was reported, so Tempo used blue. Check the Driver Station connection, or the alliance check passed to `Tempo.configure(...)`.
+Check the Driver Station connection or the alliance check in `Tempo.configure(...)`.
 
 </Fail>
 <Fail symptom="Every route runs as blue in a C++ robot" href="#where-the-alliance-comes-from" langs="cpp">
 
-The robot wasn't set up with `tempo::wpi::configure(...)`, so nothing reads the Driver Station. Pass the alliance check to `tempo::Tempo::configure(...)`.
+Use `tempo::wpi::configure(...)` or pass the check to `tempo::Tempo::configure(...)`.
 
 </Fail>
 </IfItFails>

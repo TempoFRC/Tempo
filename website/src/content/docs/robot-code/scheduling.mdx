@@ -1,6 +1,6 @@
 ---
 title: Schedule and cancel
-description: Start one auto from the robot lifecycle, with or without the command scheduler, warm it while disabled, and end it when teleop starts.
+description: Start an auto, pre-plan while disabled and cancel the active run in teleop.
 compatibility: "Examples: WPILib 2026"
 ---
 
@@ -10,12 +10,18 @@ import LangOnly from '../../../components/LangOnly.astro';
 import IfItFails from '../../../components/IfItFails.astro';
 import Fail from '../../../components/Fail.astro';
 
-Every Composer route and every [Setlist](/robot-code/setlists/) is an `Auto`, with
-`schedule()`, `start()`, `isFinished()` (`is_finished()` in Python and C++), `cancel()` and
-`warmup()`. The examples run `leftCoral`, the Setlist from
-[Build an auto from routes](/robot-code/setlists/#a-two-route-auto).
+Use `schedule()` on a command-based robot or `start()`
+[without the command scheduler](#without-the-command-scheduler). Both
+work on a Composer route or a [Setlist](/robot-code/setlists/), like
+[`leftCoral`](/robot-code/setlists/#a-two-route-auto) below.
 
 ## With the command scheduler
+
+<Callout type="warn" title="Command-based robots pass the subsystem">
+Pass the drivetrain subsystem to `Tempo.configure(...)`. Without that
+requirement, the default command and the scheduled auto can both drive
+at once.
+</Callout>
 
 <CodeTabs>
   <Fragment slot="java">
@@ -52,28 +58,25 @@ void Robot::TeleopInit() { left_coral.cancel(); }
   </Fragment>
 </CodeTabs>
 
-Each `schedule()` call starts a fresh run of the auto. The scheduler runs it every loop and
-cancels it when the robot is disabled. Build the auto after `Tempo.configure(...)`.
+Each `schedule()` starts a fresh run. The scheduler runs it every loop and
+cancels it on disable.
 
-`isFinished()` and `cancel()` act on the latest run. `isFinished()` is false while the auto
-runs and true once it has ended, whether it finished or was canceled.
+`cancel()` and `isFinished()` refer to the latest run. `isFinished()` returns
+true after completion or cancellation.
 
-A route or Setlist also has `command()`, which returns the auto as a command without
-scheduling it. Use it to put the auto in a command group or wrap it in a decorator. The `Auto`
-type doesn't have it, so call it on the route or Setlist.
+For a command group or decorator, call `command()` on the route or Setlist.
+It returns a command without scheduling it. `Auto` doesn't expose `command()`.
 
 <LangOnly langs="cpp">
 
-In C++ the command is `tempo::wpi::Setlist::command(setlist)` for a Setlist
-([the WPILib-side class](/reference/api/setlist/#cpp-setlist-classes)) and
-`tempo::wpi::command(route)` for a route.
+For C++, use `tempo::wpi::Setlist::command(setlist)` or `tempo::wpi::command(route)`.
 
 </LangOnly>
 
 ## Without the command scheduler
 
-If your robot doesn't use the command scheduler, leave the subsystem out of
-`Tempo.configure(...)`, start the auto with `start()`, and call `Tempo.update()` every loop:
+Leave the `drive` subsystem out of `Tempo.configure(...)`. Call `start()`
+in autonomous, `Tempo.update()` every loop and `Tempo.stop()` on disable.
 
 | | Command-based | Without the scheduler |
 |---|---|---|
@@ -83,13 +86,10 @@ If your robot doesn't use the command scheduler, leave the subsystem out of
 | `teleopInit()` | `auto.cancel()` | `auto.cancel()` |
 | `disabledInit()` | the scheduler cancels it | `Tempo.stop()` |
 
-`drive` is the drivetrain subsystem.
-
 <LangOnly langs="cpp">
 
-In C++ the setup call is `tempo::wpi::configure(...)`. A command-based robot passes `{this}`
-as the last argument and a robot without the scheduler leaves it out. The other rows are
-`CommandScheduler::GetInstance().Run()`, `tempo::Tempo::update()` and `tempo::Tempo::stop()`.
+In C++, pass `{this}` last to `tempo::wpi::configure(...)` on a command-based
+robot. Omit it without the scheduler.
 
 </LangOnly>
 
@@ -151,50 +151,25 @@ void Robot::DisabledInit() { tempo::Tempo::stop(); }
   </Fragment>
 </CodeTabs>
 
-`Tempo.update()` runs one loop of the started auto and its
-[hooks](/robot-code/hooks-and-triggers/). Starting an auto ends any auto Tempo is already
-running. If the robot is disabled while an auto is running, the next `Tempo.update()` ends it,
-as the scheduler would.
+`Tempo.update()` runs one loop of the active auto and its
+[hooks](/robot-code/hooks-and-triggers/). Starting another auto ends the current one.
 
-`isFinished()` is false before the first run and becomes true once the run has ended. If your
-auto is a state machine or an action tree, you can use `start()` as its start action and
-`isFinished()` as its end check.
-
-If `Tempo.configure(...)` was given the drive subsystem, `start()` schedules the auto's command
-and `Tempo.update()` has nothing to run.
-
-<Callout type="warn" title="Command-based robots pass the subsystem">
-`Tempo.configure(...)` without the subsystem gives the scheduler no drivetrain requirement.
-On a command-based robot a scheduled auto then leaves the drivetrain's default command running,
-and both drive at once.
-</Callout>
+In a state machine, use `start()` on entry and `isFinished()` to check for completion.
 
 <span id="warm-the-selected-auto"></span>
 
 ## Warm up while disabled
 
-Warming an auto builds its routes and plans its first legs before the auto starts. Tempo
-warms the auto picked on a [`TempoAutos` chooser](/robot-code/auto-chooser/) while the robot is
-disabled. The command scheduler, or `Tempo.update()` on a robot without it, has to keep running
-while disabled for that.
+By default, both `TempoAutos.chooser()` and `TempoAutos.populate(...)`
+[track the selection](/robot-code/auto-chooser/) and plan its first legs
+while disabled. Keep the scheduler or `Tempo.update()` running while disabled.
 
-If you use any other chooser, do one of these:
+If you fill a chooser yourself without `populate`, use one of these:
 
-- Call `warmup()` on the selected auto from `disabledPeriodic()`, as in the example below.
-- Pass the selection to
-  [`TempoAutos.prePlan(supplier)`](/robot-code/auto-chooser/#building-your-own-chooser) once at
-  startup (`pre_plan` in Python and C++). Tempo then reads the supplier while the robot is
-  disabled and warms the auto it returns.
-
-Both still work when
-[`warmWhileDisabled(false)`](/reference/api/planning/#warmwhiledisabled) has turned Tempo's own
-warm-up off.
-
-An auto that isn't on a chooser, such as a route returned straight from
-`getAutonomousCommand()`, isn't planned while disabled. Its first leg is planned when the auto
-starts, and the console prints `[Tempo] leg 1 waited ... no plan had been made ahead for the leg`.
-To plan it ahead, pass it to `prePlan` once at startup:
-<LangOnly langs="java" inline>`TempoAutos.prePlan(() -> route)`.</LangOnly><LangOnly langs="python" inline>`TempoAutos.pre_plan(lambda: self.route)`.</LangOnly><LangOnly langs="cpp" inline>`tempo::TempoAutos::pre_plan([this] { return &route_; })`.</LangOnly>
+- Call `warmup()` on the selected auto from `disabledPeriodic()`.
+- Call [`TempoAutos.prePlan(supplier)`](/robot-code/auto-chooser/#building-your-own-chooser)
+  once at startup. The supplier must return the `Auto` behind the selection,
+  not an arbitrary command.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -222,37 +197,33 @@ void Robot::DisabledPeriodic() {
   </Fragment>
 </CodeTabs>
 
-Later calls reuse the routes and plans unless the alliance changes. A Setlist warms every
-route, including both sides of each `when`.
+For a route returned directly by `getAutonomousCommand()`, pass it to
+`prePlan` at startup: <LangOnly langs="java" inline>`TempoAutos.prePlan(() -> route)`.</LangOnly><LangOnly langs="python" inline>`TempoAutos.pre_plan(lambda: self.route)`.</LangOnly><LangOnly langs="cpp" inline>`tempo::TempoAutos::pre_plan([this] { return &route_; })`.</LangOnly>
+Otherwise Tempo plans the first leg when the auto starts. With plan-wait
+console output enabled, it may print
+`[Tempo] leg 1 waited ... no plan had been made ahead for the leg`.
 
-The first leg drives the warmed plan when the robot is within the route's default arrival
-tolerance of the pose the plan was made from, in position and heading. If it's farther off, or
-it's already moving a different way, the first leg is planned again.
+For your own command group, call `warmup()` on each route every disabled loop.
 
-Routes in your own command group stay warm the same way. Call `warmup()` on each route every
-disabled loop, and each route command starts on its own plan.
-
-If your chooser holds commands, warm the selected command the same way. Put the command from
-the auto's own `command()` in the chooser, because a decorator such as `withName` hides the
-warm-up calls.
+To warm a command directly, keep the result of `command()`. A decorator
+like `withName` hides the warm-up methods.
 
 <LangOnly langs="java">
 
-In Java the command is a `com.tempo.wpi.Warmable`, with `warmup()` and `warmProgress()`.
-`warmProgress().ready()` becomes true once every requested plan is done.
+In Java, the command implements `com.tempo.wpi.Warmable`. Call `warmup()`
+and check `warmProgress().ready()` for completion.
 
 </LangOnly>
 
 <LangOnly langs="python">
 
-In Python the command has `warmup()` and `warm_progress()`. `warm_progress().ready` becomes
-true once every requested plan is done.
+In Python, call `warmup()` and check `warm_progress().ready` for completion.
 
 </LangOnly>
 
 <LangOnly langs="cpp">
 
-In C++ a command is warmed with `tempo::wpi::warmup(cmd.get())`, which takes a `frc2::Command*`.
+In C++, pass a `frc2::Command*` to `tempo::wpi::warmup(cmd.get())`.
 
 </LangOnly>
 
@@ -260,28 +231,25 @@ In C++ a command is warmed with `tempo::wpi::warmup(cmd.get())`, which takes a `
 
 <LangOnly langs="java">
 
-In Java, Tempo also runs a boot warm-up while the robot is disabled, because the first auto
-would wait on class loading and JIT compilation. On a command-based robot the scheduler runs it
-as a command named `TempoWarmup`, so the scheduler has to keep running while disabled. In
-simulation, `Tempo.warmup()` in `robotInit` does the same work
-([Tempo reference](/reference/api/tempo/#warmup-java)).
+Java also loads classes and runs JIT compilation while disabled. On a command-based
+robot this runs as `TempoWarmup`. In simulation, call
+[`Tempo.warmup()`](/reference/api/tempo/#warmup-java) in `robotInit`.
 
 </LangOnly>
 
 <LangOnly langs="python">
 
-In Python, the first auto also pays for lazy imports and the first calls into the native core.
-Call `Tempo.warmup()` once at startup, after Tempo is configured. It returns at once and does
-that work on a background thread.
+In Python, call `Tempo.warmup()` once after configuring Tempo. It starts
+imports and the first native calls in the background and returns immediately.
 
 </LangOnly>
 
 ## Start and end poses
 
-`getStartPose()` returns the pose the auto starts at and `getEndPose()` returns the pose it
-ends at, for the alliance the robot is on right now. They're empty when the pose isn't fixed
-before the auto runs, like a route with no `startAt`. They don't plan anything, and you can call
-them every loop while disabled, for example to check the robot is on its start spot.
+Use `getStartPose()` to check your starting position while disabled.
+`getEndPose()` gives the planned end pose. Both use the current alliance
+without planning. A pose that's unknown before the run is empty, such as
+the start of a route without `startAt`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -304,18 +272,16 @@ std::optional<frc::Pose2d> end = left_coral.get_end_pose<frc::Pose2d>();
   </Fragment>
 </CodeTabs>
 
-A Setlist gives its first route's start and its last route's end. The
-[Composer](/reference/api/composer/#route-level) and [Setlist](/reference/api/setlist/#running)
-reference pages list when each one is empty.
+For a Setlist, these are the first route's start and last route's end.
 
 ## Run the robot loop at real-time priority
 
-On a bench roboRIO running warmed Java autos, the slowest loop spent 9.7 ms in Tempo's calls at
-normal priority and 2.9 ms at real-time priority.
+On a bench roboRIO running warmed Java autos, the slowest loop spent 9.7 ms
+in Tempo calls at normal priority and 2.9 ms at real-time priority.
 
-Raise the robot thread's priority after Tempo is configured. Tempo's planning threads start
-during configuration and keep normal priority. If the loop thread isn't at real-time priority
-on a roboRIO, Tempo prints a warning once, starting with
+On a roboRIO, raise the loop thread's priority after configuring Tempo.
+The planning threads start at normal priority during configuration.
+If the loop isn't at real-time priority, Tempo warns once:
 `[Tempo] the robot loop thread is not at real-time priority`.
 
 <CodeTabs>
@@ -345,17 +311,14 @@ frc::SetCurrentThreadPriority(true, 99);
   </Fragment>
 </CodeTabs>
 
-These calls are for the roboRIO. On a SystemCore the call takes the priority alone, and
-real-time priority is capped at 50:
-`Threads.setCurrentThreadPriority(50)` in Java (`org.wpilib.system.Threads`),
-`wpilib.set_current_thread_priority(50)` in Python and
-`wpi::SetCurrentThreadPriority(50)` in C++ (`<wpi/system/Threads.hpp>`). WPILib 2027 marks the
-Java and C++ calls deprecated, so the compiler's deprecation note for them is expected. Tempo's
-loop priority warning is for the roboRIO only. On the bench SystemCore the slowest loop was
-under 2 ms at either priority.
+On a SystemCore, the optional call takes only the priority, capped at 50.
+Use `Threads.setCurrentThreadPriority(50)` in Java (`org.wpilib.system.Threads`),
+`wpilib.set_current_thread_priority(50)` in Python or
+`wpi::SetCurrentThreadPriority(50)` in C++ (`<wpi/system/Threads.hpp>`).
+WPILib 2027 deprecates the Java and C++ calls.
 
-A real-time loop that never yields starves every thread below it, including Tempo's. Keep
-blocking calls and busy waits out of the robot loop.
+Keep blocking calls and busy waits out of a real-time loop. If it never
+yields, lower-priority threads can't run.
 
 <span id="the-first-tick-report"></span>
 
@@ -363,19 +326,18 @@ blocking calls and busy waits out of the robot loop.
 
 ## The first tick
 
-In Java, every route command prints one line on its first tick:
+Java route commands can print a timing line on the first tick. Enable it with
+`TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, false)`:
 
 ```text
 [Tempo] first tick 0.812 ms (init 0.340 ms, odometry reset 0.096 ms, live plan, phase DRIVING)
 ```
 
-`init` is the time spent in `initialize()`, and `odometry reset` is the pose-setter call
-inside it. `first tick` is the whole first `execute()`. The delay from scheduling to the first
-output is `init` plus `first tick`.
+Add `init` (time in `initialize()`) and `first tick` (the first `execute()`)
+for the delay to first output. The `odometry reset` time is part of `init`.
 
-The words before `phase` say whether the first leg drove the plan warmed while disabled or
-planned again, and why. The [Planning reference](/reference/api/planning/#first-tick-line) lists
-them.
+The text before `phase` explains whether the first leg reused the plan made
+while disabled. See [First tick line](/reference/api/planning/#first-tick-line).
 
 </LangOnly>
 
@@ -384,12 +346,13 @@ them.
 <IfItFails>
 <Fail symptom="The auto starts but the robot never moves without the scheduler" href="#without-the-command-scheduler">
 
-Call `Tempo.update()` every loop in `robotPeriodic()`. A started auto never runs without it.
+Call `Tempo.update()` every loop in `robotPeriodic()`.
 
 </Fail>
 <Fail symptom="The auto finished but the robot did nothing" href="/troubleshooting/#the-auto-finished-but-the-robot-did-nothing">
 
-The auto's command was never scheduled, another command took the drivetrain, or a leg couldn't be planned and was skipped.
+Check whether the command was scheduled, another command took the drivetrain
+or the planner skipped a leg.
 
 </Fail>
 </IfItFails>

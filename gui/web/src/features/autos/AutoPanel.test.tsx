@@ -179,6 +179,16 @@ describe("a selected step", () => {
     expect(kind()).toHaveTextContent("Command · step 1 · 0–1.5 s");
   });
 
+  it("says where commands are made when Library has none", () => {
+    seed([{ kind: "command", id: "c1", commandId: "" }]);
+    act(() => useBindingsStore.getState().setBindings((current) => ({ ...current, commands: [] })));
+    render(<AutoPage outline={false} />);
+    select("c1");
+    const rows = selectOptions(panel().getByRole("combobox", { name: "Command" }));
+    expect(rows.map((row) => row.textContent)).toEqual(["Pick a command", "No commands yet"]);
+    expect(rows[1]).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("names a Check's sensor and code, and what a match time waits for", () => {
     seed([{ kind: "check", id: "k", condition: { kind: "sensor", sensorId: "note" }, yes: null, no: null }]);
     const view = render(<AutoPage outline={false} />);

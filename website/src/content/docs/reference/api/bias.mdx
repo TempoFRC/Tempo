@@ -1,15 +1,15 @@
 ---
 title: Bias
 description: Shape the curve through a waypoint, or out of the start, without moving the point.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`Bias.toward(direction, reach)` (`Bias::Toward` in C++) sets the direction the
-path passes through a waypoint and how far that direction holds. This route is
-in REEFSCAPE 2025 coordinates, so it needs the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack) loaded.
+`Bias.toward(direction, reach)` (`Bias::Toward` in C++) sets the travel
+direction through a waypoint. A longer reach holds that direction farther
+from the waypoint. The route uses the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -93,8 +93,6 @@ In Python, `None` raises `ValueError`, and a `bool` direction raises `TypeError`
 
 ## Where it goes
 
-A `Bias` is always the last argument.
-
 | Call | Java | Python | C++ |
 |---|---|---|---|
 | Start pose | `startAt(pose, bias)`, `startAt(x, y, heading, bias)` | `start_at(pose, bias)`, `start_at(x, y, heading_rad, bias)` | `start_at(pose, bias)`, `start_at(x, y, heading_rad, bias)` |
@@ -113,16 +111,11 @@ same `startAt` and `to` forms.
 
 - The waypoint doesn't move. The leg arriving ends along the direction and the
   leg leaving starts along it.
-- A longer reach holds the direction longer and swings wider before the curve
-  bends toward the next point. A reach longer than the distance to the
+- A reach longer than the distance to the
   neighboring waypoint is cut to that distance.
-- On the last waypoint, the direction is the one the robot is traveling in as
-  it arrives.
 - A start bias is the direction the first leg leaves the start in when the
   robot starts the route from rest, and a robot that's already moving leaves
   along its velocity.
-- The direction is written for the route's origin alliance and mirrors with the
-  route for the other alliance.
 - A `STRAIGHT` leg takes no bias. A bias at a waypoint where a `STRAIGHT` leg
   meets a curved one shapes only the curved leg, and only when the robot stops
   at that waypoint. When the robot drives through, the bias does nothing.
@@ -163,3 +156,6 @@ other direction throws `IllegalStateException`, `RuntimeError` or
 ```text
 [Tempo] leg 1: a differential drivetrain leaves its start along its heading, so a start bias must point along the start heading or straight back from it; turn the bias or remove it
 ```
+
+On a differential drive the approach bias is also the arrival heading, or its opposite
+on a leg the robot drives backward.

@@ -92,6 +92,18 @@ describe("unknown names", () => {
     expect(parsed).toMatchObject({ ok: false, line: 1 });
     if (!parsed.ok) expect(String(parsed.message)).toMatch(/^No path, auto, or command is named spinUp\./);
   });
+
+  it("refuses a C++ local among a Setlist's steps that no step uses", () => {
+    const text = autoText("cpp").replace("everythingAuto.drive(collectBalls);", "auto teamTelemetry = std::puts(\"Auto starting\");\neverythingAuto.drive(collectBalls);");
+    expect(parseAutoCode(text, "cpp", autoCtx)).toEqual({
+      ok: false, line: lineOf(text, "teamTelemetry"),
+      message: "No step uses the local `teamTelemetry`. Keep code that is not a step's command outside the Setlist.",
+    });
+    // a command local stays a step's while a step moves it, and is refused once none does.
+    const unused = autoText("cpp").replace("everythingAuto.then(std::move(intakeCommand_2));\n", "");
+    expect(parseAutoCode(unused, "cpp", autoCtx)).toMatchObject({ ok: false, line: lineOf(unused, "auto intakeCommand_2"),
+      message: expect.stringContaining("No step uses the local `intakeCommand_2`.") });
+  });
 });
 
 describe("syntax", () => {
@@ -229,6 +241,19 @@ describe("unsupported constructs", () => {
     expect(parsed).toMatchObject({ ok: false, unsupported: true, line: lineOf(text, ".wiggle(2)") });
     if (parsed.ok) return;
     expect(parsed.message).toMatch(/^The editor doesn't understand `\.wiggle\(` here\. It knows: \.to, \.control, \.speed, \.limits, \.curve, \.extension, \.rotation_target, \.aim_target, \.stay_within/);
+  });
+
+  it.each(["java", "python", "cpp"] as const)("refuses a second keep-in region on one leg in %s, which Composer adds to the first", (lang) => {
+    const stay = lang === "java" ? ".stayWithin" : ".stay_within";
+    const region = lang === "cpp" ? "tempo::Region::" : "Region.";
+    const to = lang === "java" ? ".to(4.7, 5.05, new Rotation2d(-0.7))" : ".to(4.7, 5.05, -0.7)";
+    const second = `${stay}(${region}circle(4, 5, 2))`;
+    const text = pathText(lang).replace(to, `${to}\n        ${stay}(${region}rectangle(0, 0, 8, 8))\n        ${second}`);
+    expect(text).toContain(second);
+    expect(parsePathCode(text, lang, { current: DEPOT_RUN, effects: EFFECTS })).toEqual({
+      ok: false, unsupported: true, line: lineOf(text, second),
+      message: `The path editor keeps one \`${stay}\` region per waypoint, and this waypoint already has one. Keep one of them, or keep this Composer in the robot project.`,
+    });
   });
 });
 

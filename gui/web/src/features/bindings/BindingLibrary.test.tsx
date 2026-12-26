@@ -257,7 +257,11 @@ describe("Library overview", () => {
   it("names an empty kind and starts its first entry", () => {
     openCommands();
     render(<CommandsScreen />);
-    expect(screen.getByRole("heading", { name: "No commands yet" })).toBeInTheDocument();
+    // the table names the empty kind once, with what a command is and how to add one behind its "?"; the details panel stays empty.
+    expect(screen.getAllByText(/No commands yet/)).toHaveLength(1);
+    expect(screen.getByText("No commands yet")).toHaveTextContent(/^No commands yet\?$/);
+    expect(screen.getByRole("note", { name: "A command is a robot action an auto can run. Press New to add one." })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: /No commands yet/ })).toBeNull();
     expect(screen.queryByText("Copy the generated line into the robot code.")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "New command" }));
     expect(useBindingEditorStore.getState().creating).toBe("command");

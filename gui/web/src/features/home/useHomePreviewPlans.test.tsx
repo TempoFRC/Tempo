@@ -308,15 +308,28 @@ test("a required terrain target never produces a substitute route after routing 
   expect(planner.planPreview).not.toHaveBeenCalled();
 });
 
-test("a packless workspace can preview geometry without a field route", async () => {
-  useRobotStore.getState().setRobot({ autoAngularLimits: { velocity: false, acceleration: false },
-    maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 });
+test("a packless tank workspace can preview geometry without a field route", async () => {
+  useRobotStore.getState().setRobot({ drivetrainType: "differential" });
   usePackStore.setState({ activePackId: null });
   const previews = preview(path());
   const { result } = renderHook(() => useHomePreviewPlans(previews), { wrapper });
   await waitFor(() => expect(result.current.get("card")![0].samples).not.toBeNull());
   expect(planner.planPreview).toHaveBeenCalledOnce();
   expect(planner.planRouted).not.toHaveBeenCalled();
+});
+
+test("a packless swerve workspace previews on an empty field, under the robot's angular limits", async () => {
+  // a custom angular limit left blank is not stated in code, and the robot takes the limit it derives
+  useRobotStore.getState().setRobot({ autoAngularLimits: { velocity: false, acceleration: false },
+    maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 });
+  usePackStore.setState({ activePackId: null });
+  const previews = preview(path());
+  const { result } = renderHook(() => useHomePreviewPlans(previews), { wrapper });
+  await waitFor(() => expect(result.current.get("card")![0].samples).not.toBeNull());
+  expect(planner.planRouted).toHaveBeenCalledOnce();
+  expect(planner.planPreview).not.toHaveBeenCalled();
+  expect(vi.mocked(planner.loadPack).mock.calls[0][0]).toContain('name = "Preview"');
+  expect(vi.mocked(planner.planRouted).mock.calls[0][0]).toMatchObject({ max_angular_velocity_rad_s: 12.7776, max_angular_acceleration_rad_s2: 30.6012 });
 });
 
 test("removing a visible route cancels its queued work and discards its delayed result", async () => {

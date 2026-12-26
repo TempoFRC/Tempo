@@ -32,6 +32,9 @@ _LOCAL = re.compile(r"(\d{4})\.424242\.(\d+)(?:\.\d+)?(?:[-+.].*)?")
 # 2027.0.0-alpha-7, then an optional git-describe suffix and -dirty.
 _WPILIB = re.compile(
     r"(\d{4})\.(\d+)\.(\d+)(?:-(alpha|beta|rc)-(\d+))?(-\d+-g[0-9a-f]+)?(-dirty)?")
+# 2027.1-1.0-beta: year.image-major.minor and the stage, then the same suffixes.
+_IMAGE = re.compile(
+    r"(\d{4})\.([1-9]\d*)-([1-9]\d*)\.(\d+)(?:-(alpha|beta|rc))?(-\d+-g[0-9a-f]+)?(-dirty)?")
 # RobotPy's PEP 440 spelling: 2027.0.0a7, 2027.0.0a6.post1, 2026.2.1.1.
 _ROBOTPY = re.compile(r"(\d{4})\.(\d+)\.(\d+)(?:(a|b|rc)(\d+)|\.\d+)?(?:\.post\d+)?")
 _PRE_KINDS = {"a": "alpha", "b": "beta", "rc": "rc"}
@@ -40,23 +43,30 @@ _PRE_KINDS = {"a": "alpha", "b": "beta", "rc": "rc"}
 #: ``robotpy`` requirement spans the same years.
 SUPPORTED_YEARS = (2026, 2027)
 
-#: the RobotPy 2027 pre-releases ``_wpi_compat`` was checked against.
-CHECKED_2027 = ("2027.0.0-alpha-6", "2027.0.0-alpha-7", "2027.0.0-alpha-8")
+#: the RobotPy 2027 pre-releases ``_wpi_compat`` was checked against. RobotPy numbers
+#: WPILib 2027.1-1.0-beta 2027.1.0b1, leaving out the SystemCore image version.
+CHECKED_2027 = ("2027.0.0a6", "2027.0.0a7", "2027.0.0a8", "2027.1.0b1")
 
 
 @dataclass(frozen=True)
 class Version:
     """a parsed version: the release it names and whether the text names
-    commits after that release."""
+    commits after that release. ``image`` is the SystemCore image version of a
+    ``2027.1-1.0-beta`` spelling, whose major and minor versions are ``minor`` and
+    ``patch``, and 0 for every other spelling."""
     year: int
     minor: int
     patch: int
     pre_kind: Optional[str]
     pre_number: int
     dev_build: bool
+    image: int = 0
 
     def release(self) -> str:
         """the release in WPILib's spelling, e.g. ``2027.0.0-alpha-7``."""
+        if self.image:
+            base = f"{self.year}.{self.image}-{self.minor}.{self.patch}"
+            return base if self.pre_kind is None else f"{base}-{self.pre_kind}"
         base = f"{self.year}.{self.minor}.{self.patch}"
         return base if self.pre_kind is None else f"{base}-{self.pre_kind}-{self.pre_number}"
 
@@ -66,8 +76,10 @@ class Version:
 
     def runs_on(self, running: "Version") -> bool:
         """whether an artifact built for this version runs on ``running``."""
-        if self.year != running.year:
+        if (self.year, self.image) != (running.year, running.image):
             return False
+        if self.image:
+            return self.minor == running.minor and running.patch >= self.patch
         if self.pre_kind is None and running.pre_kind is None:
             return (running.minor, running.patch) >= (self.minor, self.patch)
         return (self.minor, self.patch, self.pre_kind, self.pre_number) == (
@@ -91,6 +103,10 @@ def parse(text: str) -> Optional[Version]:
     m = _LOCAL.fullmatch(text)
     if m:
         return Version(int(m[1]), LOCAL_MINOR, int(m[2]), None, 0, True)
+    m = _IMAGE.fullmatch(text)
+    if m:
+        return Version(int(m[1]), int(m[3]), int(m[4]), m[5], 0, bool(m[6] or m[7]),
+                       image=int(m[2]))
     m = _WPILIB.fullmatch(text)
     if m:
         return Version(int(m[1]), int(m[2]), int(m[3]), m[4],
@@ -155,14 +171,15 @@ def check_robotpy(running: str, supported=SUPPORTED_YEARS) -> Verdict:
                        f"Tempo runs without the version check.")
     if actual.year not in supported:
         return Verdict("mismatch", f"[Tempo] This robotpy-tempo runs on RobotPy "
-                       f"{_years(supported)}; the robot runs RobotPy {running} (WPILib "
-                       f"{actual.release()}). Move the robot project to RobotPy "
+                       f"{_years(supported)}; the robot runs RobotPy {running}. "
+                       f"Move the robot project to RobotPy "
                        f"{_years(supported, 'or')}, or install a robotpy-tempo release for "
                        f"WPILib {actual.year}. Tempo does not run on this RobotPy.")
-    if actual.pre_kind is not None and actual.release() not in CHECKED_2027:
+    checked = {known.release() for known in map(parse, CHECKED_2027) if known is not None}
+    if actual.pre_kind is not None and actual.release() not in checked:
         return Verdict("note", f"[Tempo] This robotpy-tempo was checked against "
-                       f"WPILib {_join_and(list(CHECKED_2027))}; the robot runs RobotPy "
-                       f"{running} (WPILib {actual.release()}). Tempo looks up RobotPy's "
+                       f"RobotPy {_join_and(list(CHECKED_2027))}; the robot runs RobotPy "
+                       f"{running}. Tempo looks up RobotPy's "
                        f"names at runtime and reports any it cannot find.")
     return Verdict("match", None)
 
@@ -186,12 +203,53 @@ def _robotpy_version() -> Optional[str]:
     return found if isinstance(found, str) else None
 
 
+# PEP 440's development and local parts, which name a build of the release before them.
+_BUILD_SUFFIX = re.compile(r"(?:\.dev\d+)?(?:\+[A-Za-z0-9.]+)?")
+
+
+def _running_release() -> Optional[Version]:
+    """the release the installed RobotPy builds, or None without RobotPy or when its
+    version names none. A development or local build such as ``2026.2.2.dev1`` or
+    ``2027.0.0a8+team.1`` is its release here, though :func:`parse` does not read it:
+    a robot that runs unchecked still needs that release's field frame."""
+    running = _robotpy_version()
+    if running is None:
+        return None
+    parsed = parse(running)
+    if parsed is None:
+        cut = re.search(r"\.dev\d|\+", running)
+        if cut is not None and _BUILD_SUFFIX.fullmatch(running, cut.start()):
+            parsed = parse(running[:cut.start()])
+    return parsed
+
+
 def running_year() -> Optional[int]:
     """the WPILib year of the installed RobotPy, or None without RobotPy or when its
-    version does not parse."""
-    running = _robotpy_version()
-    parsed = parse(running) if running is not None else None
+    version names no release."""
+    parsed = _running_release()
     return parsed.year if parsed is not None else None
+
+
+def poses_from_field_center() -> bool:
+    """whether the installed RobotPy measures poses from the field center with +X
+    toward blue, as WPILib does from 2027 beta 1 on. 2026 and the 2027 alphas measure
+    from the blue corner. Without RobotPy, or when its version names no release, the
+    answer is the newest WPILib's."""
+    parsed = _running_release()
+    if parsed is None:
+        return True
+    if parsed.year != 2027:
+        return parsed.year > 2027
+    return not (parsed.pre_kind == "alpha" and parsed.image == 0)
+
+
+def bundled_pack_toml(pack_id: str) -> bytes:
+    """a bundled game pack, in the field frame of the installed RobotPy's poses."""
+    from importlib.resources import files
+    packs = files("tempo") / "packs"
+    if poses_from_field_center():
+        packs = packs / "center"
+    return (packs / f"{pack_id}.toml").read_bytes()
 
 
 def check() -> Optional[str]:

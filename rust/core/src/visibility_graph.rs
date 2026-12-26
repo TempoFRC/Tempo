@@ -4559,8 +4559,8 @@ struct SweepScratch {
     contact: Vec<bool>,
     /// contact flags per exempted obstacle along a footprint edge.
     contacts: Vec<(usize, Vec<bool>)>,
-    /// the obstacle that refused the last refused point-mode edge, tested
-    /// first on the next one.
+    /// the obstacle that refused the last refused edge, tested first on the
+    /// next one.
     last_blocker: Option<usize>,
     /// a travel-aligned outline's hull as one edge turns it, and the
     /// buffers of the depth test against an obstacle an endpoint overlaps
@@ -5375,6 +5375,18 @@ impl SweepCtx {
         } else {
             None
         }
+    }
+
+    /// whether [`Self::hull_meets`] reads obstacle `k`, `shape`, as covered by
+    /// the outline somewhere on the segment from `a` to `b`, asked of a
+    /// [`Clearance`] an earlier edge made; false where none has.
+    fn covers(&self, k: usize, shape: &Shape, a: Point2d, b: Point2d) -> bool {
+        let slot = usize::from(self.is_authored(k, shape));
+        self.clearances
+            .borrow()
+            .get(k)
+            .and_then(|slots| slots[slot].as_ref())
+            .is_some_and(|clearance| clearance.engulfs(&[a, b]))
     }
 
     /// whether a corner node at `center`, `corner_radius_m` off its own
@@ -8881,8 +8893,23 @@ fn swept_footprint_clear(
         contacts,
         edge_hull,
         penetration,
+        last_blocker,
         ..
     } = scratch;
+    // the obstacle that refused the previous edge goes first: a build's
+    // consecutive edges are often refused by the same one. An outline that
+    // covers a vertex of it ([`Clearance::engulfs`]) lies within its center
+    // box and apart from none of its sides, so the tests below would refuse
+    // the edge too, there or at an obstacle before it.
+    let exempted = !exempt_a.is_empty() || !exempt_b.is_empty();
+    if !travel_aligned && !exempted {
+        if let Some(k) = last_blocker.filter(|&k| k < obstacles.len()) {
+            let shape = judged_shape(authored, k, false, &obstacles[k].shape);
+            if ctx.covers(k, shape, a, b) {
+                return false;
+            }
+        }
+    }
     poly.clear();
     poly.resize(eff.len(), Point2d::new(0.0, 0.0));
     // Broad phase: an obstacle whose center box ([`center_box`]) never meets
@@ -8984,7 +9011,10 @@ fn swept_footprint_clear(
                 continue;
             }
             match ctx.hull_meets(k, judged(k), &[a, b]) {
-                Some(true) => return false,
+                Some(true) => {
+                    *last_blocker = Some(k);
+                    return false;
+                }
                 Some(false) => continue,
                 None => {}
             }
@@ -10298,7 +10328,7 @@ pub(crate) fn point_shape_distance(p: Point2d, shape: &Shape) -> f64 {
             let n = vertices.len();
             let mut best = f64::INFINITY;
             for i in 0..n {
-                let d = crate::geometry::distance_point_to_segment(
+                let d = crate::geometry::distance_squared_to_segment(
                     p,
                     vertices[i],
                     vertices[(i + 1) % n],
@@ -10307,7 +10337,7 @@ pub(crate) fn point_shape_distance(p: Point2d, shape: &Shape) -> f64 {
                     best = d;
                 }
             }
-            best
+            best.sqrt()
         }
         Shape::Circle { center, radius_m } => (distance(p, *center) - radius_m).max(0.0),
     }
@@ -10533,6 +10563,12 @@ pub(crate) fn polygon_intersects_shape(poly: &[Point2d], shape: &Shape) -> bool 
                 .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
                     (lower(lo, p.y_m), upper(hi, p.y_m))
                 });
+            // outlines whose boxes are apart share no point
+            let (min, max) = crate::geometry::vertices_box(vertices);
+            let (near, far) = crate::geometry::vertices_box(poly);
+            if crate::geometry::boxes_apart(near, far, min, max) {
+                return false;
+            }
             // a dense polygon's edge index, looked up once for every edge
             // and corner of the outline
             // ([`crate::geometry::segment_crosses_shape`])
@@ -13584,6 +13620,70 @@ symmetrySwaps = []
             let obstacles = [&miss];
             let ctx = SweepCtx::new(circ, Some(&hexagon), &sweep, &obstacles);
             assert!(line_of_sight_with_ctx(a, b, &obstacles, &ctx));
+        }
+    }
+
+    /// a build tests the obstacle that refused its last edge first, which
+    /// may only spare work: every edge of a grid over a small field reads as
+    /// it does to a context that has tested no edge before it, for a held
+    /// square and a turning robot's hull.
+    #[test]
+    fn the_last_refusal_changes_no_edge() {
+        let place = |id: &str, shape| Obstacle {
+            id: id.to_string(),
+            shape,
+            alliance: Alliance::Neutral,
+            note: None,
+        };
+        let (wall, pole, block) = (
+            wall_obstacle(),
+            place(
+                "pole",
+                Shape::Circle {
+                    center: Point2d::new(2.4, 2.2),
+                    radius_m: 0.3,
+                },
+            ),
+            place(
+                "block",
+                Shape::Polygon {
+                    vertices: vec![
+                        Point2d::new(6.2, 3.1),
+                        Point2d::new(7.3, 3.6),
+                        Point2d::new(6.6, 4.4),
+                    ],
+                },
+            ),
+        );
+        let obstacles = [&wall, &pole, &block];
+        let square = square_footprint(0.44);
+        let turning = SweepHeading::Rotating {
+            start_rad: 0.0,
+            targets_rad: vec![1.0],
+        };
+        let nodes: Vec<Point2d> = (0..9)
+            .flat_map(|i| (0..7).map(move |j| Point2d::new(0.5 + f64::from(i), 0.4 + f64::from(j))))
+            .collect();
+        for sweep in [SweepHeading::Hold(0.3), turning, SweepHeading::Travel] {
+            let fresh =
+                || SweepCtx::new(square.circumradius_m(), Some(&square), &sweep, &obstacles);
+            let kept = fresh();
+            let (mut clear, mut refused) = (0, 0);
+            for (i, &a) in nodes.iter().enumerate() {
+                for &b in &nodes[..i] {
+                    let reads = line_of_sight_with_ctx(a, b, &obstacles, &kept);
+                    assert_eq!(
+                        reads,
+                        line_of_sight_with_ctx(a, b, &obstacles, &fresh()),
+                        "{sweep:?}: {a:?} to {b:?}"
+                    );
+                    *if reads { &mut clear } else { &mut refused } += 1;
+                }
+            }
+            assert!(
+                clear > 100 && refused > 100,
+                "{clear} clear, {refused} refused"
+            );
         }
     }
 
@@ -18623,6 +18723,7 @@ maxM = [6.4, 7.0]
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         let traj = crate::replanner::Replanner::plan_route(&config, Point2d::new(5.0, 1.0))

@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 vi.mock("../../features/robot/constantStore", async (original) => ({ ...(await original<typeof import("../../features/robot/constantStore")>()),
   readConnectedConstants: vi.fn(async () => (globalThis as { __catalog?: unknown }).__catalog ?? null),
-  sourceConstantValues: vi.fn(() => (globalThis as { __constants?: Record<string, number> }).__constants ?? {}) }));
+  sourceConstantScope: vi.fn(() => {
+    const values = (globalThis as { __constants?: Record<string, number> }).__constants ?? {};
+    return { values, references: Object.fromEntries(Object.keys(values).map((name) => [name, name])), catalog: values };
+  }) }));
 import { RobotConfig } from "../../features/robot/RobotConfig";
 import { DEFAULT_ROBOT, useRobotStore } from "../../features/robot/robotStore";
 import { robotSetupCode } from "../../features/robot/code/robotSetupCode";

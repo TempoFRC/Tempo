@@ -16,7 +16,7 @@ import {
   type FoldersRegistry,
 } from "./projectStore";
 import { normalizeSwervePreset } from "../features/robot/swervePresets";
-import { CODE_IDENTIFIER_PATTERN, migrateRobot, ROBOT_FILE, ROBOT_KEY, useRobotStore, type CommandEffect, type RobotConfig } from "../features/robot/robotStore";
+import { migrateRobot, ROBOT_FILE, ROBOT_KEY, useRobotStore, type CommandEffect, type RobotConfig } from "../features/robot/robotStore";
 import { isTypedCondition } from "../features/bindings/sensorLookup";
 import { checkedCodeName } from "../code/codeName";
 
@@ -30,15 +30,16 @@ import {
   type GamePack,
   type Geom,
   type PackDoc,
+  type PackTags,
 } from "../features/packs/packStore";
-import type { ConstraintZone, RotTarget, Waypoint } from "../features/paths/pathEditorStore";
+import type { ConstraintZone, EventMarker, RotTarget, Waypoint } from "../features/paths/pathEditorStore";
 import { detachLandmarkLinks, migrateNamedPose, usePoseStore, type NamedPose } from "../features/poses/poseStore";
 import {
   beginBindingsReplacement, BINDINGS_STORAGE_FILE, BINDINGS_STORAGE_KEY, endBindingsReplacement,
   enqueueBindingsPersistence, useBindingsStore,
 } from "../features/bindings/bindingsStore";
 import { BINDINGS_JOURNAL_FILE, BINDINGS_JOURNAL_KEY } from "./hydrateBindings";
-import { loadPersistedChecked, persistChecked } from "./persist";
+import { loadPersistedChecked, persistChecked, RecordAccessError, StoredRecordError } from "./persist";
 import { replaceWorkspaceTracking, trackingInWorkspace, validTracking, workspaceTrackingRecord, WORKSPACE_TRACKING_FILE, WORKSPACE_TRACKING_KEY,
   type WrittenFiles } from "../features/robotCode/writtenFiles";
 import { migrateWorkspaceBindings } from "../features/bindings/migration";
@@ -72,6 +73,8 @@ export interface WorkspaceBundle {
   /** required in version 2; version 1 carries command declarations in the robot record. */
   bindings?: WorkspaceBindings;
   packs: Record<string, PackDoc>;
+  /** absent in older files, whose import keeps the current selection. Null means no pack is active. */
+  activePackId?: string | null;
   /** project-browser folders, including empty folders. */
   folders?: FoldersRegistry;
   /** named poses. Absent in bundles written before poses existed. */
@@ -82,6 +85,7 @@ export interface WorkspaceBundle {
 
 /** snapshot the live stores into a bundle. `now` is injected for deterministic tests. */
 export function buildWorkspace(now: number): WorkspaceBundle {
+  const { packs, activePackId } = usePackStore.getState();
   return {
     format: "tempo-workspace",
     version: 2,
@@ -91,7 +95,8 @@ export function buildWorkspace(now: number): WorkspaceBundle {
     robot: { ...physicalRobot(useRobotStore.getState().config), codeBindings: LEGACY_CODE_BINDINGS },
     pathLimits: currentPathLimits(),
     bindings: useBindingsStore.getState().bindings,
-    packs: usePackStore.getState().packs,
+    packs,
+    activePackId,
     folders: useProjectStore.getState().folders,
     poses: usePoseStore.getState().poses,
     ...(trackingInWorkspace() ? { codeTracking: workspaceTrackingRecord() } : {}),
@@ -226,12 +231,13 @@ function point(value: unknown, label: string): [number, number] {
   return [finite(value[0], `${label}[0]`), finite(value[1], `${label}[1]`)];
 }
 
-function executableIdentifier(value: unknown, label: string): string {
-  const candidate = text(value, label).trim();
-  if (candidate !== "" && !CODE_IDENTIFIER_PATTERN.test(candidate)) {
-    throw new WorkspaceBoundaryError(`${label} must be a single command/predicate identifier`);
-  }
-  return candidate;
+/**
+ * the command a path names: a Commands entry by its name, which may hold spaces, or a code
+ * name. Code generation writes a Commands entry's code name and refuses any other name that
+ * is not a plain identifier, so the name itself is only bounded here.
+ */
+function commandName(value: unknown, label: string): string {
+  return text(value, label).trim();
 }
 
 /** a typed End when: a plain name, or a method's name() that Java calls through a lambda. */
@@ -241,6 +247,23 @@ function typedCondition(value: unknown, label: string): string {
     throw new WorkspaceBoundaryError(`${label} must be a single predicate identifier, or a method name followed by ()`);
   }
   return candidate;
+}
+
+const EVENT_CONDITIONS = ["remaining", "matchTime", "passed", "entered", "exited", "inside", "when"] as const;
+
+/**
+ * what starts an at command: a distance left or a match time (`value`), a pack element by id
+ * (`name`, written as a string literal), or a typed condition (`name`, written as code, so
+ * held to the End when rule).
+ */
+function eventCondition(value: unknown, label: string): NonNullable<EventMarker["condition"]> {
+  const condition = record(value, label);
+  const kind = enumValue(condition.kind, EVENT_CONDITIONS, `${label}.kind`);
+  return {
+    kind,
+    ...(condition.value === undefined ? {} : { value: finite(condition.value, `${label}.value`) }),
+    ...(condition.name === undefined ? {} : { name: kind === "when" ? typedCondition(condition.name, `${label}.name`) : text(condition.name, `${label}.name`) }),
+  };
 }
 
 function migrateWaypoint(value: unknown, label: string): Waypoint {
@@ -321,13 +344,18 @@ function migrateWaypoint(value: unknown, label: string): Waypoint {
   if (waypoint.events !== undefined) {
     if (!Array.isArray(waypoint.events) || waypoint.events.length > 4096) throw new WorkspaceBoundaryError(`${label}.events must be a bounded array`);
     migrated.events = waypoint.events.map((event, index) => {
-      const item = record(event, `${label}.events[${index}]`);
-      const phase = enumValue(item.phase, ["before", "during", "after", "at"] as const, `${label}.events[${index}].phase`);
+      const eventLabel = `${label}.events[${index}]`;
+      const item = record(event, eventLabel);
+      const phase = enumValue(item.phase, ["before", "during", "after", "at"] as const, `${eventLabel}.phase`);
       return {
-        id: text(item.id, `${label}.events[${index}].id`),
-        name: executableIdentifier(item.name, `${label}.events[${index}].name`),
+        id: text(item.id, `${eventLabel}.id`),
+        name: commandName(item.name, `${eventLabel}.name`),
         phase,
-        ...(item.fraction === undefined ? {} : { fraction: finite(item.fraction, `${label}.events[${index}].fraction`) }),
+        ...(item.fraction === undefined ? {} : { fraction: finite(item.fraction, `${eventLabel}.fraction`) }),
+        ...(item.from === undefined ? {} : { from: finite(item.from, `${eventLabel}.from`) }),
+        ...(item.to === undefined ? {} : { to: finite(item.to, `${eventLabel}.to`) }),
+        ...(item.onEnd === undefined ? {} : { onEnd: commandName(item.onEnd, `${eventLabel}.onEnd`) }),
+        ...(item.condition === undefined ? {} : { condition: eventCondition(item.condition, `${eventLabel}.condition`) }),
       };
     });
   }
@@ -337,7 +365,7 @@ function migrateWaypoint(value: unknown, label: string): Waypoint {
       const failCase = record(waypoint.failCase, `${label}.failCase`);
       migrated.failCase = {
         timeoutSec: failCase.timeoutSec === null ? null : finite(failCase.timeoutSec, `${label}.failCase.timeoutSec`),
-        command: executableIdentifier(failCase.command, `${label}.failCase.command`),
+        command: commandName(failCase.command, `${label}.failCase.command`),
       };
     }
   }
@@ -348,7 +376,7 @@ function migrateWaypoint(value: unknown, label: string): Waypoint {
       const fraction = arriveWith.fraction === undefined ? undefined : finite(arriveWith.fraction, `${label}.arriveWith.fraction`);
       if (fraction !== undefined && (fraction < 0 || fraction > 1)) throw new WorkspaceBoundaryError(`${label}.arriveWith.fraction must be between 0 and 1`);
       migrated.arriveWith = {
-        command: executableIdentifier(arriveWith.command, `${label}.arriveWith.command`),
+        command: commandName(arriveWith.command, `${label}.arriveWith.command`),
         ...(fraction === undefined ? {} : { fraction }),
       };
     }
@@ -548,6 +576,22 @@ function boundedPresetSource(value: unknown, key: string): string {
   return value;
 }
 
+/** surveyed points attached to a pack for checking its backdrop against. */
+function packTags(value: unknown, label: string): PackTags | null {
+  if (value === null) return null;
+  const tags = record(value, label);
+  if (!Array.isArray(tags.points) || tags.points.length > 4096) throw new WorkspaceBoundaryError(`${label}.points must be a bounded array`);
+  return {
+    source: text(tags.source, `${label}.source`),
+    points: tags.points.map((entry, index) => {
+      const tag = record(entry, `${label}.points[${index}]`);
+      return { id: finite(tag.id, `${label}.points[${index}].id`), x: finite(tag.x, `${label}.points[${index}].x`), y: finite(tag.y, `${label}.points[${index}].y`) };
+    }),
+    fieldLen: finite(tags.fieldLen, `${label}.fieldLen`),
+    fieldWid: finite(tags.fieldWid, `${label}.fieldWid`),
+  };
+}
+
 function migratePackRecords(value: unknown): Record<string, PackDoc> {
   assertBoundedPlainData(value, "Workspace packs");
   const collection = record(value, "Workspace packs");
@@ -589,6 +633,7 @@ function migratePackRecords(value: unknown): Record<string, PackDoc> {
         ...(fieldImage === undefined ? {} : { fieldImage }),
         // the shipped text a default pack started from; without it, hydrate cannot tell an edited default from an old one.
         ...(pack.presetSource === undefined ? {} : { presetSource: boundedPresetSource(pack.presetSource, key) }),
+        ...(pack.tags === undefined ? {} : { tags: packTags(pack.tags, `Pack '${key}'.tags`) }),
         createdAt: finite(pack.createdAt, `Pack '${key}'.createdAt`),
         updatedAt: finite(pack.updatedAt, `Pack '${key}'.updatedAt`),
       } satisfies PackDoc];
@@ -888,6 +933,11 @@ function migrateWorkspaceRobot(value: unknown): RobotConfig {
       velocity: booleanValue(record(robot.autoAngularLimits, "Workspace robot autoAngularLimits").velocity, "Workspace robot autoAngularLimits.velocity"),
       acceleration: booleanValue(record(robot.autoAngularLimits, "Workspace robot autoAngularLimits").acceleration, "Workspace robot autoAngularLimits.acceleration"),
     } }),
+    // migrateRobot read the tread as a known tread id or null, and kept only constant bindings whose
+    // expression is a plain constant reference that still matches its field.
+    ...(robot.wheelTread === undefined ? {} : { wheelTread: robot.wheelTread as RobotConfig["wheelTread"] }),
+    ...(robot.autoCof === undefined ? {} : { autoCof: booleanValue(robot.autoCof, "Workspace robot autoCof") }),
+    ...(robot.constantBindings === undefined ? {} : { constantBindings: robot.constantBindings as RobotConfig["constantBindings"] }),
     cof: text(robot.cof, "Workspace robot cof"),
     slip: text(robot.slip, "Workspace robot slip"),
     ...(robot.supplyCurrentLimit === undefined ? {} : { supplyCurrentLimit: text(robot.supplyCurrentLimit, "Workspace robot supplyCurrentLimit") }),
@@ -936,6 +986,11 @@ function migrateSections(raw: Record<string, unknown>, fallbackRobot: RobotConfi
   const paths = detachLandmarkLinks(migratePathRecords(raw.paths === undefined ? {} : raw.paths), poses);
   const autos = migrateAutoRecords(raw.autos === undefined ? {} : raw.autos);
   const folders = migrateFolders(raw.folders, { paths: Object.values(paths), autos: Object.values(autos) });
+  const packs = migratePackRecords(raw.packs === undefined ? {} : raw.packs);
+  const activePackId = raw.activePackId == null ? raw.activePackId : text(raw.activePackId, "Active game pack");
+  if (activePackId != null && !Object.hasOwn(packs, activePackId)) {
+    throw new WorkspaceBoundaryError("The active game pack is missing. Export the workspace again with that pack included");
+  }
   return {
     format: "tempo-workspace",
     version: 2,
@@ -945,7 +1000,8 @@ function migrateSections(raw: Record<string, unknown>, fallbackRobot: RobotConfi
     robot: physicalRobot(robot),
     pathLimits: migrateWorkspacePathLimits(raw.pathLimits, robot),
     bindings: bindings.bindings,
-    packs: migratePackRecords(raw.packs === undefined ? {} : raw.packs),
+    packs,
+    ...(activePackId === undefined ? {} : { activePackId }),
     folders,
     poses,
     ...(raw.codeTracking === undefined ? {} : { codeTracking: validTracking(raw.codeTracking) }),
@@ -992,10 +1048,19 @@ interface WorkspaceJournal {
   activePackId: string | null;
 }
 
+/** run one step of an import on the record in `file`; a failure names that record. */
+async function onRecord<T>(key: string, file: string, step: () => Promise<T>): Promise<T> {
+  try { return await step(); } catch (error) {
+    throw error instanceof RecordAccessError ? error : new RecordAccessError(key, file, error);
+  }
+}
+
 async function writeWorkspaceSections(journal: WorkspaceJournal): Promise<void> {
   const { bundle, activePackId } = journal;
-  const savedSettings = await loadPersistedChecked("tempo.settings.v2", "tempo-settings-v2.json");
-  const settings = savedSettings == null ? {} : record(savedSettings, "Stored settings");
+  const settings = await onRecord("tempo.settings.v2", "tempo-settings-v2.json", async () => {
+    const saved = await loadPersistedChecked("tempo.settings.v2", "tempo-settings-v2.json");
+    return saved == null ? {} : record(saved, "Stored settings");
+  });
   const entries: [string, string, unknown][] = [
     [BINDINGS_STORAGE_KEY, BINDINGS_STORAGE_FILE, bundle.bindings],
     ["tempo.paths.v2", "tempo-paths-v2.json", bundle.paths],
@@ -1009,15 +1074,17 @@ async function writeWorkspaceSections(journal: WorkspaceJournal): Promise<void> 
     ...bundle.codeTracking ? [[WORKSPACE_TRACKING_KEY, WORKSPACE_TRACKING_FILE, bundle.codeTracking] as [string, string, unknown]] : [],
     [BINDINGS_JOURNAL_KEY, BINDINGS_JOURNAL_FILE, null],
   ];
-  for (const [key, file, value] of entries) await persistChecked(key, file, value);
+  for (const [key, file, value] of entries) await onRecord(key, file, () => persistChecked(key, file, value));
 }
 
 function persistWorkspaceJournal(journal: WorkspaceJournal): Promise<void> {
   beginBindingsReplacement();
+  const writeJournal = (value: WorkspaceJournal | null) => onRecord(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE,
+    () => persistChecked(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE, value));
   return enqueueBindingsPersistence(async () => {
-    await persistChecked(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE, journal);
+    await writeJournal(journal);
     await writeWorkspaceSections(journal);
-    await persistChecked(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE, null);
+    await writeJournal(null);
     useBindingsStore.setState({ recoveryRequired: false });
   }).catch(error => {
     useBindingsStore.setState({ recoveryRequired: true, migrationError: error instanceof Error ? error.message : String(error) });
@@ -1025,24 +1092,43 @@ function persistWorkspaceJournal(journal: WorkspaceJournal): Promise<void> {
   }).finally(endBindingsReplacement);
 }
 
-/** complete interrupted imports before any store hydrates from individual files. */
+/** the import a journal holds, read and validated; null when no import is unfinished. */
+async function unfinishedImport(): Promise<WorkspaceJournal | null> {
+  const raw = await loadPersistedChecked(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE);
+  if (raw === undefined || raw === null) return null;
+  const journal = record(raw, "Workspace import journal");
+  if (journal.version !== 1) throw new WorkspaceBoundaryError("Unsupported workspace import journal version");
+  const rawBundle = record(journal.bundle, "Workspace import journal bundle");
+  if (rawBundle.format !== "tempo-workspace" || rawBundle.version !== 2) throw new WorkspaceBoundaryError("Invalid workspace import journal bundle");
+  const bundle = migrateWorkspaceSections(rawBundle, useRobotStore.getState().config);
+  // startup recovery precedes settings hydration; legacy journals retain persisted defaults.
+  if (rawBundle.pathLimits === undefined) delete bundle.pathLimits;
+  const activePackId = journal.activePackId === null ? null : text(journal.activePackId, "Journal active pack");
+  if (activePackId !== null && !Object.hasOwn(bundle.packs, activePackId)) throw new WorkspaceBoundaryError("Journal active pack does not exist");
+  if (bundle.activePackId !== undefined && bundle.activePackId !== activePackId) {
+    throw new WorkspaceBoundaryError("The journal and workspace name different active game packs");
+  }
+  return { version: 1, bundle, activePackId };
+}
+
+/**
+ * complete interrupted imports before any store hydrates from individual files. A journal that
+ * cannot be read as an import rejects with a StoredRecordError naming it, so it can be set aside.
+ * A journal that reads but cannot be written into the workspace files rejects with a
+ * RecordAccessError naming the file that stopped it. Some sections then hold the import and
+ * others do not, and only the journal can finish it, so the journal is kept for another try.
+ */
 export async function recoverWorkspaceImport(): Promise<void> {
-  try {
-    const raw = await loadPersistedChecked(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE);
-    if (raw === undefined || raw === null) return;
-    const journal = record(raw, "Workspace import journal");
-    if (journal.version !== 1) throw new WorkspaceBoundaryError("Unsupported workspace import journal version");
-    const rawBundle = record(journal.bundle, "Workspace import journal bundle");
-    if (rawBundle.format !== "tempo-workspace" || rawBundle.version !== 2) throw new WorkspaceBoundaryError("Invalid workspace import journal bundle");
-    const bundle = migrateWorkspaceSections(rawBundle, useRobotStore.getState().config);
-    // startup recovery precedes settings hydration; legacy journals retain persisted defaults.
-    if (rawBundle.pathLimits === undefined) delete bundle.pathLimits;
-    const activePackId = journal.activePackId === null ? null : text(journal.activePackId, "Journal active pack");
-    if (activePackId !== null && !Object.hasOwn(bundle.packs, activePackId)) throw new WorkspaceBoundaryError("Journal active pack does not exist");
-    await persistWorkspaceJournal({ version: 1, bundle, activePackId });
-  } catch (error) {
-    useBindingsStore.setState({ recoveryRequired: true, migrationError: error instanceof Error ? error.message : String(error) });
-    throw error;
+  const failed = (error: unknown) => useBindingsStore.setState({ recoveryRequired: true, migrationError: error instanceof Error ? error.message : String(error) });
+  let journal: WorkspaceJournal | null;
+  try { journal = await unfinishedImport(); } catch (error) {
+    failed(error);
+    throw new StoredRecordError(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE, error);
+  }
+  if (!journal) return;
+  try { await persistWorkspaceJournal(journal); } catch (error) {
+    failed(error);
+    throw error instanceof RecordAccessError ? error : new RecordAccessError(WORKSPACE_JOURNAL_KEY, WORKSPACE_JOURNAL_FILE, error);
   }
 }
 
@@ -1051,11 +1137,12 @@ export async function applyWorkspace(b: WorkspaceBundle): Promise<ApplyCounts> {
   // build every migrated section before publishing the first store. Direct typed callers are
   // treated as untrusted just like parsed JSON, so a late-section failure is failure-atomic.
   const migrated = migrateWorkspaceSections(b as unknown as Record<string, unknown>, useRobotStore.getState().config);
-  const currentPack = usePackStore.getState().activePackId;
-  const activePackId = currentPack !== null && Object.hasOwn(migrated.packs, currentPack) ? currentPack : null;
+  const choice = migrated.activePackId === undefined ? usePackStore.getState().activePackId : migrated.activePackId;
+  const activePackId = choice !== null && Object.hasOwn(migrated.packs, choice) ? choice : null;
   if (!practiceRealm()) await persistWorkspaceJournal({ version: 1, bundle: migrated, activePackId });
   useBindingsStore.getState().replaceAll(migrated.bindings!);
-  useProjectStore.setState({ paths: migrated.paths, autos: migrated.autos, folders: migrated.folders ?? migrateFolders(undefined) });
+  useProjectStore.setState({ paths: migrated.paths, autos: migrated.autos, folders: migrated.folders ?? migrateFolders(undefined),
+    saving: {}, externalPathVersions: {} });
   useRobotStore.setState({ config: migrated.robot });
   useSettingsStore.setState(migrated.pathLimits!);
   usePackStore.setState({ packs: migrated.packs, activePackId });

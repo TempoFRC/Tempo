@@ -1,15 +1,17 @@
 ---
-title: Replanning
+title: Replanning settings
 description: ReplanningConfigs, when a route replans and how, with defaults and ranges.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 
-`ReplanningConfigs` sets when a route replans and what a replan aims for. Pass it to
-`withReplanning(...)`. `drift`, `rate` and `blend` also take a plain SI supplier
-([Live tuning](/robot-code/live-tuning/)). A leg sets its own policy with
-[`Composer.replanning(...)` or `noReplanning()`](/reference/api/composer/#motion), which takes
-the same group.
+Set the robot's default with `withReplanning(...)`. On a route,
+[`Composer.replanning(...)`](/reference/api/composer/#motion) takes the same
+`ReplanningConfigs` group. Call `noReplanning()` to turn replanning off.
+
+For [live tuning](/robot-code/live-tuning/), `drift`, `rate` and `blend`
+also accept suppliers of SI values.
 
 <span id="temporeplanningconfig" />
 
@@ -63,7 +65,7 @@ tempo::ReplanningConfigs::off();          // never replan
 | Java | Python / C++ | Default | Range |
 |---|---|---|---|
 | `new ReplanningConfigs()` | `ReplanningConfigs()`, `tempo::ReplanningConfigs{}` | Drift replanning on | |
-| `ReplanningConfigs.off()` | `ReplanningConfigs.off()` | Never replans | |
+| `ReplanningConfigs.off()` | `ReplanningConfigs.off()` (Python), `ReplanningConfigs::off()` (C++) | Never replans | |
 | `drift(Sensitivity)` | `drift(s)` | Derived threshold | `HIGH` halves it, `LOW` doubles it |
 | `drift(meters)`, `drift(Distance)` | `drift(m)` | Derived threshold | Positive |
 | `rate(hz)`, `rate(Frequency)` | `rate(hz)` | 10 Hz (0.10 s apart) | Positive |
@@ -73,22 +75,38 @@ tempo::ReplanningConfigs::off();          // never replan
 
 - The drift threshold is the tracking error that starts a replan. The derived value is
   `max(3 * translation tolerance, 0.4 * footprint circumradius)` in meters.
-- `rate` is the most replans a leg makes per second. `blend` is how long the command
-  blends from the old plan into the new one.
+- Tempo's standard followers also replan when the robot falls behind schedule, more than
+  twice the threshold behind where the path has it at that time.
+- `rate` is the most replans a leg makes per second, and only one runs at a time.
+  `blend` is how long the command blends from the old plan into the new one.
 - On a leg, a `drift`, `rate` or `blend` supplier is read once, when the route first freezes.
   Settings the leg doesn't name follow the robot's live values each time the route is built.
 - `openingFirst(true)` plans the first 3 m of a leg longer than 8 m, drives it, and
-  switches to the whole leg when that plan is ready. You probably won't need this, because
-  Tempo plans the auto picked on the chooser while the robot is disabled. In a `SimRun` and a
+  switches to the whole leg when that plan is ready. In a `SimRun` and a
   standalone `Replanner` it also makes that leg's replans on a worker thread instead of in the
   tick.
 - With the default `REJOIN_PATH`, a replan after drift, after falling behind schedule or
-  after a pose jump returns to the planned path ahead of the robot. With
-  `mode(ReplanMode.NEW_PATH)` it plans a new path to the leg's target.
-- Ahead of a [crossing](/reference/api/regions/#terrain) whose target has a heading, a
+  after a pose jump returns to the planned path ahead of the robot. That point is at most
+  1.5 m past the robot's nearest point on the path, plus half a second at its current speed.
+- A robot within 5 cm of the path with nothing in the way picks the path up where it is.
+- With `mode(ReplanMode.NEW_PATH)` it plans a new path to the leg's target.
+- A replan also drives a new path, with nothing printed, when:
+  - less than 0.5 m of path is left
+  - the robot is pressed into an obstacle's or the field edge's clearance
+  - the robot is inside a crossing it hasn't finished
+  - the leg is on a mecanum drive and has an aim target or a rotation target
+  - the leg is still driving its opening plan from `openingFirst`
+- Ahead of a [crossing](/reference/api/regions/#terrain) with a
+  [target with a heading](/robot-code/terrain/#crossing-depth-and-targets), a
   `REJOIN_PATH` replan plans to the leg's target until the path's turn toward that heading
   is finished. The turn counts as unfinished while the path's heading at the robot's
   position is more than 0.05 rad from both the crossing's heading and the robot's heading.
+- A replan made while the robot is on terrain the leg doesn't `cross()` leaves
+  that terrain by its nearest edge, or fails.
+
+The [message about no clear way back](/error-messages/#while-an-auto-runs) prints again only
+after a later replan gets back on the path. A replan ahead of a crossing with a heading target
+prints that message too.
 
 If the robot replans too often, raise `drift` or lower `rate`. A longer `blend` is smoother,
 but the robot stays on the old path longer near obstacles.
@@ -97,9 +115,7 @@ but the robot stays on the old path longer near obstacles.
 
 ## ReplanSettings
 
-`ReplanSettings` is the type that holds the resolved values: whether replanning is on,
-the tracking-error threshold, the time between replans, the blend time, the
-`openingFirst` flag and the mode. `ReplanSettings` names that flag `asyncReplan`
+`ReplanSettings` names the `openingFirst` flag `asyncReplan`
 in Java and `async_replan` in Python and C++.
 
 - `settings()` on `ReplanningConfigs` returns the authored values, before they're scaled

@@ -1,3 +1,4 @@
+import { savePending } from "../../platform/saveRequest";
 import { desktopHost, invoke } from "../../platform/tauriBridge";
 import { practiceRealm } from "../../workspace/activity";
 import { useSettingsStore } from "../settings/settingsStore";
@@ -5,7 +6,7 @@ import { useSettingsStore } from "../settings/settingsStore";
 /** A newer release, as the shell's check_update reports it (desktop/src/updater.rs). */
 export interface AvailableUpdate {
   version: string;
-  /** false for a copy the updater cannot replace, such as the portable exe or the .deb. */
+  /** false for a copy the updater cannot replace, such as the portable exe, the .deb or a macOS app run from its disk image. */
   installs: boolean;
 }
 
@@ -28,12 +29,39 @@ export function checkForUpdate(): Promise<AvailableUpdate | null> {
   return pending;
 }
 
-/** Download, install and restart. Resolves false when it failed, after logging why. */
-export function installUpdate(): Promise<boolean> {
+/**
+ * Download, install and restart. The page first writes what it holds: the install ends the
+ * app, and the shell asks for another save before it does (desktop/src/updater.rs).
+ * Resolves to the reason when it failed, and to null otherwise.
+ */
+export async function installUpdate(): Promise<string | null> {
+  const saved = await settleWithin(savePending(), SAVE_WAIT_MS);
+  if (saved !== null) return saved;
   return invoke<void>("install_update").then(
-    () => true,
-    (error) => { console.warn("Update failed:", error); return false; },
+    () => null,
+    (error) => { console.warn("Update failed:", error); return error instanceof Error ? error.message : String(error); },
   );
+}
+
+/** How long the update button waits for pending saves before it gives up. */
+export const SAVE_WAIT_MS = 5000;
+
+/** The reason shown when pending saves outlast SAVE_WAIT_MS. */
+export const STILL_SAVING = "Tempo is still saving your work. Try the update again in a moment.";
+
+/** Null when `work` resolves within `ms`; otherwise STILL_SAVING, or the reason it failed. */
+function settleWithin(work: Promise<unknown>, ms: number): Promise<string | null> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(STILL_SAVING), ms);
+    work.then(
+      () => { clearTimeout(timer); resolve(null); },
+      (error) => {
+        clearTimeout(timer);
+        console.warn("Saving before the update failed:", error);
+        resolve(`Tempo could not save your work first: ${error instanceof Error ? error.message : String(error)}`);
+      },
+    );
+  });
 }
 
 /** Forget the startup check, for tests. */

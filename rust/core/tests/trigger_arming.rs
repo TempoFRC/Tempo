@@ -127,6 +127,7 @@ fn runtime(segments: Vec<AutoSegment>, tolerance_m: f64) -> AutoRuntime {
         plan_wait_s: tempo_core::auto_runtime::PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,
@@ -486,6 +487,7 @@ fn runtime_from(start: Pose2d, segments: Vec<AutoSegment>) -> AutoRuntime {
         plan_wait_s: tempo_core::auto_runtime::PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,
@@ -839,6 +841,7 @@ fn a_fraction_trigger_measures_the_whole_leg_across_a_replan() {
         plan_wait_s: tempo_core::auto_runtime::PLAN_WAIT_BUDGET.as_secs_f64(),
         warmup: false,
         start_from_live: false,
+        fastest_curves: true,
         planning_margin: 0.0,
         output_angular_acceleration_rad_s2: f64::INFINITY,
         command_ceilings: None,
@@ -861,7 +864,7 @@ fn a_fraction_trigger_measures_the_whole_leg_across_a_replan() {
                 fired_at = t;
             }
         }
-        if rt.is_complete() {
+        if rt.current_target_state(t).is_some() {
             ended_at = t;
         }
         t += TICK_S;
@@ -873,8 +876,8 @@ fn a_fraction_trigger_measures_the_whole_leg_across_a_replan() {
         "replan installed at {replanned_at}, shove at {shove_at}"
     );
     assert!(!fired_at.is_nan(), "FRACTION never fired across the replan");
-    // the perfect plant follows the fresh plan to its end, so the leg's end
-    // is the whole planned span; half of it is where the trigger belongs.
+    // the leg's plans run to the last tick that has a target, before the robot
+    // settles; half of that is where the trigger belongs.
     let half_of_leg = 0.5 * ended_at;
     // measured against the fresh plan alone, the trigger would fire once the
     // leg clock reached half that plan's duration, before half the leg.
@@ -1172,9 +1175,10 @@ fn remaining_measures_the_path_around_an_obstacle_not_the_straight_line() {
             .windows(2)
             .map(|w| distance(w[0], Point2d::new(w[1].x_m, w[1].y_m)))
             .sum();
-        // one tick at the leg's 4 m/s cap covers 0.08 m.
+        // one tick at the leg's 4 m/s cap covers 0.08 m, and the drive is
+        // measured to within 0.02 m of the target.
         assert!(
-            driven_after_m <= radius_m && driven_after_m > radius_m - 4.0 * TICK_S,
+            driven_after_m <= radius_m && driven_after_m > radius_m - 4.0 * TICK_S - 0.02,
             "hook_paced={hook_paced}: fired with {driven_after_m} m of path left, \
              not {radius_m}"
         );

@@ -4,9 +4,11 @@ import { act, cleanup, render } from "@testing-library/react";
 import { AUTOSAVE_MS, usePathEditing, type PathEditing } from "./usePathEditing";
 import { PlannerContext } from "../../planner/plannerContext";
 import { isPathOpen, useEditorStore } from "./pathEditorStore";
+import { applyWorkspace, buildWorkspace } from "../../workspace/workspace";
 import { useProjectStore, type PathProject } from "../../workspace/projectStore";
 import { usePackStore } from "../packs/packStore";
 import { useRobotStore } from "../robot/robotStore";
+import { setProjectWpilib } from "../robot/deriveConstraints";
 import { useSettingsStore } from "../settings/settingsStore";
 import { useBindingsStore } from "../bindings/bindingsStore";
 import { planPreviewRouted, type RoutedPreviewResult } from "../../planner/routedPreviewCache";
@@ -71,6 +73,7 @@ beforeEach(() => {
   // the auto screen, not the Paths page.
   useEditorStore.getState().setScreen({ view: "auto", id: "a1" });
   preview.mockReset(); preview.mockResolvedValue(result());
+  setProjectWpilib(null);
 });
 
 afterEach(() => {
@@ -108,6 +111,25 @@ test("plans on the next task and reports the plan's state", async () => {
   expect(editing.busy).toBe(false);
   expect(preview.mock.lastCall?.[1].waypoints[1].x).toBe(9);
   expect(editing).toMatchObject({ planning: false, stale: false });
+});
+
+test.each([
+  ["the preferred obstacle gap", () => useRobotStore.getState().setRobot({ obstacleMarginM: 0.5 })],
+  ["a measured limit", () => useRobotStore.getState().setRobot({ tuning: { measured: { maxVelocity: 2 } } })],
+  ["a default path limit", () => useSettingsStore.getState().update({ maxV: 2 })],
+  ["the connected project's WPILib release", () => setProjectWpilib("2027.0.0-alpha-8")],
+])("plans again when %s changes while the path is open", async (_name, change) => {
+  // robot code read back from disk changes these under an open path
+  mount();
+  await task();
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(editing.stale).toBe(false);
+  act(() => { change(); });
+  expect(editing.stale).toBe(true);
+  await task();
+  expect(preview).toHaveBeenCalledTimes(2);
+  expect(editing.stale).toBe(false);
+  expect(editing.planning).toBe(false);
 });
 
 test("a failed plan reports why, and retry plans again", async () => {
@@ -156,6 +178,41 @@ test("writes settled edits to the workspace after the autosave delay", () => {
   expect(editing.dirty).toBe(false);
 });
 
+test.each(["matching preview", "another edit", "closed path", "workspace replacement"] as const)(
+  "handles a late thumbnail after autosave: %s", async (outcome) => {
+    const view = mount();
+    await task();
+    let finish!: (value: RoutedPreviewResult) => void;
+    preview.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    act(() => useEditorStore.getState().moveWaypoint(1, 9, 6));
+    await task();
+    act(() => vi.advanceTimersByTime(AUTOSAVE_MS));
+    expect(useProjectStore.getState().paths.p1).toMatchObject({ thumb: null, waypoints: [{ x: 2 }, { x: 9 }] });
+    expect(useEditorStore.getState().dirty).toBe(false);
+    const beforePreview = useProjectStore.getState().paths.p1;
+    act(() => vi.advanceTimersByTime(20));
+    if (outcome === "another edit") act(() => useEditorStore.getState().moveWaypoint(1, 10, 6));
+    if (outcome === "closed path") view.unmount();
+    if (outcome === "workspace replacement") {
+      const bundle = buildWorkspace(1);
+      const edited = bundle.paths.p1;
+      await act(async () => { await applyWorkspace({ ...bundle, paths: {
+        p1: { ...edited, waypoints: [edited.waypoints[0], { ...edited.waypoints[1], x: 10 }] },
+      } }); });
+    }
+    await act(async () => finish(result(9)));
+    const saved = useProjectStore.getState().paths.p1;
+    expect(saved.waypoints[1].x).toBe(outcome === "workspace replacement" ? 10 : 9);
+    expect(saved.thumb?.samples ?? null).toEqual(outcome === "matching preview" ? Array.from(result(9).plan!.samples) : null);
+    if (outcome === "matching preview") {
+      expect({ ...saved, thumb: null }).toEqual(beforePreview);
+      expect(saved.updatedAt).toBe(beforePreview.updatedAt);
+      expect(saved.waypoints).toBe(beforePreview.waypoints);
+    }
+    expect(useEditorStore.getState().dirty).toBe(outcome === "another edit");
+  },
+);
+
 test("unmounting drops the pending autosave, and save writes edits at once", () => {
   const view = mount();
   act(() => useEditorStore.getState().moveWaypoint(1, 9, 6));
@@ -165,6 +222,15 @@ test("unmounting drops the pending autosave, and save writes edits at once", () 
   view.unmount();
   act(() => { vi.advanceTimersByTime(AUTOSAVE_MS * 2); });
   expect(useProjectStore.getState().paths.p1.waypoints[1].x).toBe(9);
+});
+
+test("writes an edit made inside the autosave delay when the page closes", () => {
+  mount();
+  act(() => useEditorStore.getState().moveWaypoint(1, 9, 6));
+  act(() => { vi.advanceTimersByTime(AUTOSAVE_MS / 2); });
+  act(() => { window.dispatchEvent(new Event("pagehide")); });
+  expect(JSON.parse(localStorage.getItem("tempo.paths.v2")!).p1.waypoints[1].x).toBe(9);
+  expect(editing.dirty).toBe(false);
 });
 
 test("a draft in the open path's code holds background updates until the path closes", () => {

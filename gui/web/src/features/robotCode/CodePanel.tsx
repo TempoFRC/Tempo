@@ -9,14 +9,15 @@ import { Modal } from "../../components/layout/Modal";
 import { useCopyText } from "../../components/code/useCopyText";
 import type { IconName } from "../../icons";
 import { navigate } from "../../app/router";
-import { openExternalUrl } from "../../platform/tauriBridge";
+import { openLink } from "../../platform/externalLink";
 import { useSettingsStore } from "../settings/settingsStore";
 import { disconnectRobotConstants } from "../robot/constantStore";
 import { ChangeConstantsFiles } from "../robot/ConstantsFilesDialog";
 import { isConstantsFile } from "./constantsFiles";
 import { ANNOTATION_SETUP_URL } from "../bindings/codeImport";
-import { selectActivePackDoc, usePackStore } from "../packs/packStore";
+import { selectActivePack, selectActivePackDoc, usePackStore } from "../packs/packStore";
 import { packName } from "../packs/packDoc";
+import { bundledPackLabel, sameDeployText, useRobotPackOverride } from "../packs/deployPack";
 import { readBackOf, useCodeSyncStore } from "../sync/syncStore";
 import { setLiveUpdate } from "../sync/liveUpdate";
 import { useDraftInvalid } from "../sync/draftHold";
@@ -42,7 +43,7 @@ import { connectionCheck } from "./ConnectDrivetrain";
 import { allianceCheck, configureSnippet } from "./configureCall";
 import { useRobotStore } from "../robot/robotStore";
 import { libraryCheck } from "./vendordep";
-import type { ProjectFacts } from "./projectFacts";
+import { packOriginProblem, type ProjectFacts } from "./projectFacts";
 
 const LANGS = [{ value: "java", label: "Java" }, { value: "python", label: "Python" }, { value: "cpp", label: "C++" }];
 
@@ -199,7 +200,7 @@ function ScanRows({ lang, bindings, onSelect }: { lang: Lang; bindings: Bindings
     {lang === "java" && <DetailRow label="Annotation processor" hint={processor === "missing" ? "Not in build.gradle yet" : undefined}>
       {processor === "tempo" || processor === "present" ? <span className="rcode-muted">{"✓"} in build.gradle</span>
         : processor === "missing" ? <Button size="sm" onClick={() => onSelect("gradle")}>Set up</Button>
-          : bindings?.setup ? <Button size="sm" onClick={() => void openExternalUrl(ANNOTATION_SETUP_URL).catch(() => undefined)}>Setup guide</Button>
+          : bindings?.setup ? <Button size="sm" onClick={() => openLink(ANNOTATION_SETUP_URL)}>Setup guide</Button>
             : <span className="rcode-muted">{"✓"} list found</span>}
     </DetailRow>}
   </>;
@@ -273,10 +274,11 @@ function FileDetails({ file, lang, bindings, facts, onSelect, browser }: {
     </>;
   } else if (file.id === "gradle") {
     const state = facts?.gradle ? processorState(facts.gradle.text, facts.gradle.path) : "missing";
+    const descriptor = facts && processorDescriptor(facts, year);
     rows = <>
       <DetailRow label="Lines"><span className="rcode-muted">{state === "tempo" ? "2 · added" : state === "present" ? "Your own" : "2 · not added"}</span></DetailRow>
-      {facts && state !== "present" && <DetailRow label="Version">
-        <span className="rcode-muted rcode-mono">from vendordeps/{processorDescriptor(facts, year)}</span></DetailRow>}
+      {descriptor && state !== "present" && <DetailRow label="Version">
+        <span className="rcode-muted rcode-mono">from vendordeps/{descriptor}</span></DetailRow>}
     </>;
   } else {
     rows = <>
@@ -301,6 +303,9 @@ function FileDetails({ file, lang, bindings, facts, onSelect, browser }: {
 }
 
 const CHIP_TONE: Record<Tone, Tone> = { danger: "danger", info: "info", accent: "accent", success: "success", muted: "muted" };
+/** what a file row's dot says about the file, by its tone. */
+export const DOT_TITLE: Record<Tone, string> = { danger: "Needs attention", info: "Imported from the robot code", accent: "Has changes to write",
+  success: "Up to date", muted: "Not written to the robot project" };
 
 export function FilesTab({ files, selected, onSelect, lang, bindings, facts, browser = false }: {
   files: readonly CodeFile[]; selected: CodeFile | undefined; onSelect: (id: CodeFileId) => void;
@@ -329,7 +334,7 @@ export function FilesTab({ files, selected, onSelect, lang, bindings, facts, bro
             {entries.map((file) => <div key={file.id} role="option" tabIndex={file.id === selected?.id ? 0 : -1} aria-selected={file.id === selected?.id}
               className="rcode-frow" data-code-section={file.id === "poses" ? "waypoints" : file.id}
               onClick={() => onSelect(file.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(file.id); } }}>
-              <span className="rcode-dot" data-tone={CHIP_TONE[file.chip.tone]} aria-hidden="true" />
+              <span className="rcode-dot" data-tone={CHIP_TONE[file.chip.tone]} title={DOT_TITLE[file.chip.tone]} aria-hidden="true" />
               <span className="rcode-frow__main">
                 <span className={file.copyOnly ? "rcode-frow__name" : "rcode-mono rcode-frow__name"}>{file.name}</span>
                 {file.what && <span className="rcode-muted rcode-frow__what">{file.what}</span>}
@@ -397,7 +402,10 @@ export function ActivityTab({ onResolve }: { onResolve: (id: CodeFileId) => void
   </div>;
 }
 
-interface Check { icon: IconName; tone: Tone; text: string; value: string; action?: { label: string; run: () => void }; note?: string }
+interface Check {
+  icon: IconName; tone: Tone; text: string; value: string; action?: { label: string; run: () => void }; note?: string;
+  open?: { label: string; id: CodeFileId };
+}
 
 /** Copies the configure call; the Checks tab offers it while the project has no call. */
 function useCopyCall(lang: Lang) {
@@ -437,7 +445,12 @@ export function ChecksTab({ files, deploy, bindings, facts, onRefresh, onSelect,
   const processor = lang === "java" && facts?.gradle ? processorState(facts.gradle.text, facts.gradle.path) : null;
   const copyCall = useCopyCall(lang);
   const connected = root && facts?.configure ? connectionCheck(facts.configure, lang) : null;
+  // the autos class of a whole autos file, which robot code creates.
+  const create = files.find((file) => file.id === "create" && !!file.chip.text);
+  const copyCreate = useCopyText(create?.after ?? "");
   const oldSetup = files.find((file) => file.id === "setup")?.oldSetup;
+  const override = useRobotPackOverride();
+  const origin = packOriginProblem(facts, usePackStore(selectActivePack));
   const checks: Check[] = [
     root ? ok("Robot project found", `${lang === "python" ? "RobotPy" : "Gradle"} · ${LANGS.find((entry) => entry.value === lang)!.label}`
       + (facts?.year ? ` · WPILib ${facts.year}` : ""))
@@ -445,22 +458,30 @@ export function ChecksTab({ files, deploy, bindings, facts, onRefresh, onSelect,
     ...facts?.year && facts.year !== settings.wpilibYear ? [warn("WPILib year", `the project builds for ${facts.year}`,
       { label: `Use ${facts.year}`, run: () => changeWpilibYear(facts.year!) })] : [],
     ...library ? [library.state === "installed" ? ok("Tempo library installed", library.value)
+      : library.state === "unsupported" ? warn("Tempo library installed", library.reason)
       : warn("Tempo library installed", library.state === "mismatch" ? `${library.value}, needs ${library.file}` : `${library.file === "pyproject.toml" ? "robotpy-tempo" : library.file} missing`,
         onLibrary && library.state === "missing" && library.bundled && !library.reason ? { label: "Add", run: onLibrary } : undefined)] : [],
     ...connected ? [connected.state === "connected" ? ok("Drivetrain connected", connected.value)
       : connected.state === "other" ? { ...warn("Drivetrain connected", connected.value), note: connected.fix }
-        : warn("Drivetrain connected", connected.value, { label: copyCall.copied ? "Copied" : "Copy the call", run: () => void copyCall.copy() })] : [],
+        : { ...warn("Drivetrain connected", connected.value, { label: copyCall.copied ? "Copied" : "Copy the call", run: () => void copyCall.copy() }),
+          open: { label: "Open call", id: "call" as const } }] : [],
+    ...create ? [create.needs ? { ...warn("Autos created", create.what ?? "", { label: copyCreate.copied ? "Copied" : "Copy the line", run: () => void copyCreate.copy() }),
+      open: { label: "Open line", id: "create" as const } }
+      : ok("Autos created", create.what ?? "")] : [],
     ...oldSetup ? [warn("Old setup block", `in ${oldSetup.name}`, onMigrate && { label: "Split the block…", run: onMigrate })] : [],
     issue ? bad("Files for Tempo's code", issue) : ok("Files for Tempo's code", `${homed} of 3`),
     ...root && blocks.length ? [found.length === blocks.length ? ok("Tempo's blocks found", `${found.length} of ${blocks.length}`)
       : warn("Tempo's blocks found", `${found.length} of ${blocks.length}`)] : [],
-    ...processor ? [processor === "missing" ? warn("Annotation processor", "not set up", { label: "Set up", run: () => onSelect("gradle") })
+    ...lang === "java" && library?.state === "unsupported" ? [warn("Annotation processor", library.reason)]
+      : processor ? [processor === "missing" ? warn("Annotation processor", "not set up", { label: "Set up", run: () => onSelect("gradle") })
       : ok("Annotation processor", "in build.gradle")]
       : lang === "java" && bindings && bindings.state !== "unconfigured" ? [bindings.setup
-        ? warn("Annotation processor", "not set up", { label: "Set up", run: () => void openExternalUrl(ANNOTATION_SETUP_URL).catch(() => undefined) })
+        ? warn("Annotation processor", "not set up", { label: "Set up", run: () => openLink(ANNOTATION_SETUP_URL) })
         : ok("Annotation processor", "list found")] : [],
-    ...deploy ? [deploy.copy === undefined ? ok("Robot's field copy", "reading") : deploy.copy === deploy.contents ? ok("Robot's field copy", "matches")
+    ...deploy ? [override ? warn("Robot's field copy", `unused, the config loads ${bundledPackLabel(override)}`, { label: "Show", run: () => navigate({ view: "robot" }) })
+      : deploy.copy === undefined ? ok("Robot's field copy", "reading") : deploy.copy !== null && sameDeployText(deploy.copy, deploy.contents) ? ok("Robot's field copy", "matches")
       : warn("Robot's field copy", deploy.copy === null ? "missing" : "differs", { label: "Show", run: () => onSelect("deploy") })] : [],
+    ...origin ? [{ ...bad("Field origin", "doesn't match the project", { label: "Choose a field", run: () => navigate({ view: "packs" }) }), note: origin }] : [],
     needs ? bad("Files that need you", String(needs)) : ok("Files that need you", "0"),
   ];
   return <div className="rcode-project">
@@ -473,9 +494,13 @@ export function ChecksTab({ files, deploy, bindings, facts, onRefresh, onSelect,
       <Icon name={check.icon} className="rcode-check__icon" />
       <span className="rcode-check__text">{check.text}{check.note && <span className="rcode-row__hint">{check.note}</span>}</span>
       <span className="rcode-muted">{check.value}</span>
-      {check.action && <Button size="sm" onClick={check.action.run}>{check.action.label}</Button>}
+      {(check.open || check.action) && <span className="rcode-code-actions">
+        {check.open && <Button size="sm" onClick={() => { if (check.open) onSelect(check.open.id); }}>{check.open.label}</Button>}
+        {check.action && <Button size="sm" onClick={check.action.run}>{check.action.label}</Button>}
+      </span>}
     </div>)}
     {copyCall.error && <p className="rcode-error" role="alert">{copyCall.error}</p>}
+    {copyCreate.error && <p className="rcode-error" role="alert">{copyCreate.error}</p>}
     <div className="rcode-project__buttons">
       <Button size="sm" onClick={onRefresh}>Run checks again</Button>
       <Button size="sm" onClick={() => useCodeScreenStore.getState().toggleSetup()}>Run setup again</Button>

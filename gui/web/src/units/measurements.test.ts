@@ -1,5 +1,42 @@
 import { describe, it, expect } from "vitest";
-import { parseLen, parseMass, parseMassInput, fmtLen, formatLengthValue, parseLengthInput, inchesToMeters, metersToInches } from "./measurements";
+import { parseLen, parseMass, parseMassInput, fmtLen, formatLengthValue, parseLengthInput, inchesToMeters, metersToInches, nudgeAmount, nudgeTarget } from "./measurements";
+import { quantize } from "./precision";
+
+describe("nudges", () => {
+  /** `count` nudges from `start` meters, each stored to the millimetre as the stores keep coordinates; returns every stored value. */
+  const nudged = (start: number, count: number, step: number) => {
+    const stored = [quantize(start)];
+    let last: number | undefined;
+    for (let i = 0; i < count; i++) {
+      const value = stored[stored.length - 1];
+      const next = nudgeTarget(value, step, last);
+      last = next.exact;
+      stored.push(quantize(value + next.delta));
+    }
+    return stored;
+  };
+  it("move by the step in meters", () => {
+    expect(nudgeTarget(1.23, nudgeAmount("m")).delta).toBe(0.05);
+    expect(nudgeTarget(1.23, -nudgeAmount("m", true)).delta).toBe(-0.25);
+    expect(nudged(1.234, 7, nudgeAmount("m")).at(-1)).toBe(1.584);
+  });
+  it("keep whole inches over a run in inches", () => {
+    const start = inchesToMeters(40);
+    expect(nudged(start, 4, nudgeAmount("in")).at(-1)).toBe(quantize(inchesToMeters(41)));
+    expect(nudged(start, 40, nudgeAmount("in", true)).at(-1)).toBe(quantize(inchesToMeters(80)));
+    expect(nudged(start, 9, -nudgeAmount("in")).at(-1)).toBe(quantize(inchesToMeters(37.75)));
+  });
+  it("move a full step from a place off the inch grid, every time", () => {
+    const start = inchesToMeters(40.1);
+    const run = nudged(start, 12, nudgeAmount("in"));
+    run.forEach((value, i) => expect(Math.abs(value - quantize(start) - i * inchesToMeters(0.25))).toBeLessThanOrEqual(0.0005 + 1e-12));
+    expect(nudged(start, 1, -nudgeAmount("in"))[1]).toBe(quantize(quantize(start) - inchesToMeters(0.25)));
+  });
+  it("start over from the stored place once something else moved it", () => {
+    const first = nudgeTarget(1, inchesToMeters(0.25));
+    expect(nudgeTarget(1.5, inchesToMeters(0.25), first.exact).delta).toBeCloseTo(inchesToMeters(0.25), 12);
+  });
+});
 
 describe("units", () => {
   it.each(["24 IN", '24"', "24″", "2 FT", "60.96 CM", "609.6 MM"])("shares strict length parsing for %s", (value) => {

@@ -910,3 +910,136 @@ fn a_moving_leg_that_times_out_short_of_its_target_is_missed() {
     assert!(now < 0.5, "the leg outlived its 0.3 s deadline: {now}");
     assert_eq!(runtime.missed_segments(), &[0]);
 }
+
+/// A leg of a route between the REEFSCAPE reefs: its end, whether the robot
+/// faces its travel, and the heading it starts at.
+type ReefLeg = ([f64; 2], bool, f64);
+
+/// The time each leg of a smooth route from `start` through `legs` is planned
+/// to take and the speed it ends at, a 0.88 m square robot planning them all
+/// ahead.
+fn reef_plans(start: [f64; 2], legs: &[ReefLeg]) -> Vec<(f64, f64)> {
+    let toml = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../website/public/examples/reefscape-2025.toml"
+    ))
+    .expect("read the REEFSCAPE 2025 pack");
+    let segments: Vec<Value> = legs
+        .iter()
+        .enumerate()
+        .map(|(i, (target, faces_travel, heading))| {
+            let mut segment = json!({
+                "target": target, "constraints": [4.5, 6.0, 8.0, 0.0, 0.0, 0.0],
+                "rotation": { "startHeadingRad": heading, "faceTravel": faces_travel,
+                    "keyframes": [] },
+                "runBefore": [], "runDuring": [], "runAfter": [], "triggers": [],
+                "hasUntil": false, "followBase": "TRAJECTORY", "followScalar": 0.0,
+                "curveStyle": "SMOOTH"
+            });
+            if i > 0 {
+                segment["junction"] = json!({ "type": "smooth", "fraction": 1.0 });
+            }
+            segment
+        })
+        .collect();
+    let route = json!({
+        "schema": "tempo.sequencing-route/v1",
+        "originAlliance": "BLUE",
+        "startPose": [start[0], start[1], legs[0].2],
+        "config": {
+            "robotRadiusM": 0.6222539674441618,
+            "footprint": [[-0.44, -0.44], [0.44, -0.44], [0.44, 0.44], [-0.44, 0.44]],
+            "gains": [8.0, 0.0, 0.0, 6.0, 0.0, 0.0],
+            "replan": { "enabled": true, "trackingErrorThresholdM": 0.25,
+                "minIntervalS": 0.1, "blendDurationS": 0.25, "asyncReplan": false },
+            "translationTolM": 0.05,
+            "rotationTolRad": 0.0523,
+            "preplanAhead": legs.len(),
+            "maxAngularVelocityRadS": 10.774082542378444,
+            "outputAngularAccelerationRadS2": 28.34237166123131,
+            "moduleSpeed": [5.0, 0.4640766376471643],
+            "followerLatencyS": 0.0
+        },
+        "avoidZoneMask": "0",
+        "segments": segments
+    });
+    let (mut config, start, segments) = route_from_json(&route.to_string()).unwrap();
+    config.planning_mode = tempo_core::auto_runtime::PlanningMode::Replay;
+    let pack = Arc::new(parse_game_pack(&toml).unwrap());
+    let mut runtime = AutoRuntime::new(pack, config, start, segments, Alliance::Blue);
+    let start = runtime.runtime_start_pose();
+    for k in 0..10 {
+        tick(&mut runtime, start, f64::from(k) * 1e-4);
+    }
+    let plans = runtime.planned_trajectories();
+    assert_eq!(plans.len(), legs.len());
+    plans
+        .iter()
+        .map(|plan| {
+            let end = plan.sample(plan.duration_s());
+            (plan.duration_s(), end.velocity.magnitude())
+        })
+        .collect()
+}
+
+/// Two waypoints whose speeds each hold the other's down settle in steps that
+/// shrink. A negotiation that ran out of passes on them stopped the robot at
+/// every waypoint of the route.
+#[test]
+fn waypoints_that_settle_slowly_do_not_stop_the_route() {
+    let plans = reef_plans(
+        [11.86456170776196, 6.893826246013432],
+        &[
+            (
+                [10.285703000271758, 1.415713062643907],
+                true,
+                -0.7798338147625401,
+            ),
+            (
+                [9.071850547478121, 6.952689611289884],
+                true,
+                -1.8514037932247718,
+            ),
+            (
+                [7.685703330388743, 6.16126057837012],
+                false,
+                1.786608801075204,
+            ),
+            (
+                [6.635854274640397, 2.087520741751559],
+                true,
+                1.786608801075204,
+            ),
+        ],
+    );
+    assert!(plans.iter().any(|&(_, end_mps)| end_mps > 1.0), "{plans:?}");
+}
+
+/// A leg whose first waypoint gives up its place on the fastest curve still
+/// ends on that curve, as the negotiation planned it. Ending on the tangent
+/// of the leg after it, whose handle is a third as long, took 5 s in place
+/// of 2.2 s.
+#[test]
+fn a_leg_off_the_fastest_curve_ends_on_the_tangent_it_was_negotiated_with() {
+    let plans = reef_plans(
+        [12.329977439999546, 0.8540391582197395],
+        &[
+            (
+                [11.86456170776196, 6.893826246013432],
+                false,
+                -0.7798338147625401,
+            ),
+            (
+                [10.285703000271758, 1.415713062643907],
+                true,
+                -0.7798338147625401,
+            ),
+            (
+                [9.071850547478121, 6.952689611289884],
+                true,
+                -1.8514037932247718,
+            ),
+        ],
+    );
+    assert!(plans.iter().all(|&(time_s, _)| time_s < 3.0), "{plans:?}");
+}

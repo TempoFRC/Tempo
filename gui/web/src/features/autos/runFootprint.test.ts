@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectorExtension, runFootprintGroups, runLegs, runSteps } from "./runFootprint";
+import { connectorExtension, plansWith, runFootprintGroups, runLegs, runSteps } from "./runFootprint";
 import type { PathProject } from "../../workspace/projectStore";
 import { buildNamedCommandLookup } from "../bindings/commandLookup";
 import { buildEffectMap } from "../bindings/extensionResolve";
@@ -92,5 +92,27 @@ describe("a run's own footprint", () => {
     expect(runLegs(steps.get("a")!, all, lookup, effects)).toEqual([null, OUT, null]);
     // the path's own plan keeps the deploy on leg 2; this run plans apart without it.
     expect(runFootprintGroups(steps, all, lookup, effects)).toEqual([{ pathId: "none-leg", legs: [null, OUT, null], nodeIds: ["a"] }]);
+  });
+});
+
+describe("whether the preview plans a run otherwise without some of its commands", () => {
+  const plans = (commands: NonNullable<RunStep["commands"]>, without: string[]) => plansWith(drive("d", "run", commands) as RunStep, paths.run, lookup, effects,
+    commands.filter((entry) => without.includes(entry.id)));
+
+  it("reads the legs and the connecting drive to the path's start", () => {
+    // the whole drive's After runs past the last leg and after the connecting drive.
+    expect(plans([{ id: "a", phase: "after", commandId: "deploy" }], ["a"])).toBe(false);
+    expect(plans([{ id: "a", leg: "run-1", phase: "after", commandId: "deploy" }], ["a"])).toBe(true);
+    expect(plans([{ id: "b", phase: "before", commandId: "deploy" }, { id: "s", phase: "during", commandId: "shoot" }], ["s"])).toBe(false);
+    // a path that is extended on every leg still plans its connecting drive with the run's Before.
+    const extended = { ...paths.run, waypoints: paths.run.waypoints.map((waypoint, index) => index === 1
+      ? { ...waypoint, events: [{ id: "e", name: "deploy", phase: "before" as const }] } : waypoint) };
+    const before = { id: "b", phase: "before" as const, commandId: "deploy" };
+    expect(plansWith(drive("d", "run", [before]) as RunStep, extended, lookup, effects, [before])).toBe(true);
+    // two commands that each give the legs what the other does: neither alone, both together.
+    const both = [{ id: "b1", phase: "before" as const, commandId: "deploy" }, { id: "b2", leg: "run-1", phase: "before" as const, commandId: "deploy" }];
+    expect(plans(both, ["b1"])).toBe(true);
+    expect(plans(both, ["b2"])).toBe(false);
+    expect(plans(both, ["b1", "b2"])).toBe(true);
   });
 });

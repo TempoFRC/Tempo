@@ -12,6 +12,7 @@ import { defaultPathLimits } from "../robot/defaultLimits";
 import { robotSetupCode } from "../robot/code/robotSetupCode";
 import type { SourceLanguage } from "./managedSource";
 import { sourceMask } from "../../code/existing";
+import { errorText, formatQuantityText, SI_UNITS } from "../../units/measurements";
 
 function path(id = "route", name = "Route"): PathProject {
   return { id, name, createdAt: 0, updatedAt: 0, fieldLen: 16.541, fieldWid: 8.069,
@@ -134,15 +135,70 @@ describe.each<SourceLanguage>(["java", "python", "cpp"])("%s sync payload", (lan
       /^Inner: This step points to a path that no longer exists or has no waypoints\. Pick a different path or delete the step\.$/);
   });
 
-  it("syncs an auto whose paths use different alliance frames", () => {
+  it("refuses an auto whose paths flip differently between alliances, and writes autos of either frame side by side", () => {
     const neutral: PathProject = { ...path("neutral", "Neutral"), origin: "neutral", waypoints: [
       { x: 3, y: 2, heading: { fixedRad: 0 } }, { x: 5, y: 2, heading: "any" },
     ] };
-    useProjectStore.setState({ paths: { route: path(), neutral }, autos: { mixed: { ...auto("mixed", "Mixed"), root: {
-      kind: "group", type: "sequence", id: "mixed-root", children: [
-        { kind: "composer", id: "mixed-route", composerId: "route" }, { kind: "composer", id: "mixed-neutral", composerId: "neutral" },
-      ] } } } });
-    expect(syncAutos().body).toMatch(/\bmixed =/);
+    const drives = (id: string, name: string, ...composerIds: string[]): AutoProject => ({ ...auto(id, name), root: {
+      kind: "group", type: "sequence", id: `${id}-root`, children: composerIds.map((composerId) => ({ kind: "composer", id: `${id}-${composerId}`, composerId })) } });
+    useProjectStore.setState({ paths: { route: path(), neutral }, autos: { blue: drives("blue", "Blue", "route"), center: drives("center", "Center", "neutral") } });
+    const body = syncAutos().body;
+    expect(body).toMatch(/\bblue =/);
+    expect(body).toMatch(/\bcenter =/);
+    useProjectStore.setState({ autos: { blue: drives("blue", "Blue", "route"), mixed: drives("mixed", "Mixed", "route", "neutral") } });
+    expect(() => syncAutos()).toThrow(/^Mixed: Neutral paths cannot join alliance-flipped paths/);
+  });
+
+  it("refuses a Drive to target off the field, as the binding refuses it as the autos class is built", () => {
+    const to = (x: number): AutoProject => ({ ...auto("to", "Far"), root: { kind: "group", type: "sequence", id: "to-root", children: [
+      { kind: "composer", id: "to-path", composerId: "route" }, { kind: "to", id: "to-target", x, y: 3 },
+    ] } });
+    useProjectStore.setState({ paths: { route: path() }, autos: { to: to(5) } });
+    expect(syncAutos().body).toMatch(/\.to\(5, 3\)/);
+    useProjectStore.setState({ autos: { to: to(20) } });
+    let refusal: unknown;
+    try { syncAutos(); } catch (error) { refusal = error; }
+    expect(formatQuantityText(errorText(refusal), SI_UNITS)).toMatch(/^Far: This drive's target .*off the field/);
+  });
+
+  it("leaves a path with no waypoints out, and names it when an auto drives it", () => {
+    const blank: PathProject = { ...path("blank", "Not started"), waypoints: [] };
+    useProjectStore.setState({ paths: { route: path(), blank }, autos: { auto: auto() } });
+    const result = syncAutos();
+    expect(result.body).toContain('named("Auto")');
+    expect(result.pathLinks).toEqual([{ id: "route", symbol: "route" }]);
+    expect(result.body).not.toMatch(/notStarted|not_started/);
+    useProjectStore.setState({ paths: { blank }, autos: {} });
+    expect(syncAutos()).toEqual({ imports: "", body: "", pathLinks: [] });
+    const drivesBlank: AutoProject = { ...auto("drives", "Drives blank"), root: { kind: "group", type: "sequence", id: "drives-root",
+      children: [{ kind: "composer", id: "drives-path", composerId: "blank" }] } };
+    useProjectStore.setState({ paths: { route: path(), blank }, autos: { auto: auto(), drives: drivesBlank } });
+    expect(() => syncAutos()).toThrow(/^Drives blank: Not started has no waypoints\. Add waypoints to it or pick a different path\.$/);
+  });
+
+  it("writes a path with only its start waypoint, and refuses an auto that drives it", () => {
+    const lone: PathProject = { ...path("lone", "Lone"), waypoints: [{ x: 2, y: 3, heading: { fixedRad: 0 } }] };
+    useProjectStore.setState({ paths: { route: path(), lone }, autos: { auto: auto() } });
+    expect(syncAutos().body).toMatch(/\blone =/);
+    const drivesLone: AutoProject = { ...auto("drives", "Drives lone"), root: { kind: "group", type: "sequence", id: "drives-root",
+      children: [{ kind: "composer", id: "drives-path", composerId: "lone" }] } };
+    useProjectStore.setState({ autos: { auto: auto(), drives: drivesLone } });
+    expect(() => syncAutos()).toThrow(/^Drives lone: Lone has only a start waypoint\. Add a waypoint to drive to, or pick a different path\.$/);
+  });
+
+  it("refuses two autos with one name that run differently while autos go on the chooser, naming both, and writes them while they don't", () => {
+    // two autos of one name with the same steps are one auto to every registry, which keeps one of them.
+    useProjectStore.setState({ paths: { route: path() }, autos: {
+      left: { ...auto("left", "Score"), folder: "Left" }, right: { ...auto("right", "Score"), folder: "Right" } } });
+    expect(syncAutos().body.match(/named\("Score"\)/g)).toHaveLength(2);
+    const right = auto("right", "Score");
+    right.root.children.push({ kind: "wait", id: "right-wait", seconds: 1 });
+    useProjectStore.setState({ autos: { left: { ...auto("left", "Score"), folder: "Left" }, right: { ...right, folder: "Right" } } });
+    expect(() => syncAutos()).toThrow(
+      /^Two autos are named "Score" \(Left\/Score, Right\/Score\), and the auto chooser on the robot takes one auto per name\. Rename one of them\.$/);
+    useSettingsStore.setState({ robotCode: { ...useSettingsStore.getState().robotCode,
+      [language]: { homes: { autos: { path: "Autos", kind: "file" } }, chooser: false } } });
+    expect(syncAutos().body).not.toMatch(/named\("Score"\)/);
   });
 
   it("refuses conflicting explicit code names", () => {
@@ -221,6 +277,36 @@ describe.each<SourceLanguage>(["java", "python", "cpp"])("%s sync payload", (lan
     const { body } = syncAutos();
     for (const name of ["route", "redPath", "neutralPath"]) expect(body.match(new RegExp(`\\b${S(language, name)} =`, "g"))).toHaveLength(1);
     expect(body).not.toMatch(/\.(?:drive|run)\(/);
+  });
+
+  it("binds the footprint of a command an auto runs on a drive, which the path's own code does not state", () => {
+    const extended = auto();
+    extended.root.children = [{ kind: "composer", id: "auto-path", composerId: "route", commands: [{ id: "c", phase: "before", commandId: "deploy" }] }];
+    useProjectStore.setState({ paths: { route: path() }, autos: { auto: extended } });
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [{ id: "deploy", label: "deploy",
+      effect: { kind: "set", target: { inline: { frontM: 0.3, backM: 0, leftM: 0, rightM: 0 } } },
+      codeRefs: { java: "deploy", python: "deploy", cpp: "deploy" }, driveOwnership: "none" }] } });
+    const { body, imports } = syncAutos();
+    // C++ passes the command by the handle robot code holds, named apart from its factory.
+    expect(body).toContain(language === "java" ? ".runBefore(deploy)" : language === "python" ? ".run_before(deploy)" : ".run_before(deploy2)");
+    expect(body).toContain(language === "java" ? 'Tempo.commands().bind("deploy", deploy, CommandEffect.set(RobotExtension.rect(0.3, 0, 0, 0)));'
+      : language === "python" ? 'Tempo.commands().bind("deploy", deploy, CommandEffect.set(RobotExtension.rect(0.3, 0, 0, 0)))'
+        : 'tempo::Tempo::commands().bind("deploy", deploy2, tempo::CommandEffect::set(tempo::RobotExtension::rect(0.3, 0, 0, 0)));');
+    expect(body).not.toMatch(/\.extension\(/);
+    if (language === "python") expect(imports).toContain("from tempo.command_effect import CommandEffect");
+  });
+
+  it("refuses a drive's footprint bound to a command object another footprint names, in the languages that share it", () => {
+    const shared = auto();
+    shared.root.children = [{ kind: "composer", id: "auto-path", composerId: "route", commands: [{ id: "c", phase: "before", commandId: "deploy" },
+      { id: "s", phase: "after", commandId: "stow" }] }];
+    useProjectStore.setState({ paths: { route: path() }, autos: { auto: shared } });
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [
+      { id: "deploy", label: "Deploy", effect: { kind: "set", target: { inline: { frontM: 0.3, backM: 0, leftM: 0, rightM: 0 } } },
+        codeRefs: { java: "arm", python: "arm", cpp: "makeDeploy" }, driveOwnership: "none" },
+      { id: "stow", label: "Stow", effect: { kind: "clear" }, codeRefs: { java: "arm", python: "arm", cpp: "makeStow" }, driveOwnership: "none" }] } });
+    if (language === "cpp") expect(syncAutos().body).toContain("CommandEffect::clear()");
+    else expect(() => syncAutos()).toThrow(/^Auto: Deploy and Stow are both arm in (?:Java|Python) code but have different footprints/);
   });
 
   it("resolves command extension effects without mutating the path", () => {

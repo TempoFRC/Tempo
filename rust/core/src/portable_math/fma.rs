@@ -197,6 +197,29 @@ fn fma_from_integers(a: f64, b: f64, c: f64) -> f64 {
     f64::from_bits(sign | ((biased as u64) << 52) | (rounded as u64 & ((1u64 << 52) - 1)))
 }
 
+/// a * a - p exactly, for p = a * a rounded and 2^-450 <= |a| < 2^451, a
+/// caller's to know: [`prod_err`] with one split and no look at the exponent.
+#[inline]
+pub(super) fn square_err(a: f64, p: f64) -> f64 {
+    #[cfg(any(
+        target_arch = "aarch64",
+        all(target_arch = "x86_64", target_feature = "fma")
+    ))]
+    {
+        a.mul_add(a, -p)
+    }
+    #[cfg(not(any(
+        target_arch = "aarch64",
+        all(target_arch = "x86_64", target_feature = "fma")
+    )))]
+    {
+        let ta = SPLIT * a;
+        let ah = ta - (ta - a);
+        let al = a - ah;
+        ((ah * ah - p) + 2.0 * ah * al) + al * al
+    }
+}
+
 /// a * b - p exactly, for p = a * b rounded, by Dekker's product where the
 /// split cannot overflow and the error term cannot underflow; fma otherwise
 #[inline]
@@ -226,6 +249,28 @@ pub(super) fn prod_err(a: f64, b: f64, p: f64) -> f64 {
             ((ah * bh - p) + ah * bl + al * bh) + al * bl
         } else {
             fma_soft(a, b, -p)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One split gives a square's error to the bit, across the exponents
+    /// its caller may bring.
+    #[test]
+    fn a_squares_error_is_its_products() {
+        let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+        for _ in 0..200_000 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let exponent = 573 + (state >> 52) % 901;
+            let a = f64::from_bits((state & ((1 << 52) - 1)) | exponent << 52);
+            let p = a * a;
+            assert_eq!(square_err(a, p), prod_err(a, a, p), "{a:e}");
+            assert_eq!(square_err(a, p), fma_from_integers(a, a, -p), "{a:e}");
         }
     }
 }

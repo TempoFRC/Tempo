@@ -1,13 +1,12 @@
 # Testing Tempo on Windows
 
-Commands use cmd.exe unless labeled PowerShell, and Gradle and CMake use native
-Windows launchers. The canonical Python gate is `python/run-suites.sh`, so
-that step also requires `sh`, for example from Git for Windows/Git Bash.
-Use Windows Python with RobotPy, because a Linux/WSL run is a separate platform
-result.
+Use cmd.exe unless a command says PowerShell. Run Gradle and CMake with
+their native Windows launchers. For `python/run-suites.sh`, use a shell
+such as Git Bash with Windows Python and RobotPy. WSL tests Linux,
+not Windows.
 
-[testing.md](testing.md) describes suite coverage. The current Rust sequencer
-has no selectable host fallback.
+See [Building and testing](testing.md) for suite coverage. Every platform
+uses the Rust sequencer.
 
 ## 1. Shell and toolchain setup
 
@@ -18,9 +17,8 @@ has no selectable host fallback.
 | `"$JAVA_HOME"` | `%JAVA_HOME%` in cmd, `$env:JAVA_HOME` in PowerShell |
 | `ctest` with a single-config build | `ctest -C Release` for the MSVC multi-config build |
 
-Use JDK 17 for WPILib 2026 and JDK 25 for 2027, and both build from the same
-Tempo source tree. For a standard 2026 WPILib installation, this selects the
-JDK for the current cmd session:
+Use JDK 17 for WPILib 2026 and JDK 25 for 2027. With a standard
+2026 WPILib installation, select the JDK for the current cmd session:
 
 ```cmd
 set "JAVA_HOME=C:\Users\Public\wpilib\2026\jdk"
@@ -93,7 +91,7 @@ cd ..
 ```
 
 Cross-season changes require both the 2026/JDK 17 and 2027/JDK 25 builds.
-The default 2027 bundle is `alpha8`, whose release packaging needs a GCC 13 or
+The default 2027 bundle is `beta1`, whose release packaging needs a GCC 13 or
 newer SystemCore compiler ([wpilib-years.md](wpilib-years.md)).
 
 Python, with `sh` available and the Windows default interpreter configured:
@@ -240,15 +238,15 @@ There is no host-sequencer fallback to arm.
 ## 7. Building for SystemCore (WPILib 2027)
 
 Use JDK 25 and the matched WPILib/GradleRIO bundle. The same core source tree
-produces `tempo-java-0.9.0-wpilib2027-<bundle>.jar`, and it must carry
+produces `tempo-java-0.10.0-wpilib2027-<bundle>.jar`, and it must carry
 `linux-aarch64/libtempo_core.so` for 64-bit ARM Linux.
 
 Compiler selection uses `SYSTEMCORE_GCC_PATH` / `-PsystemcoreGccPath`,
 installed WPILib SystemCore toolchains, then an AArch64 GCC on PATH.
-The `alpha7` and `alpha8` C++ headers require a GCC 13+ SystemCore toolchain for
-complete release packaging, and the alpha-7 and alpha-8 WPILib installs carry GCC
-14.3.0. `alpha8` is the configured default (`java/build.gradle`) and
-`-Pwpilib2027Bundle=alpha7` or `alpha6` selects another row.
+The C++ headers from `alpha7` on require a GCC 13+ SystemCore toolchain for
+complete release packaging, and those WPILib installs carry GCC 14.3.0. `beta1` is
+the configured default (`java/build.gradle`) and `-Pwpilib2027Bundle=alpha8`,
+`alpha7` or `alpha6` selects another row.
 
 A Windows-hosted compatible AArch64 compiler can be supplied explicitly, and
 a Linux build machine or WSL build is another artifact source, with its own

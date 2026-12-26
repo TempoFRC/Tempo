@@ -9,8 +9,7 @@ import type { ComposerRouteDefinition, LegCrossings, RouteEndJoin, RouteStartJoi
 import { headingTargets, lockMarkers } from "../paths/rotationLocks";
 import { activePackOrigin } from "../packs/packStore";
 import { biasVector, waypointBias } from "../paths/bias";
-import { pathLegLimits, resolvedPathLimits } from "../paths/pathLimits";
-import { plannedAngularLimits } from "../robot/angularLimits";
+import { plannedLegLimits, resolvedPathLimits, robotAngularLimits } from "../paths/pathLimits";
 import { useRobotStore } from "../robot/robotStore";
 import { DEFAULT_JOIN_TOLERANCE } from "./flowJoins";
 
@@ -93,8 +92,8 @@ function routeJoins(path: PathProject): { exitJoin: RouteEndJoin; entryJoin: Rou
   const differential = codeDrivetrain() === "differential";
   let limits;
   try {
-    const angular = differential ? { maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 } : plannedAngularLimits(config);
-    limits = pathLegLimits({ ...path, ...resolvedPathLimits(path, angular) }, undefined, angular);
+    const angular = differential ? { maxAngularVelocityRadS: 0, maxAngularAccelerationRadS2: 0 } : robotAngularLimits(config);
+    limits = plannedLegLimits({ ...path, ...resolvedPathLimits(path, angular) }, undefined, angular);
   } catch {
     return undefined;
   }

@@ -2,6 +2,7 @@ import { canonicalRotation } from "./angleStorage";
 import { createQuantizedStore } from "../../units/quantizedStore";
 import { migratePath, useProjectStore, type PathProject, type PathAvoidance } from "../../workspace/projectStore";
 import { useRobotStore } from "../robot/robotStore";
+import { projectWpilibRelease } from "../robot/deriveConstraints";
 import { useBindingsStore } from "../bindings/bindingsStore";
 import { drivetrainPlanStamp } from "../robot/mecanum";
 import { destinationPoses, usePoseStore, type PoseValues } from "../poses/poseStore";
@@ -12,10 +13,12 @@ import type { PlanResult } from "../../planner/types";
 import { chordFractions } from "./heading";
 import type { SpeedLevel } from "./speedLevels";
 import type { SnapGuide } from "../../canvas/input/snap";
-import { resolvedPathLimits } from "./pathLimits";
+import { storedPathLimits } from "./pathLimits";
 import { useSettingsStore } from "../settings/settingsStore";
 import { mirrorPath, mirrorWaypoints } from "./mirrorPath";
-import { rotTargetsAfterDelete, type LockMarkerKind } from "./rotationLocks";
+import { insertShare, rotTargetsAfterDelete, rotTargetsAfterInsert, type LockMarkerKind } from "./rotationLocks";
+import { zonesAfterEdit, type LegEdit } from "./zoneEdits";
+import { quantizeDocument } from "../../units/documentPrecision";
 
 /** what the pointer is over, in the canvas or in the panel. Both panes write
  *  this and both read it, which is what makes them feel like one object. */
@@ -438,6 +441,28 @@ export function migrateRotTarget(old: Record<string, unknown>, waypoints: Waypoi
   return { ...base, kind: "angle", rad: num(old.rad) };
 }
 
+/** the path without the waypoints at `indices`, with the rotation markers and
+ *  speed zones on the legs that remain carried along. One deletion at a time,
+ *  highest index first: a marker's segment counts waypoints, so each deletion
+ *  renumbers the legs after it. */
+function withoutWaypoints(s: Pick<EditorState, "waypoints" | "rotTargets" | "constraintZones">, indices: readonly number[]) {
+  let waypoints = s.waypoints, rotTargets = s.rotTargets, constraintZones = s.constraintZones;
+  for (const j of [...new Set(indices)].sort((a, b) => b - a)) {
+    const remaining = waypoints.filter((_, k) => k !== j);
+    rotTargets = rotTargetsAfterDelete(rotTargets, waypoints, j);
+    constraintZones = zonesAfterEdit(constraintZones, waypoints, remaining, { kind: "delete", index: j });
+    waypoints = remaining;
+  }
+  return { waypoints, rotTargets, constraintZones };
+}
+
+/** `waypoints` in place of the path's, as the store keeps them, with each
+ *  speed zone placed again on the legs it covered (zonesAfterEdit). */
+function reshaped(s: Pick<EditorState, "waypoints" | "constraintZones">, waypoints: Waypoint[], edit?: LegEdit) {
+  const next = quantizeDocument(waypoints, "waypoints");
+  return { waypoints: next, constraintZones: zonesAfterEdit(s.constraintZones, s.waypoints, next, edit) };
+}
+
 /** the aim point follows a moved saved pose or landmark. */
 export function followAimPose(targets: RotTarget[], pose: { id: string; x: number; y: number }): RotTarget[] {
   if (!targets.some((r) => r.kind === "aim" && r.poseId === pose.id)) return targets;
@@ -502,8 +527,11 @@ export function currentEditorPlanStamp(): string {
   const robot = useRobotStore.getState().config;
   const packs = usePackStore.getState();
   const origin = s.pathId ? useProjectStore.getState().paths[s.pathId]?.origin : undefined;
+  // the robot's limits follow the default path limits and the connected project's WPILib release
+  const settings = useSettingsStore.getState();
   const from = [s.waypoints, s.rotTargets, s.constraintZones, s.maxV, s.maxA, s.maxC, s.maxOmega, s.maxAlpha, s.endVel,
-    s.avoidZones, s.disableZones, s.enableZones, robot, packs, origin, useBindingsStore.getState().bindings.commands];
+    s.avoidZones, s.disableZones, s.enableZones, robot, packs, origin, useBindingsStore.getState().bindings.commands,
+    settings.maxV, settings.maxA, settings.maxC, settings.autoPathLimits, projectWpilibRelease()];
   if (from.length === stampedFrom.length && from.every((value, i) => Object.is(value, stampedFrom[i]))) return stamped;
   const pack = selectActivePack(packs);
   stamped = planStampOf({
@@ -579,6 +607,8 @@ interface EditorState extends Required<PathAvoidance> {
   _lastRecKey: string;
   _lastRecAt: number;
   _gesture: boolean;
+  /** the redo steps an open gesture's first edit cleared, which cancelGesture puts back; null until that edit. */
+  _gestureFuture: Snapshot[] | null;
   /** step the path back; nothing while `codeBlocked`. */
   undo: () => void;
   /** step the path forward; nothing while `codeBlocked`. */
@@ -633,7 +663,9 @@ interface EditorState extends Required<PathAvoidance> {
    * without one gets one in the editor's copy alone.
    */
   loadProject: (p: PathProject) => void;
-  saveProject: () => void;
+  saveProject: () => boolean;
+  externalPathVersion: number;
+  saveConflict: boolean;
   /** the live path as a PathProject (what saveProject would write), for code emission. */
   currentProject: () => PathProject | null;
   /** replace the live path from a parsed PathProject (the code editor). One undo step. */
@@ -701,9 +733,12 @@ const initial = {
   future: [] as Snapshot[],
   editKey: undefined as string | undefined,
   historyAction: null as EditorState["historyAction"],
+  externalPathVersion: 0,
+  saveConflict: false,
   _lastRecKey: "",
   _lastRecAt: 0,
   _gesture: false,
+  _gestureFuture: null as Snapshot[] | null,
 };
 
 export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "rotTargets", "constraintZones", "fieldLen", "fieldWid", "maxV", "maxA", "maxC", "maxOmega", "maxAlpha", "endVel", "avoidZones", "past", "future", "clipboard"], (set, get) => {
@@ -742,10 +777,18 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
   });
   const record = (key?: string) => {
     const s = get();
-    // inside an explicit gesture the first record wins and the rest are
-    // suppressed, so a drag of any duration is exactly one undo step. Outside
-    // one, rapid same-key edits still coalesce on a timer.
-    if (s._gesture || syncingLinks) return;
+    if (syncingLinks) return;
+    // inside an explicit gesture the first edit records the step and the rest
+    // are suppressed, so a drag of any duration is exactly one undo step and a
+    // gesture that edits nothing, such as a click that selects, records none
+    // and keeps the redo steps. Outside one, rapid same-key edits still
+    // coalesce on a timer.
+    if (s._gesture) {
+      if (s._gestureFuture !== null) return;
+      set({ editKey: undefined, historyAction: null, past: [...s.past, snap(s)].slice(-HISTORY_LIMIT), future: [],
+        _gestureFuture: s.future, _lastRecKey: "", _lastRecAt: Date.now() });
+      return;
+    }
     const now = Date.now();
     set({ editKey: key, historyAction: null });
     if (key && key === s._lastRecKey && now - s._lastRecAt < COALESCE_MS) {
@@ -773,7 +816,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
         state.waypoints = state.waypoints.map((waypoint) => followLinkedPose(waypoint, pose));
       }
     }
-    set({ ...state, ...resolvedPathLimits(state), maxOmega: state.maxOmega, maxAlpha: state.maxAlpha, hover: null, dirty: true, _lastRecKey: "", _lastRecAt: 0,
+    set({ ...state, ...storedPathLimits(state), maxOmega: state.maxOmega, maxAlpha: state.maxAlpha, hover: null, dirty: true, _lastRecKey: "", _lastRecAt: 0,
       ...(historyAction ? { historyAction: { kind: historyAction } } : {}),
       ...(sourceImport ? { fieldLen: sourceImport.fieldLen, fieldWid: sourceImport.fieldWid,
         plan: null, planStamp: null, planEpoch: get().planEpoch + 1, playing: false, cursorT: 0 } : {}),
@@ -789,7 +832,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
       waypoints: p.waypoints.map((w, i) => ({ ...w, id: w.id ?? s.waypoints[i]?.id ?? uid("wp") })),
       rotTargets: (p.rotTargets ?? []).map((r) => ({ ...r })),
       constraintZones: (p.constraintZones ?? []).map((z) => ({ ...z })),
-      ...resolvedPathLimits(p), maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits ?? false, endVel: p.endVel ?? 0,
+      ...storedPathLimits(p), maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits ?? false, endVel: p.endVel ?? 0,
       avoidZones: p.avoidZones ?? [], disableZones: p.disableZones ?? [], enableZones: p.enableZones ?? [],
       resetOdometry: p.resetOdometry ?? true,
     };
@@ -834,14 +877,16 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
   setSnapEnabled: (snapEnabled) => set({ snapEnabled }),
   setActiveGuides: (activeGuides) => set({ activeGuides }),
   /** open an atomic edit: one undo entry covers everything until endGesture. */
-  beginGesture: () => { record(); set({ _gesture: true }); },
-  endGesture: () => set({ _gesture: false, activeGuides: [] }),
+  beginGesture: () => set({ _gesture: true, _gestureFuture: null }),
+  endGesture: () => set({ _gesture: false, _gestureFuture: null, activeGuides: [] }),
   cancelGesture: () => {
     const s = get();
     if (!s._gesture) return;
+    const future = s._gestureFuture;
+    if (future === null) { set({ _gesture: false, activeGuides: [] }); return; }
     const start = s.past[s.past.length - 1];
-    set({ _gesture: false, activeGuides: [], past: start ? s.past.slice(0, -1) : s.past });
-    if (start) restore(start);
+    set({ _gesture: false, _gestureFuture: null, activeGuides: [], past: s.past.slice(0, -1), future });
+    restore(start);
   },
   /** move every selected waypoint by a field-space delta (keyboard nudge). */
   nudgeSelection: (dx, dy) => {
@@ -850,7 +895,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
     if (idx.length === 0) return;
     record(`nudge-${idx.join(",")}`);
     set((st) => ({
-      waypoints: st.waypoints.map((w, j) => (idx.includes(j) ? { ...w, x: w.x + dx, y: w.y + dy } : w)),
+      ...reshaped(st, st.waypoints.map((w, j) => (idx.includes(j) ? { ...w, x: w.x + dx, y: w.y + dy } : w))),
       dirty: true,
     }));
     syncLinks(Object.fromEntries(idx.flatMap((index) => {
@@ -871,7 +916,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
     const added = s.clipboard.map((w) => ({ ...w, id: uid("wp"), x: w.x + 0.5, y: w.y + 0.5, poseId: null }));
     const base = s.waypoints.length;
     set((st) => ({
-      waypoints: [...st.waypoints, ...added],
+      ...reshaped(st, [...st.waypoints, ...added]),
       selected: base,
       multi: added.slice(1).map((_, k) => base + 1 + k),
       selectedRot: null, selectedZone: null, selectedHook: null, selectedItem: null,
@@ -881,28 +926,17 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
   /** delete the anchor and every extra selection, high index first. */
   deleteSelection: () => {
     const s = get();
-    const idx = selectionIndices(s).slice().sort((a, b) => b - a);
+    const idx = selectionIndices(s);
     if (idx.length === 0) return;
     record();
-    set((st) => {
-      const waypoints = st.waypoints.filter((_, j) => !idx.includes(j));
-      // one deletion at a time, highest index first: a target's segment
-      // counts waypoints, so each deletion renumbers the legs after it.
-      let rotTargets = st.rotTargets;
-      let remaining = st.waypoints;
-      for (const j of idx) {
-        rotTargets = rotTargetsAfterDelete(rotTargets, remaining, j);
-        remaining = remaining.filter((_, k) => k !== j);
-      }
-      return { waypoints, rotTargets, selected: null, multi: [], dirty: true };
-    });
+    set((st) => ({ ...withoutWaypoints(st, idx), selected: null, multi: [], dirty: true }));
   },
   setPlanStamp: (planStamp) => set({ planStamp }),
   addWaypoint: (x, y, heading) => {
     record();
     set((s) => {
       const h: Heading = heading ?? (s.waypoints.length === 0 ? { fixedRad: 0 } : "any");
-      return { waypoints: [...s.waypoints, { id: uid("wp"), x, y, heading: h, inheritLimits: true }], dirty: true };
+      return { ...reshaped(s, [...s.waypoints, { id: uid("wp"), x, y, heading: h, inheritLimits: true }]), dirty: true };
     });
   },
   clearWaypoints: () => { record(); set({ waypoints: [], selected: null, plan: null, dirty: true }); },
@@ -932,7 +966,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
     if (mirrored === path) return;
     record();
     set({
-      waypoints: mirrored.waypoints,
+      ...reshaped(s, mirrored.waypoints),
       plan: null, planStamp: null, planEpoch: s.planEpoch + 1, playing: false, cursorT: 0,
       hover: null, activeGuides: [], dirty: true,
     });
@@ -945,15 +979,22 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
   moveWaypoint: (i, x, y) => {
     const w = get().waypoints[i];
     record(`move-${i}`);
-    set((s) => ({ waypoints: s.waypoints.map((w, j) => (j === i ? { ...w, x, y } : w)), dirty: true }));
+    set((s) => ({ ...reshaped(s, s.waypoints.map((w, j) => (j === i ? { ...w, x, y } : w))), dirty: true }));
     if (w?.poseId) syncLinks({ [w.poseId]: { x, y } });
   },
   deleteWaypoint: (i) => {
+    if (!Number.isInteger(i) || i < 0 || i >= get().waypoints.length) return;
     record();
     set((s) => {
-      const waypoints = s.waypoints.filter((_, j) => j !== i);
-      const selected = s.selected === i ? null : s.selected != null && s.selected > i ? s.selected - 1 : s.selected;
-      return { waypoints, selected, dirty: true };
+      const after = (index: number) => index === i ? null : index > i ? index - 1 : index;
+      const removed = withoutWaypoints(s, [i]);
+      const gone = s.waypoints[i].id;
+      return { ...removed, selected: s.selected == null ? null : after(s.selected),
+        multi: s.multi.flatMap((index) => { const next = after(index); return next == null ? [] : [next]; }),
+        selectedHook: s.selectedHook && after(s.selectedHook.index) != null ? { ...s.selectedHook, index: after(s.selectedHook.index)! } : null,
+        selectedRot: removed.rotTargets.some((r) => r.id === s.selectedRot) ? s.selectedRot : null,
+        selectedItem: s.selectedItem && "waypointId" in s.selectedItem && s.selectedItem.waypointId === gone ? null : s.selectedItem,
+        hover: null, dirty: true };
     });
   },
   loadProject: (p) => {
@@ -966,13 +1007,15 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
     }));
     set({
       pathId: p.id,
+      externalPathVersion: useProjectStore.getState().externalPathVersions[p.id] ?? 0,
+      saveConflict: false,
       waypoints,
       rotTargets: (p.rotTargets ?? []).map((r) => migrateRotTarget(r as unknown as Record<string, unknown>, waypoints)),
       constraintZones: (p.constraintZones ?? []).map((z) => ({ ...z })),
       selectedRot: null, selectedZone: null, selectedHook: null, selectedItem: null, tool: p.waypoints.length === 0 ? "waypoint" : "select",
       pathName: p.name, codeName: p.codeName, codeBlocked: false, codeInvalid: false,
       fieldLen: p.fieldLen, fieldWid: p.fieldWid,
-      ...resolvedPathLimits(p), maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits ?? false, endVel: p.endVel ?? 0,
+      ...storedPathLimits(p), maxOmega: p.maxOmega, maxAlpha: p.maxAlpha, robotLimits: p.robotLimits ?? false, endVel: p.endVel ?? 0,
       avoidZones: p.avoidZones ?? [], disableZones: p.disableZones ?? [], enableZones: p.enableZones ?? [],
       resetOdometry: p.resetOdometry ?? true,
       selected: null, plan: null, cursorT: 0, dirty: false, playing: false,
@@ -1049,8 +1092,13 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
   },
   saveProject: () => {
     const s = get();
-    if (!s.pathId) return;
-    useProjectStore.getState().updatePath(s.pathId, {
+    if (!s.pathId || !s.dirty) return true;
+    const projects = useProjectStore.getState();
+    if (s.externalPathVersion !== (projects.externalPathVersions[s.pathId] ?? 0)) {
+      set({ saveConflict: true });
+      return false;
+    }
+    projects.updatePath(s.pathId, {
       name: s.pathName,
       codeName: s.codeName,
       waypoints: s.waypoints.map((w) => ({ ...w })),
@@ -1061,7 +1109,8 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
       resetOdometry: s.resetOdometry,
       thumb: s.plan && s.planStamp === currentEditorPlanStamp() ? { samples: downsamplePlan(s.plan) } : null,
     });
-    set({ dirty: false });
+    set({ dirty: false, saveConflict: false });
+    return true;
   },
   setConstraints: (patch) => {
     record("constraints");
@@ -1069,7 +1118,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
   },
   useRobotLimits: () => {
     record();
-    set({ ...resolvedPathLimits({ ...get(), robotLimits: true }), maxOmega: undefined, maxAlpha: undefined, robotLimits: true, dirty: true });
+    set({ ...storedPathLimits({ ...get(), robotLimits: true }), maxOmega: undefined, maxAlpha: undefined, robotLimits: true, dirty: true });
   },
   setAvoidance: (patch) => {
     record();
@@ -1084,7 +1133,10 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
       patch = { ...patch, inheritLimits: false };
     }
     record(`update-${i}-${Object.keys(patch).sort().join(",")}`);
-    set((s) => ({ waypoints: s.waypoints.map((w, j) => (j === i ? { ...w, ...patch } : w)), dirty: true }));
+    set((s) => {
+      const waypoints = s.waypoints.map((w, j) => (j === i ? { ...w, ...patch } : w));
+      return { ...("x" in patch || "y" in patch ? reshaped(s, waypoints) : { waypoints }), dirty: true };
+    });
     const w = get().waypoints[i];
     if (w?.poseId && patch.poseId === undefined) {
       const values: Partial<PoseValues> = {};
@@ -1105,7 +1157,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
       ? s.waypoints.map((w) => followLinkedPose(w, { ...pose, headingRad })) : s.waypoints;
     const rotTargets = followAimPose(s.rotTargets, pose);
     if (waypoints === s.waypoints && rotTargets === s.rotTargets) return;
-    set({ waypoints, rotTargets, dirty: true });
+    set({ ...reshaped(s, waypoints), rotTargets, dirty: true });
   },
   clearPose: (poseId) => {
     const s = get();
@@ -1119,12 +1171,11 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
     set((s) => {
       const wp: Waypoint = { id: uid("wp"), x, y, heading: "any", inheritLimits: true };
       const waypoints = [...s.waypoints.slice(0, afterIndex + 1), wp, ...s.waypoints.slice(afterIndex + 1)];
-      // A rotation target refers to a leg by its endpoint's waypoint index.
-      // Increment indices past the split to keep those targets on their legs.
-      // Targets on the split leg stay on its first half.
-      const rotTargets = s.rotTargets.map((r) =>
-        r.segment > afterIndex + 1 ? { ...r, segment: r.segment + 1 } : r);
-      return { waypoints, rotTargets, selected: afterIndex + 1, multi: [], selectedRot: null, selectedZone: null, selectedHook: null, selectedItem: null, dirty: true };
+      // a marker refers to a leg by its end waypoint's index, and one on the
+      // split leg keeps its place on the route, on whichever half it falls.
+      const share = insertShare(s.waypoints, afterIndex, x, y);
+      const rotTargets = rotTargetsAfterInsert(s.rotTargets, afterIndex, share);
+      return { ...reshaped(s, waypoints, { kind: "insert", afterIndex, share }), rotTargets, selected: afterIndex + 1, multi: [], selectedRot: null, selectedZone: null, selectedHook: null, selectedItem: null, dirty: true };
     });
   },
   reorderWaypoint: (i, dir) => {
@@ -1142,7 +1193,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
       // the two legs swap with their waypoints.
       const rotTargets = s.rotTargets.map((r) =>
         r.segment === i ? { ...r, segment: j } : r.segment === j ? { ...r, segment: i } : r);
-      return { waypoints, rotTargets, selected, multi, selectedHook, hover, dirty: true };
+      return { ...reshaped(s, waypoints), rotTargets, selected, multi, selectedHook, hover, dirty: true };
     });
   },
   addRotTarget: (segment, at, rad) => {
@@ -1239,7 +1290,7 @@ export const useEditorStore = createQuantizedStore<EditorState>(["waypoints", "r
 function refreshDefaultLimits() {
   const state = useEditorStore.getState();
   if (!state.robotLimits) return;
-  const limits = resolvedPathLimits(state);
+  const limits = storedPathLimits(state);
   if (limits.maxV !== state.maxV || limits.maxA !== state.maxA || limits.maxC !== state.maxC) {
     useEditorStore.setState({ ...limits, dirty: true });
   }

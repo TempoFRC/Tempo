@@ -39,6 +39,23 @@ describe("anchored tracking", () => {
     expect(imports.start).toBeLessThanOrEqual(sorted.indexOf("import com.tempo.*;"));
   });
 
+  it("starts an imports block again, with or without anchors, when a formatter sorted its lines and removed an unused one", () => {
+    const sorted = FILE.replace(`${IMPORTS}import x.Y;\n`, "import com.tempo.*;\nimport x.Y;\n");
+    for (const slices of [tracked(), anchored(tracked())]) {
+      const { regions } = locatePlainSource(sorted, "java", slices);
+      const imports = regions.find((region) => region.id === "autos-imports")!;
+      expect(imports.start).toBe(imports.end);
+      expect(imports.start).toBeLessThanOrEqual(sorted.indexOf("import com.tempo.*;"));
+      expect(regions.find((region) => region.id === "autos")!.body).toBe(BLOCK);
+    }
+  });
+
+  it("does not start an imports block again when the file holds its text twice", () => {
+    const copied = moved.replace("class C {", `${IMPORTS}class C {`);
+    expect(() => locatePlainSource(copied, "java", tracked())).toThrow();
+    expect(() => locatePlainSource(copied, "java", anchored(tracked()))).toThrow(LostBlockError);
+  });
+
   it("puts an empty legacy declaration with the setup block", () => {
     const setup = "    Tempo.configure(this::getPose, this::resetPose, this::getSpeeds, this::drive, TEMPO_CONFIG, this);\n";
     const source = `class D {\n  D() {\n${setup}  }\n}\n`;

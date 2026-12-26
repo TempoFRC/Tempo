@@ -4,9 +4,8 @@ import type { Waypoint, RotTarget } from "../features/paths/pathEditorStore";
 import { headingTargets } from "../features/paths/rotationLocks";
 import { pathLimitsIssue } from "../features/paths/pathLimitIssues";
 import { biasTangent, waypointBias } from "../features/paths/bias";
-import { effectiveAngularLimits, resolvedPathLimits } from "../features/paths/pathLimits";
-import { useRobotStore } from "../features/robot/robotStore";
-import { configuredAngularLimits, type AngularLimits } from "../features/robot/angularLimits";
+import { effectiveAngularLimits, resolvedPathLimits, robotAngularLimits } from "../features/paths/pathLimits";
+import type { AngularLimits } from "../features/robot/angularLimits";
 
 export interface PlanInputs {
   waypoints: Waypoint[];
@@ -14,6 +13,8 @@ export interface PlanInputs {
   /** the path's own angular velocity limit, lowering the robot's. */
   maxOmega?: number;
   robotLimits?: boolean;
+  /** the speed the path finishes at where its last waypoint names none. */
+  endVel?: number;
   /** Robot-wide angular limits captured when a preview starts. */
   angularLimits?: AngularLimits;
   rotTargets?: RotTarget[];
@@ -48,7 +49,7 @@ export function buildPlanRequest(s: PlanInputs, samples = 240): PlanRequest {
 
   const h0 = s.waypoints[0]?.heading;
   const startHeadingRad = h0 && typeof h0 === "object" && "fixedRad" in h0 ? h0.fixedRad : 0;
-  const endVel = s.waypoints[s.waypoints.length - 1]?.endVel ?? 0;
+  const endVel = s.waypoints[s.waypoints.length - 1]?.endVel ?? s.endVel ?? 0;
 
   // Fixed end headings arrive at fraction 1; point aims arm at the leg start.
   const kfSeg: number[] = [], kfAt: number[] = [], kfAngle: number[] = [];
@@ -71,7 +72,7 @@ export function buildPlanRequest(s: PlanInputs, samples = 240): PlanRequest {
   }
 
   // the same limit the routed request sends: the robot's, lowered by the path's. A differential drive has none.
-  const angular = s.angularLimits ?? configuredAngularLimits(useRobotStore.getState().config);
+  const angular = s.angularLimits ?? robotAngularLimits();
   const maxOmega = s.drivetrain === 1 ? 0 : effectiveAngularLimits(resolvedPathLimits(s, angular), angular).maxOmega;
 
   return {

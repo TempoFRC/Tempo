@@ -1,14 +1,9 @@
 # Wrapper policy
 
-Tempo has one Rust core. Java, Python and C++ expose robot authoring and runtime
-bindings through its C ABI. Wasm exposes planning and game-pack preview
-operations by linking the same Rust crate. Design robot APIs in Java first,
-then carry the semantics into each supported binding using its language's idioms.
-Document platform-specific differences such as Java's boot warm-up for the JVM's
-class loading and JIT and wasm's browser-facing preview API.
-
-Equivalent routines must preserve planning and command behavior across bindings,
-but signatures, object ownership and scheduler setup can differ.
+Java, Python and C++ call the Rust core through its C ABI. Wasm links the
+same crate for planning and game-pack previews. Preserve planning and
+command behavior across the robot bindings, and document platform-specific
+work such as Java's JVM class loading and JIT warm-up.
 
 ## Java is the spec
 
@@ -282,11 +277,15 @@ Registering an auto under another name after a chooser lists it, or turning
 auto-registration off while a chooser lists a
 self-registered auto, throws, because a stock chooser cannot drop an option.
 
-`chooser(...)` returns the season's stock chooser of `Auto` (`SendableChooser`, or alpha-7's
-`Selectable` through the `java-wpilib2027-alpha7` overlay, Python's `_wpi_compat` adapter and
-C++'s `WpiCompat.h`), with no default unless one is given, and adds autos registered later to
-every chooser whose filter accepts them. The pick Tempo pre-plans comes from the newest chooser,
-the chooser whose `onChange` fired last, or a `prePlan(supplier)`. While disabled, the pick's
+`chooser(...)` returns the season's stock chooser of `Auto`: `SendableChooser`
+on 2026 and 2027 alpha-6, `Selectable` from alpha-7 (Java's
+`java-wpilib2027-alpha7` and `-beta1` overlays, Python's `_wpi_compat` and C++'s
+`WpiCompat.h`). It has no default unless given one. A later registration
+adds an option to each chooser whose filter accepts it. `populate(...)`
+adds commands to an existing chooser without changing its default.
+
+Tempo pre-plans the pick from the newest chooser, the chooser whose
+`onChange` fired last, or a `prePlan(supplier)`. While disabled, the pick's
 warm-up warms the root its `start()` runs, from the loop that runs that root: `Tempo.update()`
 for a drivetrain bound without a subsystem, the scheduler's loop-start hook otherwise. A Setlist
 keeps one scheduled root, which `start()` and `schedule()` share, and one root `Tempo.update()`
@@ -319,7 +318,8 @@ Configuration resolves an explicit config pack, then an installed pack, then
 `tempo/game.toml` under the language's deploy directory, then the bundled default
 for the artifact's WPILib year. Named bundled selections have stable identities:
 Java/Python `GamePacks.REBUILT_2026`, C++ `GamePacks::kRebuilt2026`. A config's
-`gamePack(...)` (`game_pack` in Python and C++) accepts those enum values directly. The registry, build-time defaults, ownership,
+`withGamePack(...)` (`with_game_pack(...)` in Python and C++) accepts those enum
+values directly. The registry, build-time defaults, ownership,
 discovery errors and shared selection fixture are documented in
 [game-packs.md](game-packs.md).
 
@@ -328,13 +328,16 @@ discovery errors and shared selection fixture are documented in
 Warm-up builds route runtimes and plans while the robot is disabled. It also
 bakes planning keys and starts background corner expansion for keys whose first
 build found no route. The auto's first tick cancels any remaining corner bakes.
-Warm the selected command on every disabled loop:
+Tempo tracks the selection for `chooser()` and `populate(...)` by default.
+For a command chooser filled by hand, warm the selection on each disabled loop:
 
 | Binding | Warmable commands | Disabled-loop call |
 |---|---|---|
 | Java | `TempoCommand`, and the command `Setlist.command()` and `Composer.command()` return (`Warmable`) | `if (selected instanceof Warmable w) w.warmup();` |
 | Python | `TempoCommand`, and the command `Setlist.command()` returns | `selected.warmup()` when the selection has one |
 | C++ | `tempo::TempoCommand`, and the command `tempo::wpi::Setlist::command()` returns (`tempo::wpi::Warmable`) | `tempo::wpi::warmup(chooser.GetSelected())` |
+
+### Odometry resets and the first plan
 
 A route command that resets odometry calls the pose setter with the runtime
 start pose as its run starts, then tells the runtime so (Java
@@ -414,6 +417,8 @@ the route. The live-start case uses `tempo_auto_warm_later_legs_v1` (see
 rules). The helper retries requests for up to one second while a worker resolves
 junctions. Later disabled-loop calls retry any that remain.
 
+### Setlist roots and command decorators
+
 A Setlist root compiles its command tree as it is constructed, and the next
 run's tree as each run ends, so an initialize compiles nothing. A tree that
 cannot be compiled then is compiled by the next warm-up or initialize. The
@@ -440,6 +445,8 @@ print one line, the same in each: `[Tempo] auto '<name>' has no Tempo warm-up:
 a decorated Setlist command or a command Tempo did not build`. The no-auto
 choice (Java's "None" default, an empty selection in C++ and Python) prints
 nothing.
+
+### Warm-up progress and diagnostics
 
 `WarmProgress` reports requested plans, completed plans, and readiness. Read it
 with Java `Warmable.warmProgress()`, Python `warm_progress()`, or C++
@@ -484,6 +491,8 @@ the warmed one was not taken. Java `RouteCommand.planSource()` (and the
 each hold and `tests/fixtures/api/firstPlanSource.json` checks, with the cases
 each binding drives. The answer is empty until the first leg starts driving
 and is kept after the run ends.
+
+### Selection changes and plan lifetime
 
 Each binding tracks warmed commands in a registry: Java `WarmSelection`, Python
 `_warm_selection`, and the C++ core's warm-selection registry. The registry advances an
@@ -543,6 +552,8 @@ is made, so the schedule compiles nothing. Beside `Tempo.update()` the
 scheduled root is made by the first `schedule()`, because making it composes
 the auto's commands into WPILib groups, and a robot that starts its autos with
 `start()` never asked for them.
+
+### Building routes on helper threads
 
 A route command builds its runtime and eligible first plan on a helper thread
 (`RouteBuild`). The calling loop captures the config and game pack in
@@ -623,6 +634,8 @@ urgent helper build that runtime. Replay mode builds on the loop and waits for
 plans so tests repeat tick for tick. Cancellation or early destruction prevents
 queued builds from running. An active helper closes its result on its own thread.
 
+### Reusing a runtime at startup
+
 A start adopts a runtime built ahead of it only for the live alliance, on the
 same game pack, from the same route under the same configuration. Packs are
 compared by identity, and a pack records the TOML it was loaded from. Configure
@@ -700,6 +713,8 @@ Setlists and routes it drives and a route the Setlists its hooks run. The
 console lines a step's freeze prints wait for robot code's first use of what
 printed them. A step compares no autos named alike. Only
 the loop that runs the pick's start root warms or freezes it.
+
+### Preparing the first selection in each binding
 
 Java readies a pick's first pre-plan off the loop on a robot's planning mode
 (`AutoRegistry.readyingOffLoop`). The loop after the first that finds the
@@ -1268,6 +1283,8 @@ means no incoming transition. Editor code generation,
 source import, the passing-speed control and preview lowering use the same
 full-speed default. An omitted wasm preview speed cap already permits full speed.
 
+### Radii, outlines and pose conversions
+
 Robot radii (a footprint's circumradius, the swerve module radius, the extension sweep
 a replanner hands the core), footprint outlines (circle, hexagon, rounded corners), aim
 headings and `Pose.facing` come from the core's correctly rounded `tempo_math_hypot_v1`,
@@ -1334,6 +1351,8 @@ Setlist join compares wrapped headings, so neither changes either. One value sho
 difference. On the unmirrored alliance a C++ route's runtime start pose carries the start
 heading as written, where Java and Python carry it wrapped.
 
+### When a Setlist needs a connecting drive
+
 Setlist joins are decided on the robot, identically in every binding
 (`java/src/main/java/com/tempo/wpi/Setlist.java`, `python/tempo/wpi/setlist.py`,
 `cpp/src/Setlist.cpp` and the C++ adapter). Every route leaf, nested Setlists and
@@ -1378,11 +1397,11 @@ writes back the one leg the binding keeps. Its runtime is built from that
 route handle and the same config handle, so a join serializes nothing. A
 connector carrying a run's whole-run commands writes its merged leg as an
 authored route, as any route is written. It runs as a `FORCE_NO_RESET` occurrence inside
-the route step, so group requirements and cancellation are the route's. A
-connector that cannot plan is reported as the drive to the next route's start. One that
-cannot be built is reported and skipped, and the route runs from the live
-pose. Mixing mirroring and never-flipping frames anywhere in the tree fails at
-freeze in every binding.
+the route step, so the route owns its requirements and cancellation.
+If the connector can't be built ahead of time, the binding retries at the
+join from the live pose. A failure there [fails the run](#whole-run-commands-and-failure),
+including when no route can be planned. Mixing mirroring and never-flipping
+frames anywhere in the tree fails at freeze in every binding.
 
 ### Setlist joins that flow
 
@@ -1572,19 +1591,27 @@ every leg and after the last. A run with whole-run commands also builds its
 connecting drive with their footprint. That is inference over the connector's one leg with
 `runBefore` before it and `run` during it (`runAfter` cannot change that leg). A run
 without them builds the connector as a plain one.
-Whole-run commands run in the route step itself: `runBefore` before its connecting
-drive, `run` while the connector and route drive, `endWhen` and `giveUpAfter` checked each loop before the drive
-runs, then `runAfter`, unless the whole-run give-up time ran out or the route's last leg
-failed (`tempo_auto_failed_segments_v1`). A connecting drive that fails also fails the run
-(`failJoin`, `_fail_join`, `fail_join`): its one leg failed, its runtime could not be built
-twice, or the drive could not be built at the join, which prints `[Tempo] the drive to the
-next route's start could not be built ({reason}); the run fails`. The step commands zero,
-clears the join flow, starts the whole-run `runOnFailure`, discards the route's runtime
-without driving it and skips `runAfter`, as the give-up time does. A connecting drive built
-ahead of the join that cannot be built prints nothing, since the join builds it again from
-the live pose. The `connectingDriveEndings` table of `routeJoins.json` holds the endings and
-every binding's `SetlistRunTest` runs them. A loop of the step that throws, from the run's `endWhen`, a
-`run` predicate or anything else it runs, ends the step before the error leaves it.
+
+### Whole-run commands and failure
+
+The route step starts `runBefore` before the connecting drive and keeps
+`run` active through the connector and the route. It checks `endWhen` and
+`giveUpAfter` before driving each loop. A timeout, failed connector, failed
+build or start, tick fault or failed last leg (`tempo_auto_failed_segments_v1`)
+suppresses `runAfter`. A last waypoint that's only missed still runs it.
+
+A connecting drive fails the run (`failJoin`, `_fail_join`, `fail_join`) if
+its leg fails, its runtime fails to build twice or the drive can't be built
+at the join. The last case prints `[Tempo] the drive to the
+next route's start could not be built ({reason}); the run fails`. The step
+commands zero, clears the join flow, starts the whole-run `runOnFailure`
+and discards the route's runtime without driving it. A failed build ahead
+of the join is silent because the binding retries from the live pose.
+See [the shared table](sequencing.md#the-shared-table) for the
+`connectingDriveEndings` cases each binding tests in `routeJoins.json`.
+
+If a step throws during a loop, including in `endWhen` or a `run` predicate,
+the step ends before the error leaves it.
 The route or connecting drive commands zero and releases its runtime, and the whole-run
 commands end, in every binding. They register with the `AutoRun` while the step runs, so
 route hooks, steps and recoveries take over from them and they from those by the
@@ -1664,7 +1691,7 @@ that affects planning.
 Canonical core sources accept `Object` commands and requirements and
 `Supplier<?>` factories. `internal.commands` owns the neutral lifecycle,
 `internal.cmd2` contains the v2 scheduler and composition adapter, and
-`internal.cmd3` exists only in the alpha-7 overlay. Classpath probing discovers
+`internal.cmd3` exists only in the alpha-7 overlay, which alpha-8 and beta 1 also apply. Classpath probing discovers
 the available adapters. Commands and drivetrain
 requirements select one without loading the other, but mixed v2 and v3 inputs
 fail with both framework names. Freeze validates commands and
@@ -1675,7 +1702,7 @@ execution, with the declared-requirement and drivetrain rules enforced.
 alpha-6 methods return v2 `Command`, preserving direct decoration and
 composition. Alpha-7 methods return generic command results, which need a
 target type before framework member access. The public `TempoCommand` is a
-thin v2 command facade on 2026 and alpha-6 and a neutral facade on alpha-7 and alpha-8.
+thin v2 command facade on 2026 and alpha-6 and a neutral facade from alpha-7.
 All route execution is in the canonical `RouteCommand`.
 
 `Tempo.coroutine(CoroutineBody<C>, Object...)` supplies a neutral payload

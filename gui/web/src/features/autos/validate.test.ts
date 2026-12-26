@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildNamedCommandLookup } from "../bindings/commandLookup";
 import { buildSensorLookup } from "../bindings/sensorLookup";
+import { buildEffectMap } from "../bindings/extensionResolve";
 import {
   NONE_YET,
   summarizeSetlistRoute,
@@ -8,10 +9,10 @@ import {
 } from "./routeSummary";
 import { countIssues, validateAuto, type ValidateCtx } from "./validate";
 import { DEFAULT_ROBOT, type NamedCommand, type RobotConfig } from "../robot/robotStore";
-import type { SetlistNode } from "./tree";
+import type { RunStep, SetlistNode } from "./tree";
 import { migrateAuto, type AutoProject, type PathProject } from "../../workspace/projectStore";
 import { buildAutoCodegenIr } from "../../code/autoIr";
-import { exportBlockers } from "../../code/exportIssues";
+import { blocksLanguage, exportBlockers } from "../../code/exportIssues";
 import { AUTO_LOOKUP, COMMANDS, DEPOT_RUN } from "../../code/testFixtures";
 
 const seq = (id: string, ...children: SetlistNode[]): SetlistNode =>
@@ -132,6 +133,30 @@ describe("a driven path's own checks", () => {
 
   it("leaves the checks to export when no path lookup is given", () => {
     expect(validateAuto(seq("root", composer("drive", "run")), context({ composerRoute: drives, sensors }))).toEqual([]);
+  });
+
+  it("refuses a drive of a path with only its start waypoint, which every binding refuses as the route is built", () => {
+    const lone: PathProject = { ...run({}), waypoints: [DEPOT_RUN.waypoints[0]] };
+    const issues = validateAuto(seq("root", composer("drive", "run")), context({
+      composerRoute: (id) => id === "run" ? route("run", [1.55, 6.7, 0], [1.55, 6.7, 0]) : undefined,
+      composerPath: (id) => id === "run" ? lone : undefined, sensors,
+    }));
+    expect(issues).toStrictEqual([{ nodeId: "drive", code: "path_without_legs",
+      message: "Intake Run has only a start waypoint. Add a waypoint to drive to, or pick a different path." }]);
+    expect(exportBlockers(issues)).toEqual(issues);
+  });
+
+  it("names a path with no waypoints, here and in a nested auto, where a path that is gone keeps its own message", () => {
+    const blank: PathProject = { ...run({}), name: "Not started", waypoints: [] };
+    const inner = seq("inner-root", composer("inner-drive", "run"));
+    const ctx = context({ composerRoute: () => undefined, composerPath: (id) => id === "run" ? blank : undefined, sensors,
+      setlistRoot: (id) => id === "inner" ? inner : undefined, setlistName: () => "Pickup" });
+    const named = "Not started has no waypoints. Add waypoints to it or pick a different path.";
+    expect(validateAuto(seq("root", composer("drive", "run")), ctx)).toEqual([expect.objectContaining({ nodeId: "drive", code: "missing_composer", message: named })]);
+    expect(validateAuto(seq("root", nested("run-inner", "inner")), ctx)).toEqual([expect.objectContaining({ nodeId: "run-inner", code: "missing_composer",
+      message: `Pickup: ${named}` })]);
+    expect(validateAuto(seq("root", composer("drive", "gone")), ctx)).toEqual([expect.objectContaining({ code: "missing_composer",
+      message: "This step points to a path that no longer exists or has no waypoints. Pick a different path or delete the step." })]);
   });
 });
 
@@ -523,6 +548,24 @@ describe("typed Setlist validation", () => {
     expect(buildAutoCodegenIr(project([together]), AUTO_LOOKUP).ok).toBe(true);
   });
 
+  it("blocks a Check side of empty groups, which export writes as a Setlist with no steps", () => {
+    const groupMessage = "'Sequence' has no steps. Add a step to the group, or remove the group.";
+    const sensors = buildSensorLookup([{ id: "note", label: "Has note", codeRefs: { java: "hasNote", python: "has_note", cpp: "hasNote" } }]);
+    const check = (yes: SetlistNode, no: SetlistNode | null): SetlistNode =>
+      ({ kind: "check", id: "k", condition: { kind: "sensor", sensorId: "note" }, yes: yes as never, no: no as never });
+    // adding a group to a side makes the side a group that holds it.
+    const side = seq("side", seq("empty"));
+    expect(validateAuto(seq("root", wait("w"), check(wait("y"), side)), context({ sensors }))).toStrictEqual([
+      { nodeId: "empty", code: "empty_group", message: groupMessage }]);
+    expect(validateAuto(seq("root", wait("w"), check(seq("bare"), null)), context({ sensors }))).toStrictEqual([
+      { nodeId: "bare", code: "empty_group", message: groupMessage }]);
+    expect(validateAuto(seq("root", wait("w"), check(wait("y"), seq("side", seq("full", wait("z"))))), context({ sensors }))).toEqual([]);
+    const project: AutoProject = { id: "host", name: "Host", createdAt: 0, updatedAt: 0, startPose: null, resetOdometry: true,
+      root: { kind: "group", id: "root", type: "sequence", children: [wait("w"), check(wait("y"), side)] } };
+    // the code still renders, so the side's steps can be typed into it.
+    expect(buildAutoCodegenIr(project, { ...AUTO_LOOKUP, sensors }).ok).toBe(true);
+  });
+
   it("checks a mixed group as export writes it and still needs two steps in every concurrent group", () => {
     const mixed: SetlistNode = { kind: "group", id: "mixed", type: "deadline", children: [composer("leader", DEPOT_RUN.id), wait("pause")] };
     const lone: SetlistNode = { kind: "group", id: "lone", type: "race", children: [wait("only")] };
@@ -542,6 +585,156 @@ describe("typed Setlist validation", () => {
       message: "'Race' needs at least two steps. Add a step to the group, or remove the group.",
     }]);
     expect(buildAutoCodegenIr(project(lone), AUTO_LOOKUP).ok).toBe(false);
+  });
+});
+
+describe("a drive's own command that changes the footprint", () => {
+  const extend = { kind: "set" as const, target: { inline: { frontM: 0.4, backM: 0, leftM: 0, rightM: 0 } } };
+  const config = structuredClone(DEFAULT_ROBOT) as RobotConfig;
+  // code binds a field's footprint (Tempo.commands().bind); a Java or Python method makes a new command at each use.
+  config.commands = [named("safe", "none"), { ...named("deploy", "none"), label: "Deploy", effect: extend },
+    { ...named("later", "none"), label: "Later", effect: extend, codeRefs: { java: "later()", python: "later()", cpp: "makeLater" } }];
+  const two: PathProject = { ...structuredClone(DEPOT_RUN), id: "p", name: "Pickup", waypoints: DEPOT_RUN.waypoints.map((waypoint, index) => ({ ...waypoint, id: `w${index}` })) };
+  const ctx = (over: Partial<ValidateCtx> = {}) => context({ namedCommands: buildNamedCommandLookup(config), effects: buildEffectMap(config.commands ?? [], []),
+    composerRoute: (id) => id === "p" ? route("p", [1.55, 6.7, 0], [4.7, 5.05, -0.7]) : undefined, composerPath: (id) => id === "p" ? two : undefined, ...over });
+  const notes = (...commands: NonNullable<RunStep["commands"]>) => validateAuto(seq("root", { kind: "composer", id: "d", composerId: "p", commands }), ctx())
+    .filter((issue) => issue.code === "run_footprint_not_exported").map((issue) => issue.runCommand);
+
+  it("notes nothing where code binds the command's footprint, in every language", () => {
+    for (const language of ["java", "python", "cpp"] as const) {
+      expect(validateAuto(seq("root", { kind: "composer", id: "d", composerId: "p", commands: [{ id: "c", phase: "before", commandId: "deploy" }] }),
+        ctx({ language }))).toEqual([]);
+    }
+    // C++ passes every command by a handle robot code holds, a method's too.
+    expect(validateAuto(seq("root", { kind: "composer", id: "d", composerId: "p", commands: [{ id: "c", phase: "before", commandId: "later" }] }),
+      ctx({ language: "cpp" }))).toEqual([]);
+  });
+
+  it("notes, without stopping export, a footprint code names by a method, which can't be bound", () => {
+    const drive: SetlistNode = { kind: "composer", id: "d", composerId: "p", commands: [
+      { id: "safe-run", phase: "during", commandId: "safe" }, { id: "later-run", phase: "before", commandId: "later" },
+      { id: "later-fail", phase: "onFailure", commandId: "later" }] };
+    const issues = validateAuto(seq("root", drive), ctx());
+    expect(issues).toStrictEqual([{ nodeId: "d", code: "run_footprint_not_exported", notice: true, language: "java", path: "nodes.d.commands.later-run", runCommand: "later-run",
+      message: "The robot plans this drive without the footprint Later gives it, which the preview plans with: Java code names Later by a method, which makes a new command at each use, and a footprint is bound to one command. Name it by a field in Commands to export the footprint." }]);
+    expect(exportBlockers(issues)).toEqual([]);
+    const to: SetlistNode = { kind: "to", id: "t", x: 3, y: 3, commands: [{ id: "later-at", phase: "at", at: { kind: "matchTime", seconds: 2 }, commandId: "later" }] };
+    expect(validateAuto(seq("root", to), ctx({ language: "python" })).map((issue) => [issue.code, issue.notice, issue.runCommand]))
+      .toEqual([["run_footprint_not_exported", true, "later-at"]]);
+  });
+
+  it("notes a method's footprint the connecting drive plans with, where the path's legs carry it already", () => {
+    const extended: PathProject = { ...two, waypoints: two.waypoints.map((waypoint, index) => index === 1
+      ? { ...waypoint, events: [{ id: "e", name: "Deploy", phase: "before" as const }] } : waypoint) };
+    const drive = (commands: NonNullable<RunStep["commands"]>) => validateAuto(seq("root", { kind: "composer", id: "d", composerId: "p", commands }),
+      ctx({ composerPath: (id) => id === "p" ? extended : undefined })).filter((issue) => issue.code === "run_footprint_not_exported").map((issue) => issue.runCommand);
+    expect(drive([{ id: "whole", phase: "before", commandId: "later" }])).toEqual(["whole"]);
+    // a leg's Before is no part of the connecting drive.
+    expect(drive([{ id: "leg", leg: "w1", phase: "before", commandId: "later" }])).toEqual([]);
+  });
+
+  it("notes only a command whose footprint the preview plans the drive's legs with", () => {
+    // the whole drive's After runs once the last leg is planned, so the preview and the robot plan the same legs.
+    expect(notes({ id: "after", phase: "after", commandId: "later" })).toEqual([]);
+    expect(notes({ id: "last", leg: "w2", phase: "after", commandId: "later" })).toEqual([]);
+    // After at a waypoint before the last carries into the legs after it.
+    expect(notes({ id: "first", leg: "w1", phase: "after", commandId: "later" })).toEqual(["first"]);
+    expect(notes({ id: "before", phase: "before", commandId: "later" })).toEqual(["before"]);
+    expect(notes({ id: "leg", leg: "w2", phase: "before", commandId: "later" })).toEqual(["leg"]);
+    expect(notes({ id: "window", phase: "during", commandId: "later", from: 0.2, to: 0.6 })).toEqual(["window"]);
+    expect(notes({ id: "at", leg: "w1", phase: "at", at: { kind: "progress", fraction: 0.5 }, commandId: "later" })).toEqual(["at"]);
+    // a path whose own command gives its legs the same footprint leaves a run's command nothing to change.
+    const extended: PathProject = { ...two, waypoints: two.waypoints.map((waypoint, index) => index === 1
+      ? { ...waypoint, events: [{ id: "e", name: "Deploy", phase: "before" as const }] } : waypoint) };
+    expect(validateAuto(seq("root", { kind: "composer", id: "d", composerId: "p", commands: [{ id: "leg", leg: "w2", phase: "before", commandId: "later" }] }),
+      ctx({ composerPath: (id) => id === "p" ? extended : undefined })).filter((issue) => issue.code === "run_footprint_not_exported")).toEqual([]);
+  });
+});
+
+describe("a drive's own footprint on a command object another footprint names", () => {
+  const command = (id: string, label: string, effect: object, java: string) =>
+    ({ ...named(id, "none"), label, effect, codeRefs: { java, python: java, cpp: `make${label}` } }) as NamedCommand;
+  const run = (config: RobotConfig, language: ValidateCtx["language"]) => validateAuto(seq("root", { kind: "composer", id: "d", composerId: "p", commands: [
+    { id: "c", phase: "before", commandId: "deploy" }, { id: "s", leg: "w1", phase: "after", commandId: "stow" }] }), context({
+    language, namedCommands: buildNamedCommandLookup(config), effects: buildEffectMap(config.commands ?? [], []),
+    composerRoute: (id) => id === "p" ? route("p", [1.55, 6.7, 0], [4.7, 5.05, -0.7]) : undefined,
+    composerPath: (id) => id === "p" ? { ...structuredClone(DEPOT_RUN), id: "p", waypoints: DEPOT_RUN.waypoints.map((waypoint, index) => ({ ...waypoint, id: `w${index}` })) } : undefined,
+  }));
+  const set = { kind: "set", target: { inline: { frontM: 0.5, backM: 0, leftM: 0, rightM: 0 } } };
+
+  it("blocks that language's export, naming both, as robot code keeps one footprint per command", () => {
+    const config = structuredClone(DEFAULT_ROBOT) as RobotConfig;
+    config.commands = [command("deploy", "Deploy", set, "arm"), command("stow", "Stow", { kind: "clear" }, "arm")];
+    const issues = run(config, "java");
+    expect(issues).toStrictEqual([{ nodeId: "d", code: "shared_footprint_object", language: "java", path: "nodes.d.commands.c", runCommand: "c",
+      message: "Deploy and Stow are both arm in Java code but have different footprints, and robot code keeps one footprint per command. Give them different commands in Commands, or the same footprint." }]);
+    expect(issues.filter((issue) => blocksLanguage(issue, "java"))).toEqual(issues);
+    expect(run(config, "python").map((issue) => issue.code)).toEqual(["shared_footprint_object"]);
+    // C++ passes each Library command by a handle of its own.
+    expect(run(config, "cpp")).toEqual([]);
+  });
+
+  it("is free where the commands are apart or the footprints the same", () => {
+    const apart = structuredClone(DEFAULT_ROBOT) as RobotConfig;
+    apart.commands = [command("deploy", "Deploy", set, "deploy"), command("stow", "Stow", { kind: "clear" }, "stow")];
+    expect(run(apart, "java")).toEqual([]);
+    const same = structuredClone(DEFAULT_ROBOT) as RobotConfig;
+    same.commands = [command("deploy", "Deploy", set, "arm"), command("stow", "Stow", set, "arm")];
+    expect(run(same, "java")).toEqual([]);
+  });
+});
+
+describe("an auto's name", () => {
+  const autos = (...entries: [string, string, SetlistNode, string?][]) =>
+    entries.map(([id, name, root, folder]) => ({ id, name, root: root as AutoProject["root"], ...(folder ? { folder } : {}) }));
+  const waits = (id: string, seconds = 1) => seq(`${id}-root`, wait(`${id}-wait`, seconds));
+
+  it("blocks export when another auto of the name runs differently while autos register by name, naming each by folder", () => {
+    const issues = validateAuto(waits("host"), context({ registeredAutos: autos(["host", "Score", waits("host"), "Left"],
+      ["other", "Score", waits("other", 2), "Right"], ["third", "Shoot", waits("third")]) }));
+    expect(issues).toStrictEqual([{ nodeId: "host-root", code: "duplicate_auto_name",
+      message: 'Two autos are named "Score" (Left/Score, Right/Score), and the auto chooser on the robot takes one auto per name. Rename one of them.' }]);
+    expect(exportBlockers(issues)).toEqual(issues);
+    expect(validateAuto(waits("host"), context({ registeredAutos: autos(["host", "Score", waits("host")], ["b", "Score", waits("b")],
+      ["c", "Score", waits("c", 3)]) }))[0].message)
+      .toBe('3 autos are named "Score", and the auto chooser on the robot takes one auto per name. Rename all but one.');
+  });
+
+  it("notes another auto of the name with the same steps without stopping export, as every registry keeps one of them", () => {
+    const issues = validateAuto(waits("host"), context({ registeredAutos: autos(["host", "Score", waits("host")], ["copy", "Score", waits("copy")]) }));
+    expect(issues).toStrictEqual([{ nodeId: "host-root", code: "duplicate_auto_name", notice: true,
+      message: 'Two autos are named "Score" with the same steps, so the auto chooser on the robot lists the name once.' }]);
+    expect(exportBlockers(issues)).toEqual([]);
+  });
+
+  it("takes autos of one name to differ where code makes a command or a check anew at each use", () => {
+    const config = structuredClone(DEFAULT_ROBOT) as RobotConfig;
+    config.commands = [{ id: "field", label: "Field", effect: { kind: "none" }, driveOwnership: "none", codeRefs: { java: "intake", python: "intake", cpp: "MakeIntake" } },
+      { id: "method", label: "Method", effect: { kind: "none" }, driveOwnership: "none", codeRefs: { java: "intake()", python: "intake()", cpp: "MakeIntake2" } }];
+    const sensors = buildSensorLookup([{ id: "ready", label: "Ready", codeRefs: { java: "ready()", python: "ready", cpp: "ready" } }]);
+    const runs = (id: string, ...children: SetlistNode[]) => seq(`${id}-root`, ...children.map((child) => ({ ...child, id: `${id}-${child.id}` })));
+    const twice = (language: ValidateCtx["language"], ...children: SetlistNode[]) => validateAuto(runs("host", ...children), context({
+      language, namedCommands: buildNamedCommandLookup(config), sensors,
+      registeredAutos: autos(["host", "Score", runs("host", ...children)], ["copy", "Score", runs("copy", ...children)]) }))
+      .filter((issue) => issue.code === "duplicate_auto_name").map((issue) => issue.notice === true);
+    // Java and Python pass a field in once; a method makes a new command at each call.
+    expect(twice("java", commandNode("a", "field"))).toEqual([true]);
+    expect(twice("python", commandNode("a", "field"))).toEqual([true]);
+    expect(twice("java", commandNode("a", "method"))).toEqual([false]);
+    expect(twice("python", commandNode("a", "method"))).toEqual([false]);
+    // Java wraps a method check in a new lambda at each use; Python passes the check itself.
+    const check: SetlistNode = { kind: "check", id: "k", condition: { kind: "sensor", sensorId: "ready" }, yes: wait("y") as never, no: null };
+    expect(twice("java", check)).toEqual([false]);
+    expect(twice("python", check)).toEqual([true]);
+    // C++ autos with a command or a check are taken to differ; one of waits alone runs the same.
+    expect(twice("cpp", commandNode("a", "field"))).toEqual([false]);
+    expect(twice("cpp", check)).toEqual([false]);
+    expect(twice("cpp", wait("w"))).toEqual([true]);
+  });
+
+  it("is free while it is the only one, and while autos stay out of the chooser", () => {
+    expect(validateAuto(waits("host"), context({ registeredAutos: autos(["host", "Score", waits("host")], ["other", "Score 2", waits("other", 2)]) }))).toEqual([]);
+    expect(validateAuto(waits("host"), context())).toEqual([]);
   });
 });
 

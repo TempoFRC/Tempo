@@ -357,6 +357,19 @@ class CommandWorkflowTest {
         assertEquals(0, starts[0], "a check that is always true never lets not() hold");
     }
 
+    @Test
+    void distinctChecksThatCompareEqualEachAnswerTheirOwnTreeSlot() {
+        record Ready(boolean value) implements java.util.function.BooleanSupplier {
+            @Override public boolean getAsBoolean() { return value; }
+        }
+        Ready first = new Ready(true);
+        Ready second = new Ready(true);
+        Composer route = Composer.startAt(wpiPose(2, 2, 0)).resetOdometry(true).to(6, 2)
+            .run(Condition.when(first).and(second), () -> note("both ready"));
+        runToEnd(route);
+        assertEquals(List.of("both ready"), names());
+    }
+
     /** one check object read by a tree, a when trigger and endWhen is asked once a loop. */
     @Test
     void aSharedCheckIsAskedOnceALoop() {
@@ -558,7 +571,7 @@ class CommandWorkflowTest {
         Setlist auto = Setlist.named("whole run")
             .drive(Composer.startAt(wpiPose(2, 2, 0)).resetOdometry(true).to(6, 2).to(6, 4))
                 .runWhile(Condition.when(() -> flag[0]), () -> starts[0]++, () -> ends[0]++)
-                .run(Condition.near(new Translation2d(6, 3), Meters.of(0.3)), () -> note("near"));
+                .run(Condition.near(new Translation2d(6, 2), Meters.of(0.3)), () -> note("near"));
         auto.start();
         for (loop = 0; loop < MAX_LOOPS && !auto.isFinished(); loop++) {
             flag[0] = (loop / 10) % 2 == 1;

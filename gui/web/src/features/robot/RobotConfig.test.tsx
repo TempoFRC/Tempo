@@ -11,6 +11,8 @@ import { WHEEL_TREADS, WHEEL_TREAD_HINT } from "./wheelTreads";
 import { deriveConstraints } from "./deriveConstraints";
 import { robotCalculations } from "./robotCalculations";
 import { robotConfigCode } from "./code/robotCodegen";
+import { usePackStore } from "../packs/packStore";
+import { DEFAULT_BUNDLED_PACK } from "../packs/bundledRegistry";
 
 const commitInput = (input: HTMLElement, event: { target: { value: string } }) => {
   fireEvent.change(input, event);
@@ -312,4 +314,27 @@ describe("RobotConfig", () => {
     expect(screen.queryByRole("button", { name: "Add extension" })).toBeNull();
   });
 
+});
+
+describe("Game pack", () => {
+  const editedCopy = `${DEFAULT_BUNDLED_PACK.toml}\n[[obstacles]]\nid = "teamWall"\nshape = "rectangle"\nminM = [6.0, 1.0]\nmaxM = [6.5, 2.0]\n`;
+  beforeEach(() => usePackStore.setState({ activePackId: "mine", packs: { mine: { id: "mine", toml: editedCopy, createdAt: 0, updatedAt: 0 } } }));
+
+  it("says the robot plans on a bundled pack that is not the active field, and sets it back to Default", () => {
+    render(<RobotConfig />);
+    expect(screen.queryByText(/The robot plans on/)).toBeNull();
+    selectOption(screen.getByRole("combobox", { name: "Game pack" }), DEFAULT_BUNDLED_PACK.id);
+    expect(useRobotStore.getState().config.tuning?.gamePack).toBe(DEFAULT_BUNDLED_PACK.id);
+    expect(screen.getByRole("alert")).toHaveTextContent("The robot plans on REBUILT 2026, not the active field in Field.");
+    fireEvent.click(screen.getByRole("button", { name: "Set to Default" }));
+    expect(useRobotStore.getState().config.tuning?.gamePack).toBeUndefined();
+    expect(screen.queryByText(/The robot plans on/)).toBeNull();
+  });
+
+  it("says nothing when the named pack is the active field", () => {
+    usePackStore.setState({ activePackId: "mine", packs: { mine: { id: "mine", toml: DEFAULT_BUNDLED_PACK.toml, createdAt: 0, updatedAt: 0 } } });
+    useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), tuning: { gamePack: DEFAULT_BUNDLED_PACK.id } } });
+    render(<RobotConfig />);
+    expect(screen.queryByText(/The robot plans on/)).toBeNull();
+  });
 });

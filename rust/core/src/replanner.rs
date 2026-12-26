@@ -220,6 +220,13 @@ pub const NOMINAL_TICK_S: f64 = 0.02;
 /// the body directly.
 const RESIDUAL_TURN_S: f64 = NOMINAL_TICK_S;
 
+/// The longest a leg whose headings a hit left owed waits (s) between the
+/// replans that ask for them. The first asks one replan interval after the
+/// path that holds the robot's heading, and each that is refused doubles the
+/// wait. Every one plans a path in motion and up to two from rest, and a
+/// refusal lasts for as long as the robot is beside what refused it.
+const HEADINGS_RETRY_MOST_S: f64 = 0.5;
+
 /// How many times its path's unhindered time a plan facing its travel may
 /// take before holding the start heading is tried against it
 /// ([`Replanner::far_slower_than_its_path`]).
@@ -231,14 +238,33 @@ const SLOW_PLAN_FACTOR: f64 = 1.5;
 const CORNER_TURN_SINE: f64 = 0.2;
 
 /// The grid a plan's trajectories are sampled on: at most
-/// [`PROFILE_SAMPLES_PER_SEGMENT`] samples a segment, and fewer only on a
-/// segment that lies on its chord ([`crate::spline::Sampling::Spaced`]).
+/// [`PROFILE_SAMPLES_PER_SEGMENT`] samples a segment, and fewer on one that
+/// lies on its chord or is short and gentle on a route planned with the
+/// curve search ([`crate::spline::Sampling::Spaced`]).
 pub(crate) const PROFILE_SAMPLING: crate::spline::Sampling = crate::spline::Sampling::Spaced;
 
 /// the curve-clearance certificate also checks every interpolation chord of
 /// the profiling grid of a segment that bends, so the two must use the same
-/// subdivision count.
+/// subdivision count: this one, or half of it on the short segments that
+/// take half ([`profile_intervals`]).
 pub(crate) const PROFILE_SAMPLES_PER_SEGMENT: usize = crate::spline::Sampling::SPACED_MOST;
+
+/// Whether the plans of `config` give the short, gentle segments of their
+/// curves half the samples ([`crate::spline::Spline::halving_short`]): those
+/// of a route the curve search takes, whose curves run through more points.
+/// The search takes no route that crosses a terrain.
+fn halves_short(config: &ReplannerConfig) -> bool {
+    config.curve.is_some() && config.cross_order.is_empty()
+}
+
+/// The samples the profiling grid takes of `segment`, and so the intervals
+/// its certificate checks, on a route that halves short segments or not.
+fn profile_intervals(segment: &crate::spline::SplineSegment, halves_short: bool) -> usize {
+    halves_short
+        .then(|| crate::spline::half_intervals(segment))
+        .flatten()
+        .unwrap_or(PROFILE_SAMPLES_PER_SEGMENT)
+}
 
 /// conservative circle clearance for cubic Bezier intervals. Each interval is
 /// inside the capsule around its endpoint chord enlarged by the furthest
@@ -246,6 +272,9 @@ pub(crate) const PROFILE_SAMPLES_PER_SEGMENT: usize = crate::spline::Sampling::S
 /// depth bound; exhausting the bound asks spline repair for a graph chord.
 struct CircleSplineCheck<'a> {
     radius_m: f64,
+    /// whether the profiling grid gives short, gentle segments half its
+    /// samples ([`halves_short`])
+    halves_short: bool,
     obstacles: &'a [&'a Obstacle],
     obstacle_boxes: &'a [(Point2d, Point2d)],
 }
@@ -296,7 +325,8 @@ impl CircleSplineCheck<'_> {
     }
 
     fn segment_clear(&self, segment: &crate::spline::SplineSegment) -> bool {
-        certify_spline_segment(segment, |p| self.certified(p))
+        let intervals = profile_intervals(segment, self.halves_short);
+        certify_spline_segment(segment, intervals, |p| self.certified(p))
     }
 }
 
@@ -508,6 +538,7 @@ impl RoundedSplineCheck<'_> {
                 return false;
             }
             let center = CircleSplineCheck {
+                halves_short: self.circle.halves_short,
                 radius_m: 0.0,
                 obstacles: self.circle.obstacles,
                 obstacle_boxes: self.circle.obstacle_boxes,
@@ -519,6 +550,7 @@ impl RoundedSplineCheck<'_> {
         let mut check = RoundedSplineCheck {
             sweep: self.sweep,
             circle: CircleSplineCheck {
+                halves_short: self.circle.halves_short,
                 radius_m: self.circle.radius_m,
                 obstacles: &obstacles,
                 obstacle_boxes: &boxes,
@@ -537,7 +569,8 @@ impl RoundedSplineCheck<'_> {
             chords: Default::default(),
             contacts: Default::default(),
         };
-        certify_spline_segment(segment, |p| check.certified(p))
+        let intervals = profile_intervals(segment, self.circle.halves_short);
+        certify_spline_segment(segment, intervals, |p| check.certified(p))
     }
 
     fn certified(&mut self, p: &[Point2d; 4]) -> bool {
@@ -640,6 +673,7 @@ pub(crate) fn shifted_chords_clear(
     let mut check = RoundedSplineCheck {
         sweep,
         circle: CircleSplineCheck {
+            halves_short: halves_short(config),
             radius_m,
             obstacles,
             obstacle_boxes: &boxes,
@@ -722,8 +756,9 @@ fn certify_kept(
     kept: Option<&crate::pathfinding::Certificates>,
     segment: &crate::spline::SplineSegment,
 ) -> bool {
+    let intervals = profile_intervals(segment, check.circle.halves_short);
     let Some(kept) = kept else {
-        return certify_spline_segment(segment, |p| check.certified(p));
+        return certify_spline_segment(segment, intervals, |p| check.certified(p));
     };
     let key = [
         segment.p0.x_m,
@@ -734,6 +769,7 @@ fn certify_kept(
         segment.t0.dy_m,
         segment.t1.dx_m,
         segment.t1.dy_m,
+        intervals as f64,
     ]
     .map(f64::to_bits);
     // the context's answers are looked up and kept only while no other
@@ -743,7 +779,7 @@ fn certify_kept(
     {
         return clear;
     }
-    let clear = certify_spline_segment(segment, |p| check.certified(p));
+    let clear = certify_spline_segment(segment, intervals, |p| check.certified(p));
     if let Some(mut kept) = crate::pathfinding::lock_if_free(kept) {
         if kept.len() >= crate::pathfinding::CERTIFICATES_PER_CONTEXT {
             kept.clear();
@@ -1430,10 +1466,10 @@ struct CertMemo<'a> {
     trajectory: &'a Trajectory,
     outline: &'a [Point2d],
     hulls: crate::visibility_graph::TurnHulls,
-    /// by sample, the outline placed there ([`place_outline`]), one
-    /// outline's length each
+    /// the outlines placed so far ([`place_outline`]), one outline's length
+    /// each, and by sample which of them is its own
     placed: Vec<Point2d>,
-    placed_at: Vec<bool>,
+    placed_at: Vec<Option<u32>>,
     /// by interval, [`Trajectory::heading_excursion`] from its first sample
     /// to its second and back
     forward: Vec<Option<Option<(f64, f64)>>>,
@@ -1452,8 +1488,8 @@ impl<'a> CertMemo<'a> {
             trajectory,
             outline,
             hulls: crate::visibility_graph::TurnHulls::new(outline),
-            placed: vec![Point2d::new(0.0, 0.0); samples.len() * outline.len()],
-            placed_at: vec![false; samples.len()],
+            placed: Vec::new(),
+            placed_at: vec![None; samples.len()],
             forward: vec![None; intervals],
             backward: vec![None; intervals],
         }
@@ -1462,12 +1498,13 @@ impl<'a> CertMemo<'a> {
     /// the outline placed at sample `i`
     fn placed(&mut self, i: usize) -> &[Point2d] {
         let m = self.outline.len();
-        let slots = &mut self.placed[i * m..(i + 1) * m];
-        if !self.placed_at[i] {
-            place_outline(self.outline, &self.samples[i], slots);
-            self.placed_at[i] = true;
-        }
-        slots
+        let slot = *self.placed_at[i].get_or_insert_with(|| {
+            let start = self.placed.len();
+            self.placed.resize(start + m, Point2d::new(0.0, 0.0));
+            place_outline(self.outline, &self.samples[i], &mut self.placed[start..]);
+            start as u32
+        }) as usize;
+        &self.placed[slot..slot + m]
     }
 
     /// the plan's heading excursion from sample `from` to the neighbouring
@@ -2150,6 +2187,7 @@ impl IntervalCheck<'_> {
     ) -> bool {
         let radius = self.footprint_radius;
         let circle = CircleSplineCheck {
+            halves_short: halves_short(self.config),
             radius_m: radius,
             obstacles: hard,
             obstacle_boxes: boxes,
@@ -2346,8 +2384,12 @@ fn convex_contact_is_monotone(
     valid
 }
 
-pub(crate) fn certify_spline_segment(
+/// Whether every curve interval and every interpolation chord of `segment`
+/// is clear, for one the profiling grid takes `intervals` samples of, at most
+/// [`PROFILE_SAMPLES_PER_SEGMENT`] ([`profile_intervals`]).
+fn certify_spline_segment(
     segment: &crate::spline::SplineSegment,
+    intervals: usize,
     mut certified: impl FnMut(&[Point2d; 4]) -> bool,
 ) -> bool {
     use crate::pathfinding::plan_probe;
@@ -2359,17 +2401,14 @@ pub(crate) fn certify_spline_segment(
         }
         certified(p)
     };
-    let refused = certify_intervals(segment, &mut test);
+    let refused = certify_intervals(segment, intervals, &mut test);
     if plan_probe::COUNTING {
         plan_probe::count(plan_probe::CERTS, 1);
         plan_probe::count(plan_probe::CERT_TESTS, tests);
         if let Some((at, chord)) = refused {
             plan_probe::count(plan_probe::CERT_REJECTS, 1);
             plan_probe::count(plan_probe::CERT_REJECT_AT, at as u64);
-            plan_probe::count(
-                plan_probe::CERT_REJECT_LAST,
-                u64::from(at + 1 == PROFILE_SAMPLES_PER_SEGMENT),
-            );
+            plan_probe::count(plan_probe::CERT_REJECT_LAST, u64::from(at + 1 == intervals));
             plan_probe::count(plan_probe::CERT_REJECT_CHORD, u64::from(chord));
             plan_probe::count(plan_probe::CERT_REJECT_TESTS, tests);
         }
@@ -2382,6 +2421,7 @@ pub(crate) fn certify_spline_segment(
 /// the interval that refused it and whether its interpolation chord did
 fn certify_intervals(
     segment: &crate::spline::SplineSegment,
+    count: usize,
     mut certified: impl FnMut(&[Point2d; 4]) -> bool,
 ) -> Option<(usize, bool)> {
     fn clear(
@@ -2406,10 +2446,10 @@ fn certify_intervals(
     // the intervals by the same sequential splits, so each one's controls
     // carry the same bits whichever is tested first
     let mut intervals = [[Point2d::new(0.0, 0.0); 4]; PROFILE_SAMPLES_PER_SEGMENT];
-    for (i, interval) in intervals.iter_mut().enumerate() {
-        let (first, rest) = split_bezier(remaining, 1.0 / (PROFILE_SAMPLES_PER_SEGMENT - i) as f64);
-        *interval = first;
+    for (i, interval) in intervals.iter_mut().enumerate().take(count) {
+        let (first, rest) = split_bezier(remaining, 1.0 / (count - i) as f64);
         remaining = rest;
+        *interval = first;
     }
     // a whole-interval certificate encloses both the curve and its
     // interpolation chord. Subdivided curve proofs need a separate chord
@@ -2440,7 +2480,8 @@ fn certify_intervals(
     let first = REFUSED_AT.with(std::cell::Cell::get);
     let order = first
         .into_iter()
-        .chain((0..PROFILE_SAMPLES_PER_SEGMENT).filter(|&i| Some(i) != first));
+        .filter(|&i| i < count)
+        .chain((0..count).filter(|&i| Some(i) != first));
     for i in order {
         if let Some(chord) = refuses(intervals[i]) {
             REFUSED_AT.with(|at| at.set(Some(i)));
@@ -2573,6 +2614,7 @@ mod clearance_certificate_tests {
         let obstacles = [&obstacle];
         let boxes = [(Point2d::new(-0.7, -0.7), Point2d::new(0.7, 0.7))];
         let check = CircleSplineCheck {
+            halves_short: false,
             radius_m: 0.2,
             obstacles: &obstacles,
             obstacle_boxes: &boxes,
@@ -2589,10 +2631,14 @@ mod clearance_certificate_tests {
             eager_circle_certificate(&check, p)
         }));
         let mut reused_calls = 0;
-        assert!(certify_spline_segment(&segment, |p| {
-            reused_calls += 1;
-            check.certified(p)
-        }));
+        assert!(certify_spline_segment(
+            &segment,
+            PROFILE_SAMPLES_PER_SEGMENT,
+            |p| {
+                reused_calls += 1;
+                check.certified(p)
+            }
+        ));
         assert_eq!(independent_calls, 101);
         assert_eq!(reused_calls, 51);
     }
@@ -2654,6 +2700,7 @@ mod clearance_certificate_tests {
                 let mut check = RoundedSplineCheck {
                     sweep: &sweep,
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: 0.3,
                         obstacles: &obstacles,
                         obstacle_boxes: &boxes,
@@ -2667,7 +2714,9 @@ mod clearance_certificate_tests {
                     contacts: Default::default(),
                 };
                 let kept = cache.certificates(check.context_words()).unwrap();
-                let own = certify_spline_segment(&segment, |p| check.certified(p));
+                let own = certify_spline_segment(&segment, PROFILE_SAMPLES_PER_SEGMENT, |p| {
+                    check.certified(p)
+                });
                 for _ in 0..2 {
                     assert_eq!(certify_kept(&mut check, Some(&kept), &segment), own);
                 }
@@ -2718,6 +2767,7 @@ mod clearance_certificate_tests {
         let check = || RoundedSplineCheck {
             sweep: &sweep,
             circle: CircleSplineCheck {
+                halves_short: false,
                 radius_m: 0.3,
                 obstacles: &obstacles,
                 obstacle_boxes: &boxes,
@@ -2749,6 +2799,7 @@ mod clearance_certificate_tests {
                 "radius",
                 RoundedSplineCheck {
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: next(0.3),
                         ..check().circle
                     },
@@ -2971,6 +3022,7 @@ mod clearance_certificate_tests {
                 let mut check = RoundedSplineCheck {
                     sweep: &sweep,
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: 0.3,
                         obstacles: &obstacles,
                         obstacle_boxes: &boxes,
@@ -2991,7 +3043,7 @@ mod clearance_certificate_tests {
                     );
                     check.certified(p)
                 });
-                let result = certify_spline_segment(&segment, |p| {
+                let result = certify_spline_segment(&segment, PROFILE_SAMPLES_PER_SEGMENT, |p| {
                     reused_calls += 1;
                     check.certified(p)
                 });
@@ -3342,6 +3394,15 @@ pub struct ReplannerConfig {
     /// route point, and a fit whose end segment crosses itself to reach a
     /// bias fails.
     pub biased_boundaries: [bool; 2],
+    /// the tangents that drive the authored route fastest, by waypoint:
+    /// the plan's authored start, `via_points` as authored and
+    /// `end_position`. A plan from elsewhere, or past the first of them,
+    /// keeps those of the waypoints it has left. Empty until the route's
+    /// junctions are prepared, where no search shapes it and where its curve
+    /// did not hold; `None` where it takes no such curve. Either way the fit
+    /// draws every tangent from its neighbors, as it does where the curve is
+    /// down to its last waypoint, whose tangent the plan still ends on.
+    pub curve: Option<Vec<crate::shape::ShapeKnot>>,
     /// sensor + actuation latency (s) the time-controlled follower leads its
     /// feedforward by. Stored so a mid-flight replan rebuilds the follower with the
     /// same compensation. 0 = none.
@@ -3349,6 +3410,11 @@ pub struct ReplannerConfig {
 }
 
 impl ReplannerConfig {
+    /// Whether a curve is set for the plan ([`Self::curve`]).
+    pub(crate) fn curved(&self) -> bool {
+        self.curve.as_ref().is_some_and(|curve| curve.len() > 1)
+    }
+
     /// The heading a leg that names no keyframes ends on. Its plan holds the
     /// start heading until a crossing, holds the crossing's heading over the
     /// terrain and keeps it from there
@@ -3383,6 +3449,11 @@ pub(crate) const HANDOFF_HEADING_CAP_RAD: f64 = std::f64::consts::PI / 12.0;
 /// closing horizon ([`start_offset_horizon_s`]): e^-3, rounded up.
 const HORIZON_RESIDUAL: f64 = 0.05;
 
+/// The largest outline displacement treated as numerical arrival noise at
+/// a chord whose nominal swept outline already touches or overlaps. A
+/// positive clearance keeps its geometric bound, even below half a millimetre.
+const REUSE_CONTACT_NOISE_M: f64 = 0.0005;
+
 /// What a plan made from one start can absorb when the robot starts it from
 /// another: the heading error certified against the whole trajectory, the
 /// clearance that remains for a rigid start offset over the part of the
@@ -3394,6 +3465,8 @@ const HORIZON_RESIDUAL: f64 = 0.05;
 /// [`HANDOFF_HEADING_CAP_RAD`] and the offset up to [`START_REUSE_CAP_M`]
 /// beside it, certify a larger error that the follower closes before the
 /// plan's tighter places ([`Self::permits_handoff`]).
+/// A numerical displacement is bounded on every chord, including a contact
+/// at the plan's start. Its position and heading reach share one budget.
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct ReuseClearance {
     pub heading_rad: f64,
@@ -3401,6 +3474,8 @@ pub(crate) struct ReuseClearance {
     pub radius_m: f64,
     pub horizon_heading_rad: f64,
     pub horizon_clearance_m: f64,
+    /// Whole-plan clearance for numerical noise; zero until certified.
+    numerical_m: f64,
 }
 
 impl ReuseClearance {
@@ -3408,17 +3483,23 @@ impl ReuseClearance {
     /// heading error keeps the footprint clear while the follower closes
     /// them.
     fn permits(&self, offset_m: f64, delta_rad: f64) -> bool {
-        offset_m + self.radius_m * delta_rad.abs() <= self.clearance_m
+        let reach = offset_m + self.radius_m * delta_rad.abs();
+        reach <= self.clearance_m || self.permits_numerical(reach)
+    }
+
+    fn permits_numerical(&self, reach: f64) -> bool {
+        self.numerical_m > 0.0 && reach <= self.numerical_m
     }
 
     /// Whether a start `offset_m` from the plan's start with `delta_rad` of
     /// heading error keeps the footprint clear with the heading error never
     /// closed: the heading error fits the whole trajectory and the offset
-    /// with it fits the closing part ([`Self::permits`]). Bounds of zero
-    /// take the plan's exact start and no other, and a route with no
-    /// footprint, whose heading moves nothing, is held to its offset.
+    /// with it fits the closing part ([`Self::permits`]). A certified
+    /// numerical displacement also fits. A route with no footprint, whose
+    /// heading moves nothing, is held to its offset.
     fn permits_held(&self, offset_m: f64, delta_rad: f64) -> bool {
-        delta_rad.abs() <= self.heading_rad && self.permits(offset_m, delta_rad)
+        self.permits_numerical(offset_m + self.radius_m * delta_rad.abs())
+            || (delta_rad.abs() <= self.heading_rad && self.permits(offset_m, delta_rad))
     }
 
     /// Whether a later leg's robot that starts this plan `offset_m` from its
@@ -3426,13 +3507,19 @@ impl ReuseClearance {
     /// heading error fits the whole trajectory with the offset beside it
     /// ([`Self::permits_held`]), or it fits the closing part of it, with the
     /// offset, and the share of it left after that part
-    /// ([`HORIZON_RESIDUAL`]) fits the whole trajectory.
+    /// ([`HORIZON_RESIDUAL`]) fits the whole trajectory. A zero whole-plan
+    /// bound still refuses a non-numerical error at a later contact.
     fn permits_handoff(&self, offset_m: f64, delta_rad: f64) -> bool {
         let delta = delta_rad.abs();
+        let reach = offset_m + self.radius_m * delta;
         self.permits_held(offset_m, delta)
             || (delta <= self.horizon_heading_rad
                 && HORIZON_RESIDUAL * delta <= self.heading_rad
-                && offset_m + self.radius_m * delta <= self.horizon_clearance_m)
+                && reach <= self.horizon_clearance_m)
+    }
+
+    fn retain_geometric_bounds(&mut self) {
+        self.numerical_m = 0.0;
     }
 }
 
@@ -3714,7 +3801,7 @@ fn box_sides(min: Point2d, max: Point2d) -> [Bound; 4] {
 /// heading, inflated by the nominal heading's maximum deviation on that
 /// interval. The remaining clearance bounds both signs of an additional
 /// heading error for the entire leg, without assuming how quickly feedback
-/// corrects it; no endpoint contact exemption applies.
+/// corrects it.
 ///
 /// A start offset and heading error together, `d + radius * |delta|`, are
 /// bounded over the chords that begin within [`start_offset_horizon_s`],
@@ -3726,6 +3813,15 @@ fn box_sides(min: Point2d, max: Point2d) -> [Bound; 4] {
 /// offset puts it. A route with no footprint plans a circle, which a heading
 /// error does not move; its offset is certified against the polygon that
 /// encloses the circle.
+///
+/// Numerical contact displacement is certified separately on every chord:
+/// a nonpositive swept gap permits at most [`REUSE_CONTACT_NOISE_M`] of
+/// offset plus heading reach, and a positive gap keeps its geometric bound.
+/// Position and heading reach share this budget at start contacts too.
+/// Larger turns still need geometric clearance for a corner that can swing
+/// inward as the heading closes. A later contact retains its zero heading
+/// bound for errors larger than numerical noise: the horizon leaves a
+/// nonzero residual. Unprepared or malformed plans permit none.
 ///
 /// The obstacles are those a plan made from where the robot stands would
 /// have its poses checked against ([`Replanner::pose_obstacles`]): terrain
@@ -3833,14 +3929,19 @@ fn reuse_clearance(
     let closure = heading_closure(config, trajectory);
     let horizon_s = samples[0].time_s + start_offset_horizon_s(config, &closure);
     let left_after = start_error_share(config, closure);
+    let mut numerical = REUSE_CONTACT_NOISE_M;
+    let contact_gap = |left: f64| {
+        if left <= 0.0 {
+            REUSE_CONTACT_NOISE_M
+        } else {
+            left
+        }
+    };
     let mut placed = Vec::with_capacity(2 * outline.len());
     let mut hull = Vec::with_capacity(2 * outline.len());
     for (i, pair) in samples.windows(2).enumerate() {
         crate::worker_pool::stop_if_cancelled();
         let within = pair[0].time_s <= horizon_s;
-        if !within && !permitted.is_finite() {
-            break;
-        }
         let (heading, motion) = trajectory.chord_heading_bound(i);
         if !heading.is_finite() || !motion.is_finite() {
             return none;
@@ -3852,53 +3953,36 @@ fn reuse_clearance(
         crate::field::convex_hull_into(&mut placed, &mut hull);
         // One nanometre keeps transform and distance rounding inside the proof.
         let inflate = radius * motion + 1e-9;
-        // the share of a start error the follower has left by the chord's
-        // first sample
         let share = left_after(pair[0].time_s - samples[0].time_s);
-        // a bound on the offset: the distance left once the chord's heading
-        // motion is taken out, where the plan comes closer than it starts.
-        // The nanometre the inflation carries for rounding does not make a
-        // chord as close as the start count as closer. The closing part's
-        // bound reads it against the share of the error left.
-        let offset_bound = |distance: f64, start: f64, clear: &mut f64, clear_h: &mut f64| {
-            let left = distance - inflate;
-            if within && left + 1e-9 < start {
-                *clear = clear.min(left.max(0.0));
-                *clear_h = clear_h.min(left.max(0.0) / share);
-            }
-        };
-        let mut gap = if permitted.is_finite() {
+        let reach = if within {
+            (radius * permitted + inflate)
+                .max(radius * permitted_h * share + inflate)
+                .max(clear + inflate)
+                .max(clear_h * share + inflate)
+        } else {
             radius * permitted + inflate
-        } else {
-            f64::INFINITY
-        };
-        let mut gap_h = if within && permitted_h.is_finite() {
-            radius * permitted_h * share + inflate
-        } else {
-            0.0
-        };
-        if walled {
-            let d = crate::geometry::outline_box_clearance(&hull, field_min, field_max);
-            gap = gap.min(d);
-            gap_h = gap_h.min(d);
         }
-        for region in &config.keep_in {
-            let d = match region {
-                crate::field::KeepIn::Rect { min, max } => {
-                    crate::geometry::outline_box_clearance(&hull, *min, *max)
-                }
-                crate::field::KeepIn::Circle { center, radius_m } => hull
-                    .iter()
-                    .map(|p| radius_m - crate::geometry::distance(*p, *center))
-                    .fold(f64::INFINITY, f64::min),
-            };
-            gap = gap.min(d);
-            gap_h = gap_h.min(d);
-        }
-        if within {
-            for (side, &start) in sides.iter().zip(&side_start) {
-                offset_bound(side.clearance(&hull), start, &mut clear, &mut clear_h);
+        .max(REUSE_CONTACT_NOISE_M + inflate);
+        let mut bound = |distance: f64, start: f64| {
+            let left = distance - inflate;
+            let numerical_gap = contact_gap(left);
+            numerical = numerical.min(numerical_gap);
+            let closer = left + 1e-9 < start;
+            if permitted.is_finite() {
+                permitted = permitted.min(left.max(0.0) / radius);
             }
+            if within {
+                if permitted_h.is_finite() {
+                    permitted_h = permitted_h.min(left.max(0.0) / (radius * share));
+                }
+                if closer {
+                    clear = clear.min(left.max(0.0));
+                    clear_h = clear_h.min(left.max(0.0) / share);
+                }
+            }
+        };
+        for (side, &start) in sides.iter().zip(&side_start) {
+            bound(side.clearance(&hull), start);
         }
         let min = Point2d::new(
             hull.iter().map(|p| p.x_m).fold(f64::INFINITY, f64::min),
@@ -3909,15 +3993,6 @@ fn reuse_clearance(
             hull.iter().map(|p| p.y_m).fold(f64::NEG_INFINITY, f64::max),
         );
         for (k, (obstacle, (lo, hi))) in obstacles.iter().zip(&boxes).enumerate() {
-            // the heading bounds read what lies within their gaps, the
-            // offset bounds what lies within the clearance they have left
-            let reach = if within {
-                gap.max(clear + inflate)
-                    .max(gap_h)
-                    .max(clear_h * share + inflate)
-            } else {
-                gap
-            };
             if min.x_m - hi.x_m > reach
                 || lo.x_m - max.x_m > reach
                 || min.y_m - hi.y_m > reach
@@ -3926,23 +4001,10 @@ fn reuse_clearance(
                 continue;
             }
             let distance = crate::geometry::outline_shape_clearance(&hull, &obstacle.shape);
-            gap = gap.min(distance);
-            gap_h = gap_h.min(distance);
-            if within {
-                let start = *obstacle_start[k].get_or_insert_with(|| {
-                    crate::geometry::outline_shape_clearance(&start_outline, &obstacle.shape)
-                });
-                offset_bound(distance, start, &mut clear, &mut clear_h);
-            }
-        }
-        if permitted.is_finite() {
-            permitted = permitted.min(((gap - inflate) / radius).max(0.0));
-        }
-        if within && permitted_h.is_finite() {
-            permitted_h = permitted_h.min(((gap_h - inflate) / (radius * share)).max(0.0));
-        }
-        if permitted == 0.0 && (clear == 0.0 || !within) {
-            break;
+            let start = *obstacle_start[k].get_or_insert_with(|| {
+                crate::geometry::outline_shape_clearance(&start_outline, &obstacle.shape)
+            });
+            bound(distance, start);
         }
     }
     ReuseClearance {
@@ -3951,6 +4013,7 @@ fn reuse_clearance(
         radius_m: radius,
         horizon_heading_rad: permitted_h,
         horizon_clearance_m: clear_h,
+        numerical_m: numerical,
     }
 }
 
@@ -4139,6 +4202,9 @@ struct Replanned {
     /// it was planned when the replan asked for one, which becomes the line
     /// without a copy on the control loop
     copy: Option<(Arc<Trajectory>, Arc<LineMarks>)>,
+    /// whether the path holds the heading the robot was at instead of taking
+    /// the leg's ([`Replanner::plan_fresh`])
+    holds_heading: bool,
 }
 
 impl From<Trajectory> for Replanned {
@@ -4148,6 +4214,7 @@ impl From<Trajectory> for Replanned {
             product,
             rejoin: Rejoin::Fresh,
             copy: None,
+            holds_heading: false,
         }
     }
 }
@@ -4233,6 +4300,9 @@ impl GroundVelocity {
     /// the low-pass time constant (s): two loops, enough to halve the
     /// 0.14 m/s spread one loop of 2 mm odometry noise gives
     const TAU_S: f64 = 0.04;
+    /// how far (s) the estimate trails the robot: the loop a step is
+    /// measured over and the time constant
+    const DELAY_S: f64 = 0.02 + Self::TAU_S;
     const STEP_ACCELERATIONS: f64 = 3.0;
     const STEP_FLOOR_MPS: f64 = 0.5;
     const OUTLIERS: u8 = 3;
@@ -4365,6 +4435,35 @@ const REJOIN_STOP_SHARE: f64 = 0.25;
 /// planned at by more than this (m/s): about a loop of the acceleration a
 /// typical leg allows.
 const FRESH_DEPARTURE_TOLERANCE_MPS: f64 = 0.1;
+
+/// A fresh path that starts at a velocity further than this (m/s) from the
+/// robot's motion leaves the robot off it for a while: a shove just before a
+/// waypoint asks for a turn the robot cannot make at the speed it carries, so
+/// the path starts slower, or another way, and the robot overshoots it.
+const CATCH_UP_GAP_MPS: f64 = 0.5;
+
+/// The share of the leg's acceleration such a path spends. The follower has
+/// the rest to bring the robot back onto the path with; a path that spends
+/// all of it runs beside the robot at the same distance until it eases, and
+/// the robot passes its waypoint as wide as it overshot.
+const CATCH_UP_ACCELERATION_SHARE: f64 = 0.65;
+
+/// The turn rate, as a share of the leg's limit, past which a robot gets no
+/// such reserve: its modules spend their speed on the spin, and a path of
+/// lower acceleration leaves them no more of it.
+const CATCH_UP_TURN_RATE_SHARE: f64 = 0.25;
+
+/// The target of the first crossing in `config` that the robot has yet to
+/// pass: the point it has to drive within 0.05 m of for the crossing to count.
+fn crossing_target_ahead(config: &ReplannerConfig) -> Option<Point2d> {
+    config
+        .cross_order
+        .iter()
+        .filter_map(|cross| cross.target)
+        .find(|target| !target.target_reached)
+        .map(|target| target.position)
+}
+
 /// How far along a path (m) its first direction is read: past the first
 /// samples, short of any bend the spline makes.
 const DEPARTURE_DIRECTION_M: f64 = 0.05;
@@ -4450,14 +4549,6 @@ pub struct Replanner {
     /// the panic message of a replan worker that panicked, until the runtime
     /// takes it ([`Self::take_worker_fault`])
     worker_fault: Option<String>,
-    /// after a hold the auto runtime coasted through, the field-frame
-    /// command of the last tick and that tick's clock, and the follower's
-    /// own command on it: the linear command moves from the last by at most
-    /// the leg's acceleration per second, as [`Self::resume_ramp`] bounds
-    /// the speed after a pose loss, until the follower's own command is
-    /// within that reach of it and has itself moved no farther since the
-    /// tick before ([`Self::begin_departure_ramp`])
-    departure_ramp: Option<(Vector2d, f64, Option<Vector2d>)>,
 
     /// wall-clock time when the current blend window started. None when
     /// not blending.
@@ -4575,8 +4666,9 @@ pub struct Replanner {
     /// progress on the held plan, and the next plan installed replaces it
     line_retired: bool,
     /// the active plan is no line to return to: a head, a partial route a
-    /// full one replaces, or a plan whose end an endpoint hold changed. The
-    /// next replan plans a fresh path, which may be one.
+    /// full one replaces, a plan whose end an endpoint hold changed, or one
+    /// that took the line's place holding the heading a hit left the robot
+    /// at. The next replan plans a fresh path, which may be one.
     fresh_only: bool,
     /// low-passed speed the robot actually covers ground at, from the poses it
     /// is ticked with, and the speed the emitted command asked for over the same
@@ -4596,6 +4688,16 @@ pub struct Replanner {
     reach_replan_due: bool,
     /// the replan in flight is the one the measured reach asked for
     reach_attempt: bool,
+    /// the active plan holds the heading a hit left the robot at, and the
+    /// leg's own headings are still to be planned
+    headings_owed: bool,
+    /// the replan asked for only takes up the headings owed
+    headings_attempt: bool,
+    /// when the headings owed are next asked for, and how long after that
+    /// they are asked for again if the turn is still refused
+    /// ([`HEADINGS_RETRY_MOST_S`])
+    headings_due_s: f64,
+    headings_wait_s: f64,
     speed_deficit_replans: u32,
     /// lagging re-routes in a row whatever the command did between them:
     /// each replan back onto the line restarts the reference at the line's
@@ -5057,7 +5159,6 @@ impl Replanner {
             replans_wait_all: false,
             replan_wait: (std::time::Duration::ZERO, None),
             worker_fault: None,
-            departure_ramp: None,
             blend_start_s: None,
             last_replan_attempt_s: None,
             vias_passed_count: 0,
@@ -5116,6 +5217,10 @@ impl Replanner {
             reach_mps2: None,
             reach_replan_due: false,
             reach_attempt: false,
+            headings_owed: false,
+            headings_attempt: false,
+            headings_due_s: 0.0,
+            headings_wait_s: 0.0,
             speed_deficit_replans: 0,
             speed_deficit_churn: 0,
             speed_deficit_warned: false,
@@ -5334,6 +5439,7 @@ impl Replanner {
         self.blend_hold = None;
         self.blend_start_s = None;
         self.last_replan_attempt_s = None;
+        self.headings_due_s = now_s;
         // a rebased leg begins as a freshly built one would, so the motion a
         // replan departs at is the route's own entry velocity rather than a
         // command emitted before the clock moved.
@@ -5428,8 +5534,8 @@ impl Replanner {
 
     /// Skips one interval the robot spent commanded to stop without a pose,
     /// from `previous_s` (read on the shifted clock) to `now_s`: a worker's
-    /// spawn time, the stall watchdog's last progress and an alignment's last
-    /// improvement all move with the clock.
+    /// spawn time and the translation, stranded and alignment watchdogs
+    /// all move with the clock.
     fn exclude_pose_loss_interval(&mut self, previous_s: Option<f64>, now_s: f64) {
         let Some(previous_s) = previous_s else {
             return;
@@ -5440,6 +5546,9 @@ impl Replanner {
         // the watchdog's last look moves too, or its next look at a loop
         // with no command would leave the same interval out a second time
         self.stall_looked_s = self.stall_looked_s.map(|looked| looked + held_s);
+        if let Some(stranded) = &mut self.stranded {
+            stranded.rested_s = stranded.rested_s.map(|at| at + held_s);
+        }
         if let Some((index, error, changed_at)) = self.cross_alignment_progress {
             self.cross_alignment_progress = Some((index, error, changed_at + held_s));
         }
@@ -5531,74 +5640,6 @@ impl Replanner {
         }
     }
 
-    /// Start the departure ramp ([`Self::departure_ramp`]) from `field_velocity`,
-    /// the command of the last tick the auto runtime held through at `at_s`.
-    pub fn begin_departure_ramp(&mut self, field_velocity: Vector2d, at_s: f64) {
-        if field_velocity.dx_m.is_finite() && field_velocity.dy_m.is_finite() && at_s.is_finite() {
-            self.departure_ramp = Some((field_velocity, at_s, None));
-        }
-    }
-
-    /// Bounds the linear command by the departure ramp, in the field frame
-    /// of a robot facing `heading_rad`, and ends the ramp once the command
-    /// fits under it and the follower's own command moves within the leg's
-    /// acceleration ellipse, so no tick after the ramp steps past those
-    /// limits on the follower's account either.
-    fn apply_departure_ramp(
-        &mut self,
-        command: ChassisSpeeds,
-        heading_rad: f64,
-        now_s: f64,
-    ) -> ChassisSpeeds {
-        let Some((from, from_s, own_before)) = self.departure_ramp else {
-            return command;
-        };
-        let acceleration = self.config.constraints.max_acceleration_mps2;
-        if !(acceleration.is_finite() && acceleration > 0.0 && heading_rad.is_finite()) {
-            self.departure_ramp = None;
-            return command;
-        }
-        let elapsed = (now_s - from_s).max(0.0);
-        let lateral = self.config.constraints.max_centripetal_mps2;
-        let within = |a: Vector2d, b: Vector2d| {
-            crate::trajectory::velocity_step_demand(a, b, elapsed, acceleration, lateral)
-                <= 1.0 + 1e-9
-        };
-        let (sin_h, cos_h) = heading_rad.sin_cos_p();
-        let field = Vector2d::new(
-            command.vx_mps * cos_h - command.vy_mps * sin_h,
-            command.vx_mps * sin_h + command.vy_mps * cos_h,
-        );
-        let step = Vector2d::new(field.dx_m - from.dx_m, field.dy_m - from.dy_m);
-        if within(from, field) {
-            let steady = own_before.is_some_and(|before| within(before, field));
-            self.departure_ramp = (!steady).then_some((field, now_s, Some(field)));
-            return command;
-        }
-        let at = |fraction: f64| {
-            Vector2d::new(
-                from.dx_m + step.dx_m * fraction,
-                from.dy_m + step.dy_m * fraction,
-            )
-        };
-        let (mut lo, mut hi) = (0.0, 1.0);
-        for _ in 0..24 {
-            let mid = 0.5 * (lo + hi);
-            if within(from, at(mid)) {
-                lo = mid;
-            } else {
-                hi = mid;
-            }
-        }
-        let limited = at(lo);
-        self.departure_ramp = Some((limited, now_s, Some(field)));
-        ChassisSpeeds {
-            vx_mps: limited.dx_m * cos_h + limited.dy_m * sin_h,
-            vy_mps: -limited.dx_m * sin_h + limited.dy_m * cos_h,
-            ..command
-        }
-    }
-
     /// Carry the leg across a clock discontinuity: every stored timestamp
     /// moves by `offset_s`, so the reference, the blend window, the rate
     /// limiter and the watchdogs read the same elapsed times on the new clock
@@ -5618,6 +5659,7 @@ impl Replanner {
 
         self.blend_start_s = shift(self.blend_start_s);
         self.last_replan_attempt_s = shift(self.last_replan_attempt_s);
+        self.headings_due_s += offset_s;
         self.last_replan_s = shift(self.last_replan_s);
         self.override_seen_s = shift(self.override_seen_s);
         self.progress_time_s += offset_s;
@@ -5634,9 +5676,6 @@ impl Replanner {
             ends_s: ramp.ends_s + offset_s,
             ..ramp
         });
-        self.departure_ramp = self
-            .departure_ramp
-            .map(|(from, from_s, own)| (from, from_s + offset_s, own));
         if let Some((index, error, changed_at)) = self.cross_alignment_progress {
             self.cross_alignment_progress = Some((index, error, changed_at + offset_s));
         }
@@ -5989,6 +6028,7 @@ impl Replanner {
                 let rejoin = self.rejoin_ask(current_pose);
                 let copy_from_via = self.copy_wanted();
                 let departure = self.departure_velocity();
+                let relocalized = self.attempt.0 == crate::auto_log::ReplanReason::Relocalized;
                 let from = Point2d::new(current_pose.x_m, current_pose.y_m);
 
                 let plan_cache = self.plan_cache.clone();
@@ -6006,6 +6046,7 @@ impl Replanner {
                             rejoin.as_ref(),
                             copy_from_via,
                             Some(departure),
+                            relocalized,
                         );
                         if let Some(replanned) = &replanned {
                             replanned.product.warm_nearest_point_queries();
@@ -6148,7 +6189,6 @@ impl Replanner {
         // points somewhere the robot no longer is. Hold still for the few
         // ticks until it installs (or fails, which releases the hold).
         let final_cmd = self.apply_resume_ramp(final_cmd, now_s);
-        let final_cmd = self.apply_departure_ramp(final_cmd, current_pose.theta_rad, now_s);
         let final_cmd = if self.relocalize_hold {
             ChassisSpeeds::ZERO
         } else if self.stranded.is_some() {
@@ -6388,9 +6428,28 @@ impl Replanner {
     /// loop and its time constant, reads it faster than it moves once the
     /// command acts. A worker plans a relocalized leg while the hold commands
     /// zero, so that plan departs from rest.
+    ///
+    /// On the way to a crossing's target the command can fall to zero at
+    /// once, as where the plan holds the robot to turn, under a robot at full
+    /// speed. There a replan departs no slower than the measured motion less
+    /// what the leg's acceleration takes off it over the estimate's own delay
+    /// ([`GroundVelocity::DELAY_S`]). Planned from rest under a robot at
+    /// 2.9 m/s, the path to a bump's target swung 0.18 m wide of its last
+    /// bend, and the robot passed the target 0.06 m off.
     fn departure_velocity(&self) -> Vector2d {
         if self.relocalize_hold && self.replans_off_tick() {
             return Vector2d::new(0.0, 0.0);
+        }
+        if let (Some(measured), Some(_)) = (
+            self.ground_velocity.velocity,
+            crossing_target_ahead(&self.config),
+        ) {
+            let speed = measured.magnitude();
+            let least =
+                speed - self.config.constraints.max_acceleration_mps2 * GroundVelocity::DELAY_S;
+            if least > self.linear_command_mps.magnitude() {
+                return measured.scale(least / speed);
+            }
         }
         match self.ground_velocity.velocity {
             Some(measured) if measured.magnitude() < self.linear_command_mps.magnitude() => {
@@ -7562,6 +7621,30 @@ impl Replanner {
         self.reuse = reuse_clearance(&self.config, trajectory, true);
         self.reuse_off_terrain = starts_on_hard_terrain(&self.config, trajectory)
             .then(|| reuse_clearance(&self.config, trajectory, false));
+        // A robot off the start terrain cannot inherit permission to cross
+        // terrain omitted from the nominal plan's obstacle set.
+        if let Some(bounds) = &mut self.reuse_off_terrain {
+            bounds.retain_geometric_bounds();
+        }
+        // A join can omit a stationary prefix or move a turn along the
+        // path. Those profiles keep their geometric adoption bounds so a
+        // faster leg-start join remains available.
+        let samples = trajectory.artifact_samples();
+        let stationary_prefix = samples.len() > 1
+            && samples[1].arc_length_m == samples[0].arc_length_m
+            && samples[1].time_s > samples[0].time_s;
+        let turns = match (samples.first(), samples.last()) {
+            (Some(first), Some(last)) => trajectory
+                .heading_motion_within(first.time_s, last.time_s)
+                .map_or(true, |(rate, _)| rate > 1e-9),
+            _ => true,
+        };
+        if stationary_prefix || turns {
+            self.reuse.retain_geometric_bounds();
+            if let Some(bounds) = &mut self.reuse_off_terrain {
+                bounds.retain_geometric_bounds();
+            }
+        }
         self.reuse_prepared = true;
     }
 
@@ -7625,9 +7708,13 @@ impl Replanner {
         }
         self.set_gains(gains);
         if self.reuse_prepared {
+            let numerical = self.reuse.numerical_m > 0.0;
             // one pass over the plan on the control loop: a robot off the
             // terrain the plan starts on is certified for no error
             self.reuse = reuse_clearance(&self.config, self.follower.trajectory(), true);
+            if !numerical {
+                self.reuse.retain_geometric_bounds();
+            }
             if self.reuse_off_terrain.is_some() {
                 self.reuse_off_terrain = Some(ReuseClearance::default());
             }
@@ -8034,6 +8121,7 @@ impl Replanner {
         // only the replan the measured reach asks for, below, is checked
         // against the robot's speed before it installs
         self.reach_attempt = false;
+        self.headings_attempt = false;
         // a stranded robot still slowing asks for nothing: its plan is made
         // from rest, whichever thread makes it
         if self
@@ -8133,6 +8221,13 @@ impl Replanner {
                 return true;
             }
         }
+        if self.headings_owed && now_s >= self.headings_due_s {
+            self.headings_attempt = true;
+            self.headings_due_s = now_s + self.headings_wait_s;
+            self.headings_wait_s = (2.0 * self.headings_wait_s).min(HEADINGS_RETRY_MOST_S);
+            self.attempt = (crate::auto_log::ReplanReason::OffPath, error);
+            return true;
+        }
         false
     }
 
@@ -8220,6 +8315,89 @@ impl Replanner {
         Self::plan_route_latched_with_waypoints(config, from, cache, None)
     }
 
+    /// A replan's new path to the target, for a robot that a hit has left
+    /// moving, spinning or facing off its line.
+    ///
+    /// It is the path the robot takes in its motion
+    /// ([`Self::plan_fresh_in_motion`]), and in three cases the path it takes
+    /// once stopped:
+    ///
+    /// - Where the path in motion takes far longer than its own length asks
+    ///   ([`Self::far_slower_than_its_path`]), the path from rest is planned
+    ///   too, and driven where it and the time to stop are shorter together.
+    ///   A plan entered at speed or turning slows as a whole until its
+    ///   heading fits: one leg of 2.5 m facing its travel, entered at
+    ///   2.2 m/s across it, takes 20 s in motion and 2.5 s from rest.
+    /// - Where no path carries the robot's speed, one from rest is planned. A
+    ///   robot whose pose just jumped (`relocalized`) has none there: its
+    ///   replan installs with a hard cut, so it brakes first
+    ///   ([`Stranded`]) and plans once stopped. The path may open with the
+    ///   robot shedding its turn where it stands, though that turn touches
+    ///   something: the robot is making it whatever it is told to do next.
+    /// - Where none from rest reaches the leg's headings either, one that
+    ///   holds the heading the hit left the robot at. The leg misses its
+    ///   heading and drives, and a later replan clear of the obstacle that
+    ///   refused the turn takes its headings up again
+    ///   ([`Self::headings_owed`]).
+    ///
+    /// The flag beside the path is true for that last one.
+    fn plan_fresh(
+        config: &ReplannerConfig,
+        from: Point2d,
+        cache: Option<&PlanGraphCache>,
+        departure: Option<Vector2d>,
+        relocalized: bool,
+    ) -> Option<(Trajectory, bool)> {
+        let speed = config.constraints.start_velocity_mps;
+        let rate = config.heading.initial_angular_velocity_rad_s.abs();
+        let stopped = || {
+            let mut stopped = config.clone();
+            stopped.constraints.start_velocity_mps = 0.0;
+            stopped
+        };
+        let at_rest = || {
+            let mut rest = stopped();
+            rest.heading.initial_angular_velocity_rad_s = 0.0;
+            rest
+        };
+        if let Some(plan) = Self::plan_fresh_in_motion(config, from, cache, departure) {
+            if (speed <= 1e-6 && rate <= 1e-6) || !Self::far_slower_than_its_path(config, &plan) {
+                return Some((plan, false));
+            }
+            // no time to stop turning under no angular acceleration limit
+            let stop_s = (speed / config.constraints.max_acceleration_mps2)
+                .max(rate / config.heading.max_angular_acceleration_rad_s2);
+            let rest = Self::plan_route_latched(&at_rest(), from, cache)
+                .filter(|rest| rest.duration_s() + stop_s < plan.duration_s());
+            return Some((rest.unwrap_or(plan), false));
+        }
+        if speed > 1e-9 {
+            if relocalized {
+                return None;
+            }
+            if let Some(plan) = Self::plan_route_latched(&stopped(), from, cache) {
+                return Some((plan, false));
+            }
+        }
+        if rate > 1e-12 && !matches!(config.follower_kind, FollowerKind::Differential) {
+            if let Some(plan) = Self::plan_route_latched(&at_rest(), from, cache) {
+                if rate >= config.heading.max_angular_acceleration_rad_s2 * RESIDUAL_TURN_S {
+                    if let Some(turning) = Self::shed_turn_first(config, plan.clone(), None) {
+                        return Some((turning, false));
+                    }
+                }
+                // left to the follower where no bounded turn sheds it
+                return Some((plan, false));
+            }
+        }
+        if config.heading.face_travel || config.heading.keyframes.is_empty() {
+            return None;
+        }
+        let mut held = at_rest();
+        held.heading.keyframes.clear();
+        Self::plan_route_latched(&held, from, cache).map(|plan| (plan, true))
+    }
+
     /// A replan's fresh path from `from` under `config`, departing at the
     /// share of `departure`, the robot's field motion, along the way the path
     /// leaves it. The config's start speed is that motion's share along the
@@ -8232,24 +8410,109 @@ impl Replanner {
     /// robot moving at 2.8 m/s toward the block's corner carries 2.8 m/s
     /// along the path, which leaves toward that corner, and less along the
     /// chord.
-    fn plan_fresh(
+    ///
+    /// A path that starts more than [`CATCH_UP_GAP_MPS`] from the robot's
+    /// motion, in speed and direction together, is planned again within
+    /// [`CATCH_UP_ACCELERATION_SHARE`] of the leg's acceleration, along the
+    /// way and across it, so the follower can bring the robot onto it before
+    /// the next waypoint. From that waypoint on it spends all of it again
+    /// ([`Self::eased_to_next_waypoint`]). A path that stops at the next
+    /// waypoint spends all of it from the start: the robot closes on that
+    /// waypoint as it slows. So does the path of a robot spinning faster than
+    /// [`CATCH_UP_TURN_RATE_SHARE`] of its turn-rate limit. A crossing's
+    /// target the robot has yet to pass counts as such a waypoint, and the
+    /// path to it keeps the reserve while the robot spins too: a crossing
+    /// passed wide of its target fails the leg.
+    fn plan_fresh_in_motion(
         config: &ReplannerConfig,
         from: Point2d,
         cache: Option<&PlanGraphCache>,
         departure: Option<Vector2d>,
     ) -> Option<Trajectory> {
         let first = Self::plan_route_latched(config, from, cache)?;
-        let Some(along) = departure.and_then(|motion| {
-            departure_share(&first, motion, config.constraints.max_velocity_mps)
+        let Some((motion, along)) = departure.and_then(|motion| {
+            let along = departure_share(&first, motion, config.constraints.max_velocity_mps)?;
+            Some((motion, along))
         }) else {
             return Some(first);
         };
-        if (along - config.constraints.start_velocity_mps).abs() <= FRESH_DEPARTURE_TOLERANCE_MPS {
+        // the speed the path starts at once it is planned from `along`: that
+        // share, unless a bend already held the first plan below its start
+        let started = first.sample(0.0).velocity.magnitude();
+        let starts = if started < config.constraints.start_velocity_mps - 1e-6 {
+            started.min(along)
+        } else {
+            along
+        };
+        let across = (motion.magnitude().powi(2) - along * along).max(0.0);
+        let gap = (across + (along - starts).powi(2)).sqrt();
+        let crosses = crossing_target_ahead(config).is_some();
+        let drives_through =
+            crosses || !config.via_points.is_empty() || config.constraints.end_velocity_mps > 0.0;
+        let spins = config.heading.initial_angular_velocity_rad_s.abs()
+            > CATCH_UP_TURN_RATE_SHARE * config.heading.max_angular_velocity_rad_s;
+        let catches_up = drives_through && (crosses || !spins) && gap > CATCH_UP_GAP_MPS;
+        if !catches_up
+            && (along - config.constraints.start_velocity_mps).abs()
+                <= FRESH_DEPARTURE_TOLERANCE_MPS
+        {
             return Some(first);
         }
         let mut again = config.clone();
         again.constraints.start_velocity_mps = along;
-        Some(Self::plan_route_latched(&again, from, cache).unwrap_or(first))
+        if catches_up {
+            again.constraints.max_acceleration_mps2 *= CATCH_UP_ACCELERATION_SHARE;
+            again.constraints.max_centripetal_mps2 *= CATCH_UP_ACCELERATION_SHARE;
+        }
+        let Some(planned) = Self::plan_route_latched(&again, from, cache) else {
+            return Some(first);
+        };
+        if catches_up {
+            if let Some(joined) = Self::eased_to_next_waypoint(config, &planned, &first) {
+                return Some(joined);
+            }
+        }
+        Some(planned)
+    }
+
+    /// `eased` up to the first via it passes, or the target of the next
+    /// crossing where the leg has no via left, then `full`, the same route
+    /// under `config`'s own acceleration, from there on, its speeds regained
+    /// from the one `eased` arrives at ([`Trajectory::rejoin_line`]). `None`
+    /// with neither ahead, or where the two do not join.
+    fn eased_to_next_waypoint(
+        config: &ReplannerConfig,
+        eased: &Trajectory,
+        full: &Trajectory,
+    ) -> Option<Trajectory> {
+        let next = config.via_points.first().copied();
+        let via = next.or_else(|| crossing_target_ahead(config))?;
+        let passes = |trajectory: &Trajectory| {
+            trajectory
+                .artifact_samples()
+                .iter()
+                .find(|sample| {
+                    let (dx, dy) = (sample.position.x_m - via.x_m, sample.position.y_m - via.y_m);
+                    dx.hypot_p(dy) < 1e-6
+                })
+                .copied()
+        };
+        let connector = eased.prefix_until(passes(eased)?.time_s);
+        let start = crate::trajectory::RejoinStart {
+            speed_mps: 0.0,
+            heading_rad: config.heading.start_heading_rad,
+            angular_rate_rad_s: config.heading.initial_angular_velocity_rad_s,
+        };
+        let joined = Trajectory::rejoin_line(
+            Some(&connector),
+            start,
+            full,
+            passes(full)?.arc_length_m,
+            config.constraints,
+            &config.heading,
+        )?;
+        let mask = segment_cross_mask(&config.pack, &config.cross_order);
+        Self::finish_rejoin(config, joined, mask)
     }
 
     fn plan_route_latched_with_waypoints(
@@ -9571,6 +9834,136 @@ impl Replanner {
     }
 
     fn plan_route_with_head_and_waypoints_unkept(
+        config: &ReplannerConfig,
+        from: Point2d,
+        crossings: &[crate::traversal::Crossing],
+        cache: Option<&PlanGraphCache>,
+        head_budget_m: Option<f64>,
+        mut waypoint_times: Option<&mut Vec<f64>>,
+    ) -> Option<Trajectory> {
+        let entered = Self::plan_route_as_entered(
+            config,
+            from,
+            crossings,
+            cache,
+            head_budget_m,
+            waypoint_times.as_deref_mut(),
+        );
+        // a plan entered turning slows as a whole until its heading fits
+        if entered
+            .as_ref()
+            .is_some_and(|plan| !Self::far_slower_than_its_path(config, plan))
+        {
+            return entered;
+        }
+        let mut shed_times = waypoint_times.is_some().then(Vec::new);
+        let shed = Self::plan_once_the_turn_is_shed(
+            config,
+            from,
+            crossings,
+            cache,
+            head_budget_m,
+            shed_times.as_mut(),
+        )
+        .filter(|shed| {
+            !entered
+                .as_ref()
+                .is_some_and(|entered| entered.duration_s() <= shed.duration_s())
+        });
+        let Some(shed) = shed else {
+            return entered;
+        };
+        if let (Some(out), Some(times)) = (waypoint_times, shed_times) {
+            *out = times;
+        }
+        Some(shed)
+    }
+
+    /// The plan of a leg entered turning, from a stop, that finds no route
+    /// that way or takes far longer on it than its length asks
+    /// ([`Self::far_slower_than_its_path`]): the same leg from rest, after the robot has shed its rate
+    /// and turned back to its start heading where it stands. A plan that
+    /// carries the rate into its path sweeps more of the field than one from
+    /// rest, and its certificate can refuse a leg that a robot standing still
+    /// drives. A rate one loop's command removes ([`RESIDUAL_TURN_S`]) is left to
+    /// the follower's heading feedback. `None` where the turn in place enters
+    /// something ([`Self::turning_poses_clear`]) or no bounded profile carries it, for a
+    /// leg entered at speed, at no rate or under no angular acceleration
+    /// limit, and for a differential base, which turns along its path.
+    fn plan_once_the_turn_is_shed(
+        config: &ReplannerConfig,
+        from: Point2d,
+        crossings: &[crate::traversal::Crossing],
+        cache: Option<&PlanGraphCache>,
+        head_budget_m: Option<f64>,
+        mut waypoint_times: Option<&mut Vec<f64>>,
+    ) -> Option<Trajectory> {
+        let heading = &config.heading;
+        let rate = heading.initial_angular_velocity_rad_s;
+        let alpha = heading.max_angular_acceleration_rad_s2;
+        if rate.abs() <= 1e-12
+            || !alpha.is_finite()
+            || config.constraints.start_velocity_mps > 1e-9
+            || matches!(config.follower_kind, FollowerKind::Differential)
+        {
+            return None;
+        }
+        let mut rest = config.clone();
+        rest.heading.initial_angular_velocity_rad_s = 0.0;
+        let plan = Self::plan_route_with_head_and_waypoints(
+            &rest,
+            from,
+            crossings,
+            cache,
+            head_budget_m,
+            waypoint_times.as_deref_mut(),
+        )?;
+        if rate.abs() < alpha * RESIDUAL_TURN_S {
+            return Some(plan);
+        }
+        let plan = Self::shed_turn_first(config, plan, waypoint_times)?;
+        let mask = segment_cross_mask(&config.pack, &config.cross_order);
+        Self::turning_poses_clear(config, cache, &plan, mask).then_some(plan)
+    }
+
+    /// `plan`, made from rest, opening with the turn a robot turning at the
+    /// rate `config` enters with makes as it stops, its waypoint times moved
+    /// along. A mecanum robot spinning faster than its wheels can turn it is
+    /// planned as turning at the rate they can, and the whole is certified
+    /// again: the turn a plan entered at the full rate would open with asks
+    /// the wheels for more than their speed, and certifying that one would
+    /// slow the path after it too. `None` where no bounded profile carries
+    /// the turn or the certification cannot settle it.
+    fn shed_turn_first(
+        config: &ReplannerConfig,
+        mut plan: Trajectory,
+        mut waypoint_times: Option<&mut Vec<f64>>,
+    ) -> Option<Trajectory> {
+        let heading = &config.heading;
+        let wheels_rad_s = Self::mecanum_wheel_limits(config)
+            .filter(|limits| limits.mecanum.turn_radius_m > 0.0)
+            .map_or(f64::INFINITY, |limits| {
+                limits.speed_mps / limits.mecanum.turn_radius_m
+            });
+        let turn_s = plan.prepend_stationary_turn(
+            heading.start_heading_rad,
+            heading
+                .initial_angular_velocity_rad_s
+                .max(-wheels_rad_s)
+                .min(wheels_rad_s),
+            heading.max_angular_velocity_rad_s.min(wheels_rad_s),
+        )?;
+        if let Some(times) = waypoint_times.as_deref_mut() {
+            for time in times.iter_mut().skip(1) {
+                *time += turn_s;
+            }
+        }
+        Self::mecanum_certified(config, plan, waypoint_times)
+    }
+
+    /// The plan of a leg entered as `config` says, at its start speed and
+    /// turn rate.
+    fn plan_route_as_entered(
         config: &ReplannerConfig,
         from: Point2d,
         crossings: &[crate::traversal::Crossing],
@@ -11884,6 +12277,13 @@ impl Replanner {
         conservative
     }
 
+    /// The body `config`'s plan routes first where that is not the leg's own:
+    /// the disk of its reach ([`Self::plans_for_its_reach`]).
+    pub(crate) fn routed_for_its_reach(config: &ReplannerConfig) -> Option<ReplannerConfig> {
+        (Self::plans_for_its_reach(config, &[]) && !Self::sheds_only_a_residual_rate(config, &[]))
+            .then(|| Self::reach_config(config))
+    }
+
     fn plan_route_candidate_in_full(
         config: &ReplannerConfig,
         from: Point2d,
@@ -11918,7 +12318,16 @@ impl Replanner {
             // heading feedback: 0.036 rad/s at one measured handoff, which
             // a 25 rad/s^2 robot sheds within 3e-5 rad.
             let rate_only = Self::sheds_only_a_residual_rate(config, crossings);
+            let verify_vias = rate_only
+                && head_budget_m.is_none()
+                && crossings.is_empty()
+                && !config.via_points.is_empty()
+                && !config.heading.free_heading
+                && config.heading.keyframes.is_empty()
+                && config.heading.rotation_locks.is_empty()
+                && config.heading.planned_aims.is_empty();
             let mut waypoint_times = waypoint_times;
+            let need_times = verify_vias || waypoint_times.is_some();
             if rate_only {
                 let mut times = Vec::new();
                 if let Some(outlined) = Self::plan_route_outline(
@@ -11927,11 +12336,14 @@ impl Replanner {
                     crossings,
                     cache,
                     head_budget_m,
-                    waypoint_times.as_ref().map(|_| &mut times),
+                    need_times.then_some(&mut times),
                     allow_initial_alignment,
                 ) {
                     let mask = segment_cross_mask(&config.pack, crossings);
-                    if Self::turning_poses_clear(config, cache, &outlined, mask) {
+                    if Self::turning_poses_clear(config, cache, &outlined, mask)
+                        || (verify_vias
+                            && Self::bounded_turn_at_vias_clear(config, &outlined, &times))
+                    {
                         if let Some(out) = waypoint_times.as_deref_mut() {
                             out.extend(times);
                         }
@@ -11939,8 +12351,31 @@ impl Replanner {
                     }
                 }
             }
+            let disk = Self::reach_config(config);
+            if verify_vias && Self::turn_reaches_an_end(config, from, crossings) {
+                let mut times = Vec::new();
+                let plan = Self::plan_route_candidate(
+                    &disk,
+                    from,
+                    crossings,
+                    cache,
+                    head_budget_m,
+                    Some(&mut times),
+                    allow_initial_alignment,
+                )?;
+                // A disk encloses the outline away from contact. The
+                // disk's depth relative to a parked point does not bound
+                // the outline's depth relative to that same point.
+                if !Self::bounded_turn_at_vias_clear(config, &plan, &times) {
+                    return None;
+                }
+                if let Some(out) = waypoint_times {
+                    out.extend(times);
+                }
+                return Some(plan);
+            }
             return Self::plan_route_candidate(
-                &Self::reach_config(config),
+                &disk,
                 from,
                 crossings,
                 cache,
@@ -13145,6 +13580,46 @@ impl Replanner {
         clear
     }
 
+    /// Certify the actual body between each pair of authored anchors.
+    /// A via may park against an obstacle, so its contact run is held to
+    /// its own depth. The field edge and keep-ins still belong to the
+    /// full route.
+    fn bounded_turn_at_vias_clear(
+        config: &ReplannerConfig,
+        trajectory: &Trajectory,
+        times: &[f64],
+    ) -> bool {
+        if times.len() != config.via_points.len() + 2 {
+            return false;
+        }
+        let samples = trajectory.artifact_samples();
+        let (Some(first), Some(last)) = (samples.first(), samples.last()) else {
+            return false;
+        };
+        if times[0] != first.time_s || *times.last().unwrap() != last.time_s {
+            return false;
+        }
+        let mut start = 0;
+        for (&via, &time) in config.via_points.iter().zip(&times[1..]) {
+            if time < samples[start].time_s {
+                return false;
+            }
+            let at = start + samples[start..].partition_point(|sample| sample.time_s < time);
+            if !samples
+                .get(at)
+                .is_some_and(|sample| sample.time_s == time && sample.position == via)
+            {
+                return false;
+            }
+            if Self::turning_refusal_in(config, trajectory, 0, true, &samples[start..=at]).is_some()
+            {
+                return false;
+            }
+            start = at;
+        }
+        Self::turning_refusal_in(config, trajectory, 0, true, &samples[start..]).is_none()
+    }
+
     /// Where the turning certificate refuses `trajectory`, the first
     /// interval in the order of its samples that is not clear; `None` for a
     /// plan it certifies ([`Self::actual_heading_clear`]). `bounded` holds
@@ -13156,9 +13631,24 @@ impl Replanner {
         cross_mask: u64,
         bounded: bool,
     ) -> Option<TurnRefusal> {
+        Self::turning_refusal_in(
+            config,
+            trajectory,
+            cross_mask,
+            bounded,
+            trajectory.artifact_samples(),
+        )
+    }
+
+    fn turning_refusal_in(
+        config: &ReplannerConfig,
+        trajectory: &Trajectory,
+        cross_mask: u64,
+        bounded: bool,
+        samples: &[crate::trajectory::TrajectorySample],
+    ) -> Option<TurnRefusal> {
         let footprint = config.robot_footprint.as_ref()?;
-        let samples = trajectory.artifact_samples();
-        let (Some(start), Some(end)) = (samples.first(), samples.last()) else {
+        let Some(start) = samples.first() else {
             return Some(TurnRefusal::Unreadable);
         };
         if samples.iter().any(|sample| {
@@ -13168,7 +13658,10 @@ impl Replanner {
         }) {
             return Some(TurnRefusal::Unreadable);
         }
-        let hard = Self::pose_obstacles(config, cross_mask, start.position, end.position);
+        let all_samples = trajectory.artifact_samples();
+        let first = &all_samples[0];
+        let last = &all_samples[all_samples.len() - 1];
+        let hard = Self::pose_obstacles(config, cross_mask, first.position, last.position);
         // The run bounds and the rectangle apart test read a rectangle as the
         // set its corners span. Every entry point rejects a rectangle whose
         // minimum stands past its maximum (the pack parser, the C API and
@@ -13189,7 +13682,7 @@ impl Replanner {
         // press past its end.
         if bounded {
             let (field_min, field_max) = (min, max);
-            for sample in [start, end] {
+            for sample in [first, last] {
                 let (s, c) = sample.target_heading_rad.sin_cos_p();
                 for v in footprint.effective_vertices() {
                     let p = Point2d::new(
@@ -13233,8 +13726,8 @@ impl Replanner {
         let leavable = crate::pathfinding::leavable_avoid_zones(
             &config.pack,
             &hard,
-            start.position,
-            end.position,
+            first.position,
+            last.position,
         );
         // Each obstacle's contact runs from the start and from the goal,
         // measured only as far as an interval asks of them
@@ -13449,6 +13942,7 @@ impl Replanner {
             rejoin.as_ref(),
             self.copy_wanted(),
             Some(self.departure_velocity()),
+            self.attempt.0 == crate::auto_log::ReplanReason::Relocalized,
         )
     }
 
@@ -13480,13 +13974,14 @@ impl Replanner {
         rejoin: Option<&RejoinAsk>,
         copy_from_via: Option<usize>,
         departure: Option<Vector2d>,
+        relocalized: bool,
     ) -> Option<Replanned> {
         let joined = rejoin.map(|ask| Self::plan_rejoin(config, ask, cache));
-        let (trajectory, rejoin) = match joined {
-            Some(Ok((trajectory, Some(map)))) => (trajectory, Rejoin::Spliced(map)),
-            Some(Ok((trajectory, None))) => (trajectory, Rejoin::Fresh),
+        let ((trajectory, holds_heading), rejoin) = match joined {
+            Some(Ok((trajectory, Some(map)))) => ((trajectory, false), Rejoin::Spliced(map)),
+            Some(Ok((trajectory, None))) => ((trajectory, false), Rejoin::Fresh),
             Some(Err(blocked)) => (
-                Self::plan_fresh(config, from, cache, departure)?,
+                Self::plan_fresh(config, from, cache, departure, relocalized)?,
                 if blocked {
                     Rejoin::Blocked
                 } else {
@@ -13494,7 +13989,7 @@ impl Replanner {
                 },
             ),
             None => (
-                Self::plan_fresh(config, from, cache, departure)?,
+                Self::plan_fresh(config, from, cache, departure, relocalized)?,
                 Rejoin::Fresh,
             ),
         };
@@ -13502,15 +13997,16 @@ impl Replanner {
         // can drive off. A replan does not take that as leave to cross
         // terrain the leg never named: it leaves by the nearest edge or
         // finds no route.
-        let (trajectory, rejoin) = if Self::leaves_terrain_as_entered(config, from, &trajectory) {
-            (trajectory, rejoin)
-        } else {
-            let fresh = match rejoin {
-                Rejoin::Spliced(_) => Rejoin::Fresh,
-                other => other,
+        let (trajectory, rejoin, holds_heading) =
+            if Self::leaves_terrain_as_entered(config, from, &trajectory) {
+                (trajectory, rejoin, holds_heading)
+            } else {
+                let fresh = match rejoin {
+                    Rejoin::Spliced(_) => Rejoin::Fresh,
+                    other => other,
+                };
+                (Self::plan_off_terrain(config, from, cache)?, fresh, false)
             };
-            (Self::plan_off_terrain(config, from, cache)?, fresh)
-        };
         crate::worker_pool::stop_if_cancelled();
         let product = trajectory;
         let copy = copy_from_via
@@ -13524,6 +14020,7 @@ impl Replanner {
             product,
             rejoin,
             copy,
+            holds_heading,
         })
     }
 
@@ -14939,8 +15436,36 @@ impl Replanner {
         Some(fitted)
     }
 
+    /// One candidate curve through a route ([`Self::certified_route_spline`]),
+    /// sampled as its certificates checked it.
     #[allow(clippy::too_many_arguments)]
     fn fit_route_spline_candidate(
+        config: &ReplannerConfig,
+        cross_mask: u64,
+        waypoints: Vec<Point2d>,
+        modes: Vec<SegmentMode>,
+        target_waypoints: &mut [usize],
+        crossing_windows: &[(Option<usize>, usize, Option<f64>)],
+        cache: Option<&PlanGraphCache>,
+        rounding: bool,
+        contact: &mut FitContact,
+    ) -> Option<Spline> {
+        Self::certified_route_spline(
+            config,
+            cross_mask,
+            waypoints,
+            modes,
+            target_waypoints,
+            crossing_windows,
+            cache,
+            rounding,
+            contact,
+        )
+        .map(|spline| spline.halving_short(halves_short(config)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn certified_route_spline(
         config: &ReplannerConfig,
         cross_mask: u64,
         mut waypoints: Vec<Point2d>,
@@ -15162,6 +15687,7 @@ impl Replanner {
             let mut check = RoundedSplineCheck {
                 sweep: &ctx,
                 circle: CircleSplineCheck {
+                    halves_short: halves_short(config),
                     radius_m: radius,
                     obstacles: &hard,
                     obstacle_boxes: &boundary_boxes,
@@ -15242,7 +15768,10 @@ impl Replanner {
         // points and none of the graph's, wherever that whole curve is clear
         // and drivable: a corner the chord between two waypoints needs to
         // clear an obstacle is no corner of a curve that bows away from it
-        if config.biased_boundaries.iter().any(|&biased| biased)
+        // the same holds for a shaped plan, through the tangents its shape
+        // gives its waypoints
+        let biased = config.biased_boundaries.iter().any(|&biased| biased);
+        if (biased || config.curved())
             && crossing_windows.is_empty()
             && modes.iter().all(|mode| *mode == SegmentMode::Smooth)
         {
@@ -15257,13 +15786,24 @@ impl Replanner {
                 .collect();
             keep.push(last);
             keep.dedup();
-            if keep.len() < waypoints.len() {
+            let shaped = !biased;
+            if shaped || keep.len() < waypoints.len() {
                 let authored: Vec<Point2d> = keep.iter().map(|&k| waypoints[k]).collect();
-                let mut tangents = vec![None; authored.len()];
-                tangents[0] = config.boundary_tangents[0];
-                tangents[authored.len() - 1] = config.boundary_tangents[1];
-                let smooth = vec![SegmentMode::Smooth; authored.len() - 1];
-                if let Some(curve) = Spline::fit_with_tangents(&authored, &tangents, &smooth) {
+                let made = if shaped {
+                    crate::shape::curve_through(
+                        config.curve.as_deref().unwrap_or_default(),
+                        &authored,
+                        config.boundary_tangents,
+                    )
+                } else {
+                    let mut tangents = vec![None; authored.len()];
+                    tangents[0] = config.boundary_tangents[0];
+                    tangents[authored.len() - 1] = config.boundary_tangents[1];
+                    let smooth = vec![SegmentMode::Smooth; authored.len() - 1];
+                    Spline::fit_with_tangents(&authored, &tangents, &smooth)
+                        .map(|curve| (curve, (0..authored.len()).collect()))
+                };
+                if let Some((curve, places)) = made {
                     let radius = circle_radius;
                     let boxes: Vec<_> = ctx
                         .obstacle_bounds()
@@ -15278,6 +15818,7 @@ impl Replanner {
                     let mut check = RoundedSplineCheck {
                         sweep: &ctx,
                         circle: CircleSplineCheck {
+                            halves_short: halves_short(config),
                             radius_m: radius,
                             obstacles: &hard,
                             obstacle_boxes: &boxes,
@@ -15329,10 +15870,8 @@ impl Replanner {
                     }
                     if clear {
                         for knot in target_waypoints.iter_mut() {
-                            *knot = keep
-                                .iter()
-                                .position(|&k| k >= *knot)
-                                .unwrap_or(keep.len() - 1);
+                            let kept = keep.iter().position(|&k| k >= *knot);
+                            *knot = places[kept.unwrap_or(keep.len() - 1)];
                         }
                         contact.graph = false;
                         return Some(curve);
@@ -15511,6 +16050,7 @@ impl Replanner {
             let mut check = RoundedSplineCheck {
                 sweep: &ctx,
                 circle: CircleSplineCheck {
+                    halves_short: halves_short(config),
                     radius_m: circle_radius,
                     obstacles: &hard,
                     obstacle_boxes: &rounded_boxes,
@@ -15901,6 +16441,7 @@ impl Replanner {
         let mut check = RoundedSplineCheck {
             sweep: &ctx,
             circle: CircleSplineCheck {
+                halves_short: halves_short(config),
                 radius_m: circle_radius,
                 obstacles: &hard,
                 obstacle_boxes: &boxes,
@@ -16026,11 +16567,20 @@ impl Replanner {
             self.note_replan(false);
             return;
         }
+        if std::mem::take(&mut self.headings_attempt) && replanned.holds_heading {
+            // the turn is still refused here: the plan the robot is on holds
+            // its heading too, and drives on
+            return;
+        }
         let Replanned {
             product,
             rejoin,
             copy,
+            holds_heading,
         } = replanned;
+        self.headings_owed = holds_heading;
+        self.headings_wait_s = self.config.settings.min_interval_s.max(NOMINAL_TICK_S);
+        self.headings_due_s = now_s + self.headings_wait_s;
         self.plan_copy = copy;
         self.control_revision = self.control_revision.wrapping_add(1);
         self.replans_completed = self.replans_completed.saturating_add(1);
@@ -16041,6 +16591,9 @@ impl Replanner {
         let relocalizing = self.relocalize_hold || self.stranded.is_some();
         self.note_replan(true);
         self.note_rejoin(rejoin);
+        // a path that holds the heading a hit left the robot at would never
+        // turn a replan that rejoined it to the leg's
+        self.fresh_only = holds_heading && self.line.is_none();
         self.install_new_trajectory(product, start_s, now_s);
         // a replan within the reach, whatever asked for it, settles it
         self.reach_replan_due &= self.beyond_reach(self.follower.trajectory());
@@ -16482,6 +17035,7 @@ mod perf_bench {
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -16863,47 +17417,6 @@ symmetrySwaps = []
         }
     }
 
-    /// the departure ramp after a coasted hold holds every step to the
-    /// leg's acceleration until the follower's own command fits the ramp and
-    /// moved no farther itself: a follower command that fits once, after a
-    /// step of its own past the limit, and then steps again, is still held
-    #[test]
-    fn the_departure_ramp_holds_until_the_followers_command_is_steady() {
-        let mut replanner = make_replanner(ReplanSettings::default());
-        let limit = replanner.config.constraints.max_acceleration_mps2;
-        let reach = limit * 0.02;
-        let speeds = |vx: f64| ChassisSpeeds {
-            vx_mps: vx,
-            vy_mps: 0.0,
-            omega_rad_ps: 0.0,
-        };
-        replanner.begin_departure_ramp(Vector2d::new(1.0, 0.0), 0.0);
-        // the follower's own command: 0.5 m/s past the ramp, then within
-        // its reach after a step of its own past the limit, then 0.5 m/s
-        // past again
-        let own = [1.5, 1.0 + 2.0 * reach - 1e-3, 1.0 + 2.0 * reach + 0.5];
-        let mut last = 1.0;
-        for (tick, vx) in own.into_iter().enumerate() {
-            let now_s = 0.02 * (tick + 1) as f64;
-            let out = replanner
-                .apply_departure_ramp(speeds(vx), 0.0, now_s)
-                .vx_mps;
-            assert!(
-                (out - last).abs() <= reach + 1e-12,
-                "tick {tick}: the command stepped {} m/s",
-                out - last
-            );
-            last = out;
-        }
-        // once the follower's command fits and holds still, the ramp ends
-        let steady = last + 0.5 * reach;
-        for tick in 3..5 {
-            let out = replanner.apply_departure_ramp(speeds(steady), 0.0, 0.02 * (tick + 1) as f64);
-            assert_eq!(out.vx_mps, steady);
-        }
-        assert!(replanner.departure_ramp.is_none(), "the ramp has ended");
-    }
-
     /// A plan that crosses itself, and the instants of its two passes
     /// through the crossing: the closest pair with one on each arm.
     fn crossing_plan_and_passes() -> (Trajectory, f64, f64) {
@@ -17186,6 +17699,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         Replanner::new(Box::new(follower), config, 0.0)
@@ -17566,6 +18080,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         let traj = Replanner::plan_route(&config, Point2d::new(10.0, 0.0)).expect("route");
@@ -17809,6 +18324,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         Replanner::new(Box::new(follower), config, 0.0)
@@ -17857,6 +18373,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         Replanner::new(Box::new(follower), config, 0.0)
@@ -17916,6 +18433,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -18374,6 +18892,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         let from = Point2d::new(1.0, 1.0);
@@ -18454,6 +18973,7 @@ symmetrySwaps = []
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         let from = Point2d::new(1.0, 1.0);
@@ -19688,6 +20208,7 @@ maxM=[11.3,4.8]
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         Replanner::new(Box::new(follower), config, 0.0)
@@ -20072,6 +20593,7 @@ maxM=[11.3,4.8]
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         };
         Replanner::new(follower, config, 0.0)
@@ -20295,6 +20817,34 @@ maxM=[11.3,4.8]
         assert!(r.is_stalled());
         assert_eq!(r.stall_reason(), Some(StallReason::Stranded));
         assert!((t - rested - STALL_TIMEOUT_S).abs() < 0.1, "{}", t - rested);
+    }
+
+    #[test]
+    fn a_pose_loss_preserves_the_time_left_before_a_stranded_robot_stalls() {
+        let pose = Pose2d::new(0.0, 0.0, 0.0);
+        let lost = Pose2d::new(f64::NAN, 0.0, 0.0);
+        for jump in [0.0, 100.0, -100.0] {
+            let mut r = make_replanner(ReplanSettings {
+                enabled: false,
+                ..Default::default()
+            });
+            strand(&mut r, Some(0.0));
+            r.tick(pose, 0.0);
+
+            // A quarter second at rest counts. The next second without a
+            // pose, including the interval up to the first good tick, does not.
+            r.tick(lost, 0.25);
+            r.tick(lost, 0.75 + jump);
+            let back = 1.25 + jump;
+            r.tick(pose, back);
+            assert!(!r.is_stalled(), "stalled on pose recovery, jump {jump}");
+
+            let deadline = back + STALL_TIMEOUT_S - 0.25;
+            r.tick(pose, deadline - 0.01);
+            assert!(!r.is_stalled(), "expired early, jump {jump}");
+            r.tick(pose, deadline + 0.01);
+            assert_eq!(r.stall_reason(), Some(StallReason::Stranded));
+        }
     }
 
     #[test]
@@ -21862,6 +22412,171 @@ symmetry = "none"
         }
     }
 
+    #[test]
+    fn reuse_contact_start_accepts_small_arrival_errors() {
+        let (mut config, trajectory) = along_x(2);
+        config
+            .custom_obstacles
+            .push(block((2.0, 0.0), (3.0, 1.58725)));
+        let reuse = reuse_clearance(&config, &trajectory, true);
+        assert!(reuse.permits_handoff(0.00025, 0.00005), "{reuse:?}");
+        assert!(!reuse.permits_handoff(0.01, 0.00001), "{reuse:?}");
+        assert!(!reuse.permits_handoff(0.0, 10f64.to_radians()), "{reuse:?}");
+    }
+
+    #[test]
+    fn reuse_contact_closer_than_start_still_bounds_intrusion() {
+        let (mut config, trajectory) = along_x(2);
+        config
+            .custom_obstacles
+            .push(block((3.5, 0.0), (4.0, 1.58725)));
+        let reuse = reuse_clearance(&config, &trajectory, true);
+        assert!(reuse.permits_handoff(0.00025, 0.0), "{reuse:?}");
+        assert!(!reuse.permits_handoff(0.04, 0.0), "{reuse:?}");
+        let (_, least) = driven_clearance(
+            &config,
+            &trajectory,
+            &config.custom_obstacles[0].shape,
+            (0.0, -0.04),
+            0.0,
+            (6.0, 6.0),
+        );
+        assert!(least < -0.01, "{least}");
+    }
+
+    #[test]
+    fn reuse_contact_noise_counts_offset_and_heading_together() {
+        let (mut config, trajectory) = along_x(2);
+        config
+            .custom_obstacles
+            .push(block((3.5, 0.0), (4.0, 1.58725)));
+        let reuse = reuse_clearance(&config, &trajectory, true);
+        assert!(reuse.permits_handoff(0.0002, 0.0002), "{reuse:?}");
+        assert!(!reuse.permits_handoff(0.001, 0.002), "{reuse:?}");
+        config.custom_obstacles[0] = block((3.5, 0.0), (4.0, 1.58715));
+        let clear = reuse_clearance(&config, &trajectory, true);
+        assert!(!clear.permits_handoff(0.0002, 0.0), "{clear:?}");
+        assert!(!ReuseClearance::default().permits_handoff(0.0002, 0.0));
+    }
+
+    /// 0.3 mm of offset and a heading error that swings the outline 0.3 mm
+    /// each fit the 0.5 mm numerical budget beside a block the plan's
+    /// outline touches, where its geometric bounds are zero, and together, 0.6 mm, they do not: the
+    /// handoff and the join both read the two as one outline shift
+    #[test]
+    fn reuse_contact_noise_sums_offset_and_heading_within_one_budget() {
+        let (mut config, trajectory) = along_x(2);
+        config
+            .custom_obstacles
+            .push(block((3.5, 0.0), (4.0, 1.58725)));
+        let reuse = reuse_clearance(&config, &trajectory, true);
+        assert_eq!(reuse.heading_rad, 0.0, "{reuse:?}");
+        assert_eq!(reuse.clearance_m, 0.0, "{reuse:?}");
+        assert_eq!(reuse.horizon_clearance_m, 0.0, "{reuse:?}");
+        let offset = 0.0003;
+        let heading = 0.0003 / reuse.radius_m;
+        assert!(offset < REUSE_CONTACT_NOISE_M && reuse.radius_m * heading < REUSE_CONTACT_NOISE_M);
+        assert!(offset + reuse.radius_m * heading > REUSE_CONTACT_NOISE_M);
+        let follower = make_follower(config.follower_kind, trajectory, config.gains, 0.0);
+        let mut plan = Replanner::new(follower, config, 0.0);
+        plan.prepare_heading_reuse();
+        for (offset, heading, expected) in [
+            (offset, 0.0, true),
+            (0.0, heading, true),
+            (0.0, -heading, true),
+            (offset, heading, false),
+            (offset, -heading, false),
+        ] {
+            let pose = Pose2d::new(3.0, 2.0 + offset, heading);
+            let handoff = plan.permits_handoff(Point2d::new(pose.x_m, pose.y_m), offset, heading);
+            let joined = plan.permits_start_from(pose, None);
+            assert_eq!(handoff, expected, "handoff {offset} m, {heading} rad");
+            assert_eq!(joined, expected, "join {offset} m, {heading} rad");
+        }
+    }
+
+    #[test]
+    fn reuse_contact_beyond_horizon_bounds_the_remaining_outline_error() {
+        let (mut config, trajectory) = along_x(3);
+        config
+            .custom_obstacles
+            .push(block((5.5, 0.0), (5.6, 1.58725)));
+        let reuse = reuse_clearance(&config, &trajectory, true);
+        assert!(reuse.permits_handoff(0.00025, 0.00005), "{reuse:?}");
+        assert!(!reuse.permits_handoff(0.008, 0.001), "{reuse:?}");
+        assert!(!reuse.permits_handoff(0.04, 0.001), "{reuse:?}");
+        config.gains.kp_xy = 0.0;
+        let held = reuse_clearance(&config, &trajectory, true);
+        assert!(!held.permits_handoff(0.008, 0.001), "{held:?}");
+    }
+
+    #[test]
+    fn reuse_contact_join_and_handoff_apply_the_same_bounds() {
+        let (mut config, trajectory) = along_x(2);
+        config
+            .custom_obstacles
+            .push(block((2.0, 0.0), (3.0, 1.58725)));
+        let follower = make_follower(config.follower_kind, trajectory, config.gains, 0.0);
+        let mut plan = Replanner::new(follower, config, 0.0);
+        for (offset, heading, expected) in [(0.00025, 0.00005, true), (0.0, 0.1, false)] {
+            let pose = Pose2d::new(3.0, 2.0 + offset, heading);
+            let joined = plan.permits_start_from(pose, None);
+            let handoff = plan.permits_handoff(Point2d::new(pose.x_m, pose.y_m), offset, heading);
+            assert_eq!(joined, handoff);
+            assert_eq!(joined, expected);
+        }
+    }
+
+    #[test]
+    fn reuse_contact_keeps_geometric_bounds_for_turning_and_stationary_prefixes() {
+        let (mut config, _) = along_x(2);
+        config
+            .custom_obstacles
+            .push(block((2.0, 0.0), (3.0, 1.58725)));
+        for rows in [
+            vec![
+                [0.0, 3.0, 2.0, 0.0, 0.0, 0.0],
+                [0.5, 3.0, 2.0, 0.0, 0.0, 0.0],
+                [2.0, 5.0, 2.0, 0.0, 1.0, 0.0],
+            ],
+            vec![
+                [0.0, 3.0, 2.0, 0.0, 1.0, 0.0],
+                [2.0, 5.0, 2.0, 0.1, 1.0, 0.0],
+            ],
+        ] {
+            let trajectory = Trajectory::from_recorded(&rows, 4.5).unwrap();
+            let follower = make_follower(config.follower_kind, trajectory, config.gains, 0.0);
+            let mut plan = Replanner::new(follower, config.clone(), 0.0);
+            plan.prepare_heading_reuse();
+            assert_eq!(plan.reuse.numerical_m, 0.0);
+            assert!(!plan.permits_handoff(Point2d::new(3.0, 2.0), 0.00025, 0.00005));
+        }
+    }
+
+    #[test]
+    fn reuse_contact_noise_does_not_cross_a_start_terrain_boundary() {
+        let pack = Arc::new(
+            parse_game_pack(&format!(
+                "{PACK}\n[[terrain]]\nid = \"strip\"\nshape = \"rectangle\"\n\
+                 minM = [3.0, 1.0]\nmaxM = [4.0, 3.0]\n"
+            ))
+            .unwrap(),
+        );
+        let config = test_config_with_footprint(pack, Point2d::new(5.0, 2.0), 0.2);
+        let rows: Vec<_> = (0..=20)
+            .map(|i| {
+                let t = f64::from(i) * 0.1;
+                [t, 3.0001 + 0.99995 * t, 2.0, 0.0, 0.99995, 0.0]
+            })
+            .collect();
+        let trajectory = Trajectory::from_recorded(&rows, 4.5).unwrap();
+        let follower = make_follower(config.follower_kind, trajectory, config.gains, 0.0);
+        let mut plan = Replanner::new(follower, config, 0.0);
+        plan.prepare_heading_reuse();
+        assert!(plan.permits_handoff(Point2d::new(3.0002, 2.0), 0.0001, 0.0));
+        assert!(!plan.permits_handoff(Point2d::new(2.9999, 2.0), 0.0002, 0.0));
+    }
+
     /// A heading error turns a corner of the footprint toward what the
     /// plan stands beside, so the plan's own distance from it does not
     /// bound where the robot goes while the follower closes the error.
@@ -22403,6 +23118,7 @@ symmetry = "none"
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -22423,7 +23139,7 @@ symmetry = "none"
         );
         let from = Point2d::new(5.5, 4.0);
         let replan = |cache: &PlanGraphCache| {
-            Replanner::plan_replan_product(&config, from, Some(cache), None, None, None)
+            Replanner::plan_replan_product(&config, from, Some(cache), None, None, None, false)
                 .map(|product| format!("{product:?}"))
         };
         let (reference, checks) =
@@ -22485,6 +23201,7 @@ symmetry = "none"
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -22546,6 +23263,7 @@ symmetry = "none"
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -23006,6 +23724,73 @@ mirrorH = "bumpRight"
         );
         config.robot_radius_m = config.robot_footprint.as_ref().unwrap().circumradius_m();
         config
+    }
+
+    /// Where the command falls to zero at once under a robot at full speed on
+    /// the way to a crossing's target, a replan departs at the motion the
+    /// robot still has, less what it can have braked since it was measured.
+    /// Past the target, and under a command it is braking toward, a replan
+    /// departs at the command.
+    #[test]
+    fn a_replan_to_a_crossing_target_departs_at_the_motion_a_hold_cannot_stop() {
+        let config = extended_crossing_config();
+        let from = Point2d::new(9.421189046938302, 7.25025685143267);
+        let trajectory = Replanner::plan_route(&config, from).unwrap();
+        let follower = make_follower(config.follower_kind, trajectory, config.gains, 0.0);
+        let mut replanner = Replanner::new(follower, config, 0.0);
+        let braked = replanner.config.constraints.max_acceleration_mps2 * GroundVelocity::DELAY_S;
+        let speed = braked + 2.0;
+        replanner.ground_velocity.velocity = Some(Vector2d::new(0.0, -speed));
+        replanner.linear_command_mps = Vector2d::new(0.0, 0.0);
+        let departs = replanner.departure_velocity();
+        assert!(departs.dx_m.abs() < 1e-9 && (departs.dy_m + 2.0).abs() < 1e-9);
+        let falling = Vector2d::new(0.0, -(speed - 0.5 * braked));
+        replanner.linear_command_mps = falling;
+        assert_eq!(replanner.departure_velocity().dy_m, falling.dy_m);
+        replanner.linear_command_mps = Vector2d::new(0.0, 0.0);
+        let target = replanner.config.cross_order[0].target.as_mut().unwrap();
+        target.target_reached = true;
+        assert_eq!(replanner.departure_velocity().magnitude(), 0.0);
+    }
+
+    /// A path to a crossing's target that starts off the robot's motion
+    /// leaves the follower a share of the acceleration up to that target,
+    /// also under a robot spinning at its turn-rate limit.
+    #[test]
+    fn a_path_off_the_robots_motion_leaves_acceleration_up_to_a_crossing_target() {
+        let from = Point2d::new(9.421189046938302, 7.25025685143267);
+        let mut config = extended_crossing_config();
+        config.heading.max_angular_velocity_rad_s = 8.0;
+        config.heading.initial_angular_velocity_rad_s = 8.0;
+        let limit = config.constraints.max_acceleration_mps2;
+        config.constraints.max_centripetal_mps2 = limit;
+        let target = config.cross_order[0].target.unwrap().position;
+        let way = Replanner::plan_route(&config, from)
+            .unwrap()
+            .state_at_arc(DEPARTURE_DIRECTION_M)
+            .position;
+        let (dx, dy) = (way.x_m - from.x_m, way.y_m - from.y_m);
+        let long = dx.hypot(dy);
+        let across = Vector2d::new(-2.0 * dy / long, 2.0 * dx / long);
+        let (plan, _) =
+            Replanner::plan_fresh(&config, from, None, Some(across), false).expect("a path");
+        let end = plan
+            .closest_arc_within(target.x_m, target.y_m, 0.0, plan.arc_length_m())
+            .0;
+        let ahead = plan
+            .artifact_samples()
+            .windows(2)
+            .filter(|pair| pair[1].arc_length_m < end - 0.05)
+            .map(|pair| {
+                let dt = pair[1].time_s - pair[0].time_s;
+                let (a, b) = (pair[0].velocity, pair[1].velocity);
+                (b.dx_m - a.dx_m).hypot(b.dy_m - a.dy_m) / dt.max(1e-9)
+            })
+            .fold(0.0, f64::max);
+        assert!(
+            ahead <= (CATCH_UP_ACCELERATION_SHARE + 0.02) * limit,
+            "{ahead} of {limit} m/s^2 before the target"
+        );
     }
 
     #[test]
@@ -24511,6 +25296,7 @@ mirrorH = "bumpRight"
                 let mut check = RoundedSplineCheck {
                     sweep: &sweep,
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: radius,
                         obstacles: &obstacles,
                         obstacle_boxes: &boxes,
@@ -24729,6 +25515,7 @@ mirrorH = "bumpRight"
                 let mut check = RoundedSplineCheck {
                     sweep: &sweep,
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: radius,
                         obstacles: &obstacles,
                         obstacle_boxes: &boxes,
@@ -24877,6 +25664,7 @@ mirrorH = "bumpRight"
                 let mut check = RoundedSplineCheck {
                     sweep: &sweep,
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: radius,
                         obstacles: &obstacles,
                         obstacle_boxes: &boxes,
@@ -25240,6 +26028,7 @@ maxM = [5.0, 5.0]
                 let mut check = RoundedSplineCheck {
                     sweep: &sweep,
                     circle: CircleSplineCheck {
+                        halves_short: false,
                         radius_m: 0.0001,
                         obstacles: &obstacles,
                         obstacle_boxes: &boxes,
@@ -25252,7 +26041,11 @@ maxM = [5.0, 5.0]
                     chords: Default::default(),
                     contacts: Default::default(),
                 };
-                assert!(!certify_spline_segment(&spline.segments()[0], |p| check.certified(p)));
+                assert!(!certify_spline_segment(
+                    &spline.segments()[0],
+                    PROFILE_SAMPLES_PER_SEGMENT,
+                    |p| check.certified(p)
+                ));
             }
         }
     }
@@ -25286,6 +26079,7 @@ maxM = [5.0, 5.0]
             let mut check = RoundedSplineCheck {
                 sweep: &sweep,
                 circle: CircleSplineCheck {
+                    halves_short: false,
                     radius_m: 0.1,
                     obstacles: &[],
                     obstacle_boxes: &[],
@@ -25298,7 +26092,11 @@ maxM = [5.0, 5.0]
                 chords: Default::default(),
                 contacts: Default::default(),
             };
-            assert!(!certify_spline_segment(&spline.segments()[0], |p| check.certified(p)));
+            assert!(!certify_spline_segment(
+                &spline.segments()[0],
+                PROFILE_SAMPLES_PER_SEGMENT,
+                |p| check.certified(p)
+            ));
         }
     }
 
@@ -26924,6 +27722,7 @@ symmetry = "none"
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None, None],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }
@@ -28530,6 +29329,7 @@ mod reference_certificate {
                                   hard: &[&Obstacle],
                                   boxes: &[(Point2d, Point2d)]| {
             let circle = CircleSplineCheck {
+                halves_short: false,
                 radius_m: radius,
                 obstacles: hard,
                 obstacle_boxes: boxes,
@@ -28560,6 +29360,7 @@ mod reference_certificate {
             let mut check = RoundedSplineCheck {
                 sweep: ctx,
                 circle: CircleSplineCheck {
+                    halves_short: false,
                     radius_m: radius,
                     obstacles: hard,
                     obstacle_boxes: boxes,
@@ -29789,11 +30590,20 @@ symmetry = "none"
         let ask = replanner.rejoin_ask(pose).expect("the replan may rejoin");
         let at = Point2d::new(pose.x_m, pose.y_m);
         let here =
-            Replanner::plan_replan_product(&remaining, at, None, Some(&ask), None, None).unwrap();
+            Replanner::plan_replan_product(&remaining, at, None, Some(&ask), None, None, false)
+                .unwrap();
         let (remaining_there, ask_there) = (remaining.clone(), ask.clone());
         let there = std::thread::spawn(move || {
-            Replanner::plan_replan_product(&remaining_there, at, None, Some(&ask_there), None, None)
-                .unwrap()
+            Replanner::plan_replan_product(
+                &remaining_there,
+                at,
+                None,
+                Some(&ask_there),
+                None,
+                None,
+                false,
+            )
+            .unwrap()
         })
         .join()
         .unwrap();
@@ -30509,6 +31319,7 @@ symmetry = "none"
                         with.then_some(&ask),
                         None,
                         None,
+                        false,
                     );
                     out.push(began.elapsed().as_secs_f64() * 1e6);
                     if with && made.is_some_and(|m| matches!(m.rejoin, Rejoin::Spliced(_))) {
@@ -30594,6 +31405,77 @@ mod departure_tests {
             "departs at {} m/s",
             remaining.constraints.start_velocity_mps
         );
+    }
+
+    /// A path that starts off the robot's motion, as after a shove beside a
+    /// turn the robot is moving too fast to make, leaves the follower a share
+    /// of the acceleration until the next waypoint and spends all of it past
+    /// that. A path that starts at the motion spends all of it from the
+    /// start, and so does the path of a robot spinning at its turn-rate
+    /// limit.
+    #[test]
+    fn a_path_off_the_robots_motion_leaves_the_follower_acceleration_to_the_next_waypoint() {
+        let mut config = super::via_tests::test_config(
+            Arc::new(crate::field::parse_game_pack(super::rejoin_tests::PACK).unwrap()),
+            Point2d::new(13.0, 2.0),
+        );
+        config.via_points = vec![Point2d::new(4.0, 4.0)];
+        config.constraints.start_velocity_mps = 1.0;
+        let limit = config.constraints.max_acceleration_mps2;
+        config.constraints.max_centripetal_mps2 = limit;
+        let from = Point2d::new(2.0, 2.0);
+        let spent = |trajectory: &Trajectory, ahead: bool| {
+            let length = trajectory.arc_length_m();
+            let via = trajectory.closest_arc_within(4.0, 4.0, 0.0, length).0;
+            let samples = trajectory.artifact_samples();
+            samples
+                .windows(2)
+                .filter(|pair| {
+                    if ahead {
+                        pair[1].arc_length_m < via - 0.05
+                    } else {
+                        pair[0].arc_length_m > via + 0.05
+                    }
+                })
+                .map(|pair| {
+                    let dt = pair[1].time_s - pair[0].time_s;
+                    let (a, b) = (pair[0].velocity, pair[1].velocity);
+                    (b.dx_m - a.dx_m).hypot(b.dy_m - a.dy_m) / dt.max(1e-9)
+                })
+                .fold(0.0, f64::max)
+        };
+        let plan_under = |config: &ReplannerConfig, motion: Vector2d| {
+            Replanner::plan_fresh(config, from, None, Some(motion), false)
+                .expect("a path")
+                .0
+        };
+        let plan = |motion: Vector2d| plan_under(&config, motion);
+        let first = Replanner::plan_route(&config, from).unwrap();
+        let way = first.sample(0.0).velocity;
+        let along = plan(way);
+        assert!(spent(&along, true) > 0.9 * limit);
+        // the same share along the path, and 2 m/s across it
+        let speed = way.magnitude();
+        let across = Vector2d::new(
+            way.dx_m - 2.0 * way.dy_m / speed,
+            way.dy_m + 2.0 * way.dx_m / speed,
+        );
+        let shoved = plan(across);
+        let share = CATCH_UP_ACCELERATION_SHARE + 0.02;
+        assert!(
+            spent(&shoved, true) <= share * limit,
+            "{} of {limit} m/s^2 before the waypoint",
+            spent(&shoved, true)
+        );
+        assert!(
+            spent(&shoved, false) > 0.9 * limit,
+            "{} of {limit} m/s^2 after it",
+            spent(&shoved, false)
+        );
+        let mut spinning = config.clone();
+        spinning.heading.max_angular_velocity_rad_s = 8.0;
+        spinning.heading.initial_angular_velocity_rad_s = 8.0;
+        assert!(spent(&plan_under(&spinning, across), true) > 0.9 * limit);
     }
 
     /// A fresh path departs at the robot's motion along the way the path
@@ -31279,6 +32161,100 @@ symmetrySwaps = []
         assert!(holds(&plan, 1.805));
     }
 
+    #[test]
+    fn a_via_contact_certificate_checks_between_samples() {
+        let via = Point2d::new(12.767087842823532, 5.967132083578326);
+        let clear = Point2d::new(13.159153967444162, 5.442706575327195);
+        let sneaks_deeper = Point2d::new(13.330997302087585, 4.0345742080652665);
+        let mut heading = HeadingSpec::hold(0.6419702062817539);
+        heading.initial_angular_velocity_rad_s = -1.0378985959569296e-7;
+        let mut config = leg(field(), clear, heading);
+        config.via_points.push(via);
+
+        for (start, certified) in [(clear, true), (sneaks_deeper, false)] {
+            let spline =
+                Spline::fit_with_tangents(&[start, via, clear], &[], &[SegmentMode::Straight; 2])
+                    .unwrap();
+            let plan = Trajectory::build(&spline, config.constraints, 2, &config.heading);
+            let at = plan.spline_sample_time_s(2).unwrap();
+            let times = [0.0, at, plan.duration_s()];
+            assert_eq!(
+                Replanner::bounded_turn_at_vias_clear(&config, &plan, &times),
+                certified
+            );
+            assert!(!Replanner::bounded_turn_at_vias_clear(
+                &config,
+                &plan,
+                &[0.0, at * 0.5, plan.duration_s()],
+            ));
+
+            let shape = crate::field::Shape::Rectangle {
+                min: Point2d::new(11.2941, 5.8725),
+                max: Point2d::new(12.5369, 6.0379),
+            };
+            let outline = config
+                .robot_footprint
+                .as_ref()
+                .unwrap()
+                .effective_vertices();
+            let yaw = config.heading.start_heading_rad;
+            let depth = crate::visibility_graph::PoseDepth::turning(&outline, yaw, yaw, &shape);
+            let floor = depth.depths(via);
+            assert!(plan
+                .artifact_samples()
+                .iter()
+                .all(|s| { !depth.exceeds(s.position, s.position, &floor) }));
+            if certified {
+                let mut coincident = config.clone();
+                coincident.via_points.push(via);
+                assert!(Replanner::bounded_turn_at_vias_clear(
+                    &coincident,
+                    &plan,
+                    &[0.0, at, at, plan.duration_s()],
+                ));
+            }
+        }
+    }
+
+    #[test]
+    fn a_via_contact_certificate_does_not_widen_walls_or_keep_ins() {
+        let pack = Arc::new(
+            parse_game_pack(
+                "[meta]\nname=\"open\"\nyear=2026\nversion=1\n\
+                 [field]\nlengthM=8\nwidthM=6\norigin=\"alwaysBlue\"\nsymmetry=\"none\"\n",
+            )
+            .unwrap(),
+        );
+        let room = crate::field::KeepIn::Rect {
+            min: Point2d::new(1.0, 0.0),
+            max: Point2d::new(7.0, 6.0),
+        };
+        let (start, end) = (Point2d::new(2.0, 1.0), Point2d::new(2.0, 4.0));
+        for (via_x, keep_in, expected) in [
+            (0.25, None, false),
+            (1.25, Some(room), false),
+            (2.0, Some(room), true),
+        ] {
+            let via = Point2d::new(via_x, 2.5);
+            let mut config = leg(Arc::clone(&pack), end, HeadingSpec::hold(0.0));
+            config.via_points.push(via);
+            config.keep_in.extend(keep_in);
+            let spline =
+                Spline::fit_with_tangents(&[start, via, end], &[], &[SegmentMode::Straight; 2])
+                    .unwrap();
+            let plan = Trajectory::build(&spline, config.constraints, 2, &config.heading);
+            let times = [
+                0.0,
+                plan.spline_sample_time_s(2).unwrap(),
+                plan.duration_s(),
+            ];
+            assert_eq!(
+                Replanner::bounded_turn_at_vias_clear(&config, &plan, &times),
+                expected,
+            );
+        }
+    }
+
     /// A keyed leg from beside the field edge entered with a residual turn
     /// rate, the residue of heading feedback at a handoff: its own outline
     /// fails its certificate and the disk finds no route, and it plans as
@@ -31305,5 +32281,323 @@ symmetrySwaps = []
             plan.duration_s().to_bits(),
             from_rest.duration_s().to_bits()
         );
+    }
+}
+
+#[cfg(test)]
+mod after_a_hit_tests {
+    use super::*;
+    use crate::rotation::HeadingSpec;
+
+    fn pack() -> Arc<crate::field::GamePack> {
+        let text = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../assets/fields/rebuilt-2026.toml"
+        ))
+        .unwrap();
+        Arc::new(crate::field::parse_game_pack(&text).unwrap())
+    }
+
+    fn leg(end: Point2d, heading: HeadingSpec, speed_mps: f64, rate_rad_s: f64) -> ReplannerConfig {
+        let mut config = super::via_tests::test_config_with_footprint(pack(), end, 0.44);
+        config.constraints.max_velocity_mps = 4.5;
+        config.constraints.max_acceleration_mps2 = 6.0;
+        config.constraints.max_centripetal_mps2 = 8.0;
+        config.constraints.start_velocity_mps = speed_mps;
+        config.heading = heading
+            .with_max_angular_velocity(9.42)
+            .with_max_angular_acceleration(12.57);
+        config.heading.initial_angular_velocity_rad_s = rate_rad_s;
+        config
+    }
+
+    fn facing(heading_rad: f64, end_rad: f64) -> HeadingSpec {
+        let mut spec = HeadingSpec::hold(heading_rad);
+        spec.keyframes.push(crate::rotation::RotationKeyframe {
+            at_fraction: 1.0,
+            angle_rad: end_rad,
+            max_turn_rate_rad_s: None,
+            max_turn_acceleration_rad_s2: None,
+        });
+        spec
+    }
+
+    /// A robot knocked off its leg's heading where no path takes the leg's
+    /// headings up again leaves at the heading it was knocked to, and takes
+    /// them up on the way: it ends at the leg's heading.
+    #[test]
+    fn a_robot_knocked_off_its_heading_leaves_and_turns_back_on_the_way() {
+        let from = Point2d::new(0.95, 4.2);
+        let end = Point2d::new(1.15, 4.95);
+        let (knocked, authored) = (1.2, 0.75);
+        let hit = leg(end, facing(knocked, authored), 0.0, 0.0);
+        let (held, holds_heading) =
+            Replanner::plan_fresh(&hit, from, None, None, false).expect("a path");
+        assert!(holds_heading);
+        let ends_at = held.heading_at(held.duration_s());
+        assert!((ends_at - knocked).abs() < 1e-9, "{ends_at}");
+
+        let mut config = leg(end, facing(authored, authored), 0.0, 0.0);
+        config.settings.enabled = true;
+        config.settings.async_replan = false;
+        config.settings.mode = ReplanMode::NewPath;
+        let line = Replanner::plan_route(&config, from).expect("the leg's own path");
+        let follower = make_follower(config.follower_kind, line, config.gains, 0.0);
+        let mut replanner = Replanner::new(follower, config, 0.0);
+        // the hit asks for a new path at once
+        replanner.force_replan_once = true;
+        replanner.force_reason = crate::auto_log::ReplanReason::OffPath;
+        let mut pose = Pose2d::new(from.x_m, from.y_m, knocked);
+        let mut now_s = 0.0;
+        let mut owed = 0;
+        while now_s < 4.0 {
+            let command = replanner.tick(pose, now_s);
+            owed += u32::from(replanner.headings_owed);
+            let (sin, cos) = pose.theta_rad.sin_cos_p();
+            pose = Pose2d::new(
+                pose.x_m + (command.vx_mps * cos - command.vy_mps * sin) * 0.02,
+                pose.y_m + (command.vx_mps * sin + command.vy_mps * cos) * 0.02,
+                pose.theta_rad + command.omega_rad_ps * 0.02,
+            );
+            now_s += 0.02;
+        }
+        assert!(owed > 0, "it left holding its heading");
+        assert!(!replanner.headings_owed, "it took the leg's up");
+        let off = crate::field::wrap_pi(pose.theta_rad - authored).abs();
+        assert!(off < 0.02, "{off} rad off at the end");
+        assert!((pose.x_m - end.x_m).hypot(pose.y_m - end.y_m) < 0.01);
+    }
+
+    /// A replanner on the leg from `from` to `end` facing `authored`, which
+    /// replans for `reason` on its first tick.
+    fn replanner_for(
+        (from, end): (Point2d, Point2d),
+        authored: f64,
+        mode: ReplanMode,
+        reason: crate::auto_log::ReplanReason,
+    ) -> Replanner {
+        let mut config = leg(end, facing(authored, authored), 0.0, 0.0);
+        config.settings.enabled = true;
+        config.settings.async_replan = false;
+        config.settings.mode = mode;
+        let line = Replanner::plan_route(&config, from).expect("the leg's own path");
+        let follower = make_follower(config.follower_kind, line, config.gains, 0.0);
+        let mut replanner = Replanner::new(follower, config, 0.0);
+        replanner.force_replan_once = true;
+        replanner.force_reason = reason;
+        replanner
+    }
+
+    /// A path that holds the heading a hit left the robot at is no line to
+    /// return to: where it replaced the leg's line, the replan that takes the
+    /// leg's headings up plans a fresh path, and the robot ends at them.
+    #[test]
+    fn a_path_holding_a_knocked_heading_is_no_line_to_return_to() {
+        for (from, end, knocked, authored) in [
+            ((14.85, 4.2), (16.0, 4.3), -1.15, 1.8),
+            ((15.25, 4.5), (16.8, 2.7), 2.55, -0.7),
+            ((14.85, 3.9), (16.0, 3.8), 1.0, -0.8),
+        ] {
+            let ends = (Point2d::new(from.0, from.1), Point2d::new(end.0, end.1));
+            let mut replanner = replanner_for(
+                ends,
+                authored,
+                ReplanMode::RejoinPath,
+                crate::auto_log::ReplanReason::FullRoute,
+            );
+            let mut pose = Pose2d::new(from.0, from.1, knocked);
+            let mut now_s = 0.0;
+            let mut owed = false;
+            while now_s < 6.0 {
+                let command = replanner.tick(pose, now_s);
+                owed |= replanner.headings_owed;
+                let (sin, cos) = pose.theta_rad.sin_cos_p();
+                pose = Pose2d::new(
+                    pose.x_m + (command.vx_mps * cos - command.vy_mps * sin) * 0.02,
+                    pose.y_m + (command.vx_mps * sin + command.vy_mps * cos) * 0.02,
+                    pose.theta_rad + command.omega_rad_ps * 0.02,
+                );
+                now_s += 0.02;
+            }
+            assert!(owed, "{from:?}: it left holding its heading");
+            assert!(!replanner.headings_owed, "{from:?}: it took the leg's up");
+            let off = crate::field::wrap_pi(pose.theta_rad - authored).abs();
+            assert!(off < 0.02, "{from:?}: {off} rad off at the end");
+        }
+    }
+
+    /// While the turn onto the leg's headings stays refused, the replans that
+    /// ask for it come further apart, up to [`HEADINGS_RETRY_MOST_S`].
+    #[test]
+    fn refused_headings_are_asked_for_less_often() {
+        let from = Point2d::new(0.95, 4.2);
+        let mut replanner = replanner_for(
+            (from, Point2d::new(1.15, 4.95)),
+            0.75,
+            ReplanMode::NewPath,
+            crate::auto_log::ReplanReason::OffPath,
+        );
+        // the robot stands where the turn is refused
+        let pose = Pose2d::new(from.x_m, from.y_m, 1.2);
+        let mut asked_s = Vec::new();
+        for tick in 0..150 {
+            let now_s = f64::from(tick) * 0.02;
+            replanner.follower.set_start_time(now_s);
+            let before = replanner.last_replan_attempt_s;
+            let _ = replanner.tick(pose, now_s);
+            if replanner.last_replan_attempt_s != before {
+                asked_s.push(now_s);
+            }
+        }
+        assert!(replanner.headings_owed);
+        assert!(asked_s.len() <= 10, "{asked_s:?}");
+        let last = asked_s[asked_s.len() - 1] - asked_s[asked_s.len() - 2];
+        assert!((last - 0.5).abs() < 0.021, "{asked_s:?}");
+    }
+
+    /// A mecanum leg that opens with the robot shedding its turn keeps every
+    /// wheel within its limits through that turn, whichever way it is planned.
+    #[test]
+    fn a_mecanum_robot_sheds_its_turn_within_its_wheel_limits() {
+        let shed_at = |(from, end, heading): ((f64, f64), (f64, f64), f64), rate: f64| {
+            let from = Point2d::new(from.0, from.1);
+            let end = Point2d::new(end.0, end.1);
+            let mut config = leg(end, HeadingSpec::hold(heading), 0.0, rate);
+            config.constraints.max_acceleration_mps2 = 4.0;
+            config.constraints.mecanum = Some(crate::trajectory::MecanumLimits {
+                strafe_efficiency: 0.8,
+                turn_radius_m: 0.6,
+                margin: 0.0,
+                reactive_heading: false,
+            });
+            let mut times = Vec::new();
+            let times_out = Some(&mut times);
+            let once =
+                Replanner::plan_once_the_turn_is_shed(&config, from, &[], None, None, times_out);
+            if let Some(plan) = &once {
+                assert!((times[times.len() - 1] - plan.duration_s()).abs() < 1e-9);
+            }
+            // a leg whose turn does not clear in place is planned afresh
+            let plan = once.unwrap_or_else(|| {
+                assert!(Replanner::plan_fresh_in_motion(&config, from, None, None).is_none());
+                let (plan, held) =
+                    Replanner::plan_fresh(&config, from, None, None, false).expect("a fresh path");
+                assert!(!held);
+                plan
+            });
+            let limits = Replanner::mecanum_wheel_limits(&config).expect("wheel limits");
+            let load =
+                plan.mecanum_load(limits.mecanum, limits.speed_mps, limits.acceleration_mps2);
+            assert!(load <= 1.0 + 1e-6, "{from:?}: {load} of the wheels' limits");
+            plan
+        };
+        for (at, planned_afresh) in [
+            (((4.4, 5.5), (3.8, 7.0), -2.95), false),
+            (((14.65, 1.05), (16.8, 1.85), 2.8), false),
+            (((3.55, 1.15), (3.6, 1.65), -0.4), true),
+            (((5.6, 5.4), (6.9, 4.4), -1.0), true),
+        ] {
+            // the wheels turn the robot at 4.5 / 0.6 = 7.5 rad/s at most
+            let (spun, wheels) = (shed_at(at, 9.05), shed_at(at, 7.5));
+            assert!(spun.angular_velocity_at(0.0) > 7.4, "it opens turning");
+            assert!(
+                spun.duration_s() < 1.01 * wheels.duration_s(),
+                "afresh {planned_afresh}: {} s against {} s",
+                spun.duration_s(),
+                wheels.duration_s()
+            );
+        }
+    }
+
+    /// A leg entered turning whose plan slows as a whole until its heading
+    /// fits gives way to the same leg from rest once the turn is shed.
+    #[test]
+    fn a_leg_that_would_crawl_while_it_turns_sheds_the_turn_first() {
+        for (from, end, heading, end_heading, rate) in [
+            ((2.25, 3.0), (0.95, 4.4), 0.45, 0.1, 0.65),
+            ((5.25, 0.6), (4.65, 0.55), 0.8, -0.5, 3.3),
+            ((0.8, 4.15), (2.15, 6.55), -2.1, -0.4, 3.75),
+        ] {
+            let from = Point2d::new(from.0, from.1);
+            let end = Point2d::new(end.0, end.1);
+            let config = leg(end, facing(heading, end_heading), 0.0, rate);
+            let entered = Replanner::plan_route_as_entered(&config, from, &[], None, None, None)
+                .expect("a path that sweeps the turn");
+            let plan = Replanner::plan_route(&config, from).expect("a path");
+            let (entered, took) = (entered.duration_s(), plan.duration_s());
+            assert!(
+                took < entered - 1.5,
+                "{took} s against {entered} s as entered"
+            );
+        }
+    }
+
+    /// A leg entered turning that no path sweeping the turn clears drives
+    /// from rest once the turn is shed: a turn one loop removes is left to
+    /// the follower, and a larger one opens the plan with the robot's own
+    /// slowing where it stands, where that turn touches nothing.
+    #[test]
+    fn a_leg_entered_turning_drives_once_the_turn_is_shed() {
+        let from = Point2d::new(1.0, 3.55);
+        let end = Point2d::new(1.55, 3.05);
+        let config = leg(end, HeadingSpec::hold(-2.95), 0.0, 0.1);
+        assert!(Replanner::plan_route_as_entered(&config, from, &[], None, None, None).is_none());
+        let plan = Replanner::plan_route(&config, from).expect("a path from rest");
+        let rest = Replanner::plan_route(&leg(end, HeadingSpec::hold(-2.95), 0.0, 0.0), from)
+            .expect("a path from rest");
+        assert_eq!(plan.duration_s(), rest.duration_s());
+
+        let from = Point2d::new(5.45, 2.05);
+        let end = Point2d::new(5.4, 2.5);
+        let config = leg(end, HeadingSpec::hold(-1.05), 0.0, 3.7);
+        assert!(Replanner::plan_route_as_entered(&config, from, &[], None, None, None).is_none());
+        let plan = Replanner::plan_route(&config, from).expect("a path once it stops turning");
+        let rest = Replanner::plan_route(&leg(end, HeadingSpec::hold(-1.05), 0.0, 0.0), from)
+            .expect("a path from rest");
+        let turn_s = plan.duration_s() - rest.duration_s();
+        assert!(turn_s > 3.7 / 12.57, "{turn_s}");
+        let start = plan.sample(0.0);
+        assert!((start.target_heading_rad + 1.05).abs() < 1e-9);
+        assert!((plan.angular_velocity_at(0.0) - 3.7).abs() < 1e-6);
+        for step in 0..=20 {
+            let state = plan.sample(turn_s * f64::from(step) / 20.0);
+            assert!(crate::geometry::distance(state.position, from) < 1e-9);
+        }
+        let mut times = Vec::new();
+        Replanner::plan_route_latched_with_waypoints(&config, from, None, Some(&mut times));
+        assert_eq!(times.len(), 2);
+        assert!((times[1] - plan.duration_s()).abs() < 1e-9, "{times:?}");
+    }
+
+    /// A hit robot's path in motion that slows as a whole gives way to the
+    /// path it drives once stopped.
+    #[test]
+    fn a_robot_that_would_crawl_in_motion_stops_and_drives() {
+        let from = Point2d::new(4.35, 5.0);
+        let config = leg(
+            Point2d::new(2.45, 3.3),
+            HeadingSpec::face_travel(-2.6),
+            2.2,
+            0.0,
+        );
+        let in_motion =
+            Replanner::plan_fresh_in_motion(&config, from, None, None).expect("a path in motion");
+        assert!(in_motion.duration_s() > 15.0, "{}", in_motion.duration_s());
+        let (plan, holds_heading) =
+            Replanner::plan_fresh(&config, from, None, None, false).expect("a path from rest");
+        assert!(plan.duration_s() < 3.0, "{}", plan.duration_s());
+        assert!(!holds_heading);
+    }
+
+    /// Where no path carries the robot's speed, it drives one from rest.
+    #[test]
+    fn a_robot_with_no_path_at_its_speed_drives_from_rest() {
+        let from = Point2d::new(4.15, 7.05);
+        let config = leg(Point2d::new(4.3, 5.8), HeadingSpec::hold(0.05), 1.95, 3.5);
+        assert!(Replanner::plan_fresh_in_motion(&config, from, None, None).is_none());
+        let (plan, holds_heading) =
+            Replanner::plan_fresh(&config, from, None, None, false).expect("a path from rest");
+        assert_eq!(plan.sample(0.0).velocity.magnitude(), 0.0);
+        assert!(!holds_heading);
     }
 }

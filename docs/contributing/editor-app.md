@@ -1,10 +1,9 @@
 # The editor: web and desktop builds
 
-The Tempo editor (also called Tempo's GUI or the path editor) is one React app in
-`gui/` that ships as a static web site and as a Tauri desktop app. Read
-this chapter before changing the editor's build, its platform bridge, the desktop
-shell, persistence, or the robot code it writes. Screen layout and visual rules
-are in the [GUI design guide](gui-app.md) and the [editor design system](editor-design-system.md).
+The React app in `gui/` ships as a [static site and a Tauri desktop app](#browser-and-desktop-differences).
+See [development commands](#commands-for-development-and-testing) to run
+either build, [GUI design](gui-app.md) for screen behavior and
+[the editor design system](editor-design-system.md) for shared controls.
 
 ## Source layout
 
@@ -20,9 +19,8 @@ are in the [GUI design guide](gui-app.md) and the [editor design system](editor-
 | `gui/wasm/web/` | The generated planner package (`wasm.js`, `wasm_bg.wasm`). Ignored by git. |
 | `gui/dist/` | The assembled bundle that both targets serve. Ignored by git. |
 
-What code sync does for a team is on the
-[Export robot code](../../website/src/content/docs/gui/export.mdx) docs page.
-The editor README, `gui/README.md`, covers robot constants.
+[Export robot code](../../website/src/content/docs/gui/export.mdx) covers
+project sync. The editor README (`gui/README.md`) covers robot constants.
 
 ### What each `web/src` folder owns
 
@@ -39,7 +37,7 @@ Paths are relative to `gui/web/src/`.
 | `code/` | Source generation and parsing shared by every feature: `codegen.ts`, `emit.ts`, `autoIr.ts`, the readers `lowerComposer.ts` and `lowerSetlist.ts`, `dialect.ts`, `wpilibNames.ts`. |
 | `planner/` | The wasm worker (`plannerWorker.ts`), its client (`WasmWorkerBackend.ts`), request builders, preview scheduling and caches, `coreAuthoring.ts`. |
 | `workspace/` | Persistence (`persist.ts`), the workspace file (`workspace.ts`, `workspaceIo.ts`), the project store, undo history, hydration, and the activity realm (`activity.ts`). |
-| `platform/` | Everything that differs between browser and desktop: `tauriBridge.ts`, `projectPicker.ts`, `saveFile.ts`, `uiZoom.ts`, `displayColor.ts`. |
+| `platform/` | Everything that differs between browser and desktop: `tauriBridge.ts`, `projectPicker.ts`, `saveFile.ts`, `externalLink.ts`, `shellNoticeStore.ts`, `downloads.ts`, `saveRequest.ts`, `uiZoom.ts`, `displayColor.ts`. |
 | `tutorial/` | The guided course: lessons, the coach, goals, the practice workspace and the practice robot project. |
 | `units/` | Display units, quantity parsing, and the storage precision applied to documents (`documentPrecision.ts`, `precision.ts`). |
 | `vocabulary/` | The two name sets (code names and Simple names) chosen in App Settings. |
@@ -124,10 +122,46 @@ own snapshot history of 80 entries (`features/packs/packEditorStore.ts`).
   resolves under the app data directory (`resolve_path` in
   `desktop/src/lib.rs`), which refuses `..`, roots and drive prefixes.
 
-On load, the desktop file wins and `localStorage` is the fallback.
-`persistChecked` writes the desktop file before the browser copy, and
-`loadPersistedChecked` refuses to replace a file that exists but cannot be
-parsed. File writes are queued in order (`writeOrdered`).
+On load, the desktop file wins and `localStorage` is the fallback. A file that
+is empty or holds only whitespace or NUL bytes counts as missing. A file that
+is not JSON, as a write that did not finish leaves it, is copied beside itself
+as `<name>.damaged-<ms>.json` and the browser copy loads in its place. The
+file is then emptied, so later starts find no file and keep no further copy.
+`persistChecked` writes the desktop file before the browser copy. On desktop
+a browser copy that does not fit in `localStorage` is removed and the save
+still succeeds, since the file is the record. `loadPersistedChecked`, used for
+the bindings and the journals, throws instead of falling back when a file
+cannot be read or its damaged copy cannot be kept. File writes are queued in
+order (`writeOrdered`). `write_file` replaces a file through a temporary file
+in the same folder, a flush to disk and a rename (`replace_file`), so a save
+that fails or is cut off leaves the previous file whole. Both file commands
+run off the main thread and take one turn at a time (`FILE_TURN`), so a read
+sent while a write is still flushing, as a reload right after an edit sends,
+waits for that write and finds the new file.
+
+A record that still stops the workspace from loading gives one of two errors,
+each naming a key and a file, and `app/LoadError.tsx` shows the file and the
+app data folder with "Retry loading".
+
+- `StoredRecordError`: the import journal or the bindings registry cannot be
+  read as one (unreadable, from another version, invalid contents). The page
+  adds a button that calls `setAsideRecord`: the file's text and a differing
+  browser copy are kept as `<name>.set-aside-<ms>.json` and
+  `<name>.browser-copy-<ms>.json` (in the browser, under `<key>.set-aside`),
+  the record then loads as absent, and the page reloads. For the import
+  journal the button reads "Discard the unfinished import". No other record
+  changes.
+- `RecordAccessError`: a save could not get through a file while an import or
+  a bindings write was being finished. A write failed, or the settings file
+  the import merges into is not a settings record. Some workspace files then
+  hold the import and others do not, and only the journal can finish it, so
+  the journal is kept and the page offers "Retry loading" alone.
+
+Every save writes a whole record. When another tab of the browser build saves
+paths, autos or folders, `followOtherTabs` in `workspace/projectStore.ts`
+(installed by `bootstrap.tsx`) takes the saved record from the `storage`
+event, so the next save in this tab keeps it. The other records are still
+written whole by whichever tab saves last.
 
 | Record | Key | Desktop file |
 | --- | --- | --- |
@@ -154,13 +188,15 @@ same screen and a newly started app or tab opens on Home.
 
 A workspace file is the portable project. It is `WorkspaceBundle` in
 `workspace/workspace.ts` (`format: "tempo-workspace"`, `version: 2`) with
-paths, autos, robot, path limits, bindings, packs, folders, poses and, when
-code tracking is included, `codeTracking`. `workspaceIo.ts` exports it as a
+paths, autos, robot, path limits, bindings, packs, the active pack's id
+(`activePackId`), folders, poses and, when code tracking is included,
+`codeTracking`. An import makes that pack active and refuses a file that names
+a pack it does not hold. `workspaceIo.ts` exports it as a
 download named `tempo-workspace-<date>.json` and imports a picked file, and
 both paths work in the browser and in the Tauri webview. An import writes a journal
 first (`WORKSPACE_JOURNAL_KEY`), and `recoverWorkspaceImport` in
-`bootstrap.tsx` finishes or reports an interrupted import before anything else
-hydrates. Saved documents are quantized on load (`units/documentPrecision.ts`)
+`bootstrap.tsx` finishes an interrupted import before anything else hydrates,
+or reports a journal it cannot finish so it can be discarded. Saved documents are quantized on load (`units/documentPrecision.ts`)
 and the grid is listed in the README's Authoring section.
 
 ### Activity realms
@@ -193,6 +229,14 @@ does not import `@tauri-apps/api`. The bridge exports:
   `PRACTICE_SETUP`, with any `root` argument inside the practice folder.
 - `writeFile`, `readFile`, `openExternalUrl`.
 
+`platform/externalLink.ts` wraps `openExternalUrl` as `openLink(url)` for the
+Setup guide and Download buttons. When the shell refuses the address or the
+browser does not start, it adds a line with the address to
+`platform/shellNoticeStore.ts`, and `ShellNotice` in the app's toasts shows it
+until dismissed. `externalLink.test.ts` compares the HTTPS addresses in the
+page's sources with `ALLOWED_URLS` in `desktop/src/external_link.rs` and
+fails when they differ.
+
 `platform/uiZoom.ts` and `platform/displayColor.ts` read `window.__TAURI__`
 directly, outside the practice guard, because zoom and display colour are
 device settings.
@@ -206,7 +250,6 @@ outside tests falls under one of these rows (paths relative to
 | Feature | Browser | Desktop | Source |
 | --- | --- | --- | --- |
 | Workspace persistence | `localStorage` only | JSON files in the app data directory, `localStorage` as recovery copy | `workspace/persist.ts`, `app/router.ts` (`persistScreen`) |
-| Saving generated code from a Code view | Download | Written into the configured code folder | `platform/saveFile.ts` |
 | Choosing the robot folder and autos file | File System Access API (`showDirectoryPicker`, `showOpenFilePicker`); the folder handle is kept in IndexedDB `tempo-project-picker`; unavailable browsers get an error | Native dialog through `pick_codebase_path`, absolute paths | `platform/projectPicker.ts` |
 | Robot Code page: write, Live update, setup guide, Gradle and vendordep offers | Shows generated files to copy | Reads and writes project files, offers the setup guide once with no folder set | `features/robotCode/RobotCodeScreen.tsx`, `codeProject.ts`, `projectSync.ts`, `projectFacts.ts` |
 | Code sync and read-back of edits made outside Tempo | Off ("Writing robot code requires the desktop app.") | On | `features/sync/codeSync.ts`, `features/sync/liveUpdate.ts`, `features/robotCode/readBack.ts` |
@@ -214,6 +257,7 @@ outside tests falls under one of these rows (paths relative to
 | Command and sensor discovery from robot code | Off | Scans the project in the workspace realm | `features/bindings/BindingDiscovery.tsx` |
 | Robot constants file | Section hidden | Reads connected Java, Python or C++ constants files and refreshes bound properties | `features/robot/RobotConstants.tsx`, `features/robot/constantStore.ts`, `features/robot/RobotConfig.tsx` |
 | Deploying the game pack into the robot project | Off | Compares and writes `game.toml` in the deploy folder | `features/packs/deployPack.tsx` |
+| Exported files: workspace, game pack, colour theme, practice file | The browser's own download | Saved in the Downloads folder by the shell's download handler; a toast names the file and its folder | `platform/downloads.ts`, `platform/ShellNotice.tsx`, `desktop/src/downloads.rs` |
 | Update check | None | Startup check unless App Settings turns it off; Updates section in General settings | `features/updates/updateCheck.ts`, `features/settings/GeneralSettings.tsx` |
 | Donation link | Normal link in a new tab | Opened in the system browser through `open_external_url` | `app/AppShell.tsx` (`DonateLink`) |
 | Robot-project lesson | Not listed | Listed; uses a practice robot project | `tutorial/lessons.ts` (`lessonAvailable`), `tutorial/TutorialHost.tsx`, `bootstrap.tsx` |
@@ -232,12 +276,20 @@ subsystem in release builds. `desktop/src/lib.rs` builds the app:
 
 1. On Linux, sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` unless already set, then
    picks the GDK backend and GTK theme (`linux_display.rs`).
-2. Registers `tauri_plugin_dialog` and `tauri_plugin_updater`, and the managed
-   state `PracticeProject` and `PendingUpdate`.
-3. In `setup`, removes stale practice folders, creates the `main` window from
+2. Registers `tauri_plugin_single_instance` before any other plugin
+   (`guards_single_instance`). Every window saves whole workspace records into
+   the one app data directory, so a second launch focuses the running copy's
+   main window and exits. The guard is left out of a smoke launch, and on
+   Linux when the session bus address cannot be parsed.
+3. Registers `tauri_plugin_dialog` and `tauri_plugin_updater`, and the managed
+   state `PracticeProject`, `PendingUpdate`, `Downloads` and `PendingClose`.
+4. In `setup`, removes the `.tempo-write-*` files in the app data directory
+   that are older than a minute (`sweep_abandoned_writes`: a write whose app
+   ended before the rename leaves its temporary file, as large as the record),
+   removes stale practice folders, creates the `main` window from
    its config entry (`"create": false` in `tauri.conf.json`), restores zoom,
    and adds `tauri_plugin_log` in debug builds.
-4. On exit, drops the practice project.
+5. On exit, drops the practice project.
 
 `create_main_window` probes the Wayland compositor (`wayland_surface.rs`),
 chooses server-side decorations on KWin, and injects
@@ -246,7 +298,38 @@ display symbols from the Linux executable for WebKitGTK (`display_link.rs`).
 
 The app identifier is `org.tempofrc.patheditor`, the executable name is the
 Cargo package name `tempo-path-editor`, and the window is 1280x820 titled
-"Tempo Path Editor". The CSP is `null`.
+"Tempo". The CSP is `null`.
+
+The shell asks the page to save before the app goes away (`close.rs`). The
+page saves an edit 0.6 s after it settles and queues its file writes, and a
+destroyed webview runs neither. `page_saved` emits `tempo://save-requested`
+with a request id and waits up to 3 s for `finish_save` with that id.
+`platform/saveRequest.ts`, started in `bootstrap.tsx`, dispatches `pagehide`
+so the editors and the Code view write their pending edits, awaits
+`settleWorkspaceWrites()` and invokes `finish_save`.
+
+- A close request for the `main` window is prevented, the page is asked to
+  save, and the window is destroyed when the answer came or the 3 s passed. A
+  second close request closes at once, and a smoke launch never waits.
+- `install_update` asks before the install and again before the restart (see
+  The updater).
+- Cmd+Q on macOS ends the app without a close request, so it does not wait
+  for the page.
+
+The `main` window has a download handler (`downloads.rs`). The page exports
+files through an `<a download>` click, which WKWebView cancels when no handler
+is registered and WebKitGTK saves without notice. The handler puts each file
+in the Downloads folder, or `Downloads` in the home folder where the system
+names none, under a name no file there has (`name (1).json`), and the
+`tempo://download` event gives the page the name, the folder and whether the
+file was saved. `platform/downloads.ts` turns the event into a line of the
+shell notice. A download started in a practice frame is reported to the host
+page, whose toasts show once the lesson closes.
+
+The `main` window sets `dragDropEnabled: false`. The page moves Home cards and
+waypoint rows with HTML5 drag and drop and reads no dropped files through
+Tauri's events, and on Windows Tauri's file-drop handler turns off the
+webview's own drop handling.
 
 ### Commands
 
@@ -260,17 +343,18 @@ and `donate.json` to the `main` window.
 
 | Command | Module | Purpose |
 | --- | --- | --- |
-| `write_file`, `read_file` | `lib.rs` | Persistence files (relative names under app data) and absolute-path saves |
+| `write_file`, `read_file` | `lib.rs` | Persistence files, by a relative name under the app data directory; an absolute path is refused |
 | `read_code_file`, `write_code_file`, `create_code_file` | `code_sync.rs` | Read and write a source file under a robot folder |
 | `list_code_files`, `list_folder_entries` | `code_sync.rs` | List sources by extension, list a folder to a depth |
 | `list_code_backups`, `read_code_backup`, `restore_code_backup` | `code_sync.rs` | Backups kept by changed writes |
 | `read_deploy_pack`, `write_deploy_pack` | `code_sync.rs` | `game.toml` in `src/main/deploy/tempo/` (Gradle) or `deploy/tempo/` (RobotPy, `python: true`) |
 | `pick_codebase_path` | `path_picker.rs` | Native folder or file dialog; expands `~` |
 | `set_practice_lesson`, `create_practice_project`, `remove_practice_project`, `pick_practice_folder`, `open_practice_file` | `practice_project.rs` | The tutorial's practice robot project |
-| `open_external_url` | `external_link.rs` | Opens one of two allow-listed HTTPS URLs (the donation page and the releases page) |
+| `open_external_url` | `external_link.rs` | Opens one of three allow-listed HTTPS URLs (the donation page, the releases page and the annotation processor setup guide) |
 | `ui_zoom`, `set_ui_zoom` | `zoom.rs` | Zoom level stored in `ui-zoom.json` |
 | `display_facts` | `display_facts.rs` | Whether the page applies the colour filter |
 | `check_update`, `install_update` | `updater.rs` | Release updates |
+| `finish_save` | `close.rs` | The page's answer to a save request: what it held is on disk |
 | `smoke_report` | `lib.rs` | Verdict from the CI launch probe |
 
 The code-sync commands share one set of rules. A root must be absolute, a source path must
@@ -284,8 +368,8 @@ and a rename, files above 4 MiB are refused (`MAX_SOURCE_BYTES`), a global
 (`KEPT_BACKUPS`). `create_code_file` never replaces an existing file.
 
 While a practice project exists, `guard_root` and `guard_write` confine every
-robot-file command, `write_file` with an absolute path included, to the
-practice folder, and backups go to `.tempo-backups` inside it.
+robot-file command to the practice folder, and backups go to `.tempo-backups`
+inside it.
 `test/fakeDesktop.ts` reproduces these rules for Vitest.
 
 ## The updater
@@ -303,13 +387,24 @@ bundle and, on macOS, the `.app.tar.gz` the updater installs.
   `{ version, installs }`.
 - `installs` is true only for copies the updater replaces in place: the NSIS
   install (an `uninstall.exe` beside the exe), an AppImage (`$APPIMAGE` set),
-  and the macOS `.app`. The portable exe and the `.deb` report the version and
-  the page links to the releases page.
-- `install_update` downloads, verifies, installs and restarts.
+  and the macOS `.app` unless the folder holding it is on a read-only volume
+  (`on_read_only_volume`, `statvfs`). The updater moves the running bundle
+  out of that folder, which a mounted disk image and an App Translocation
+  path refuse. A folder that only refuses the account, as `/Applications`
+  refuses a standard one, still installs: the updater plugin asks for an
+  administrator. The portable exe, the `.deb` and an app on a read-only
+  volume report the version and the page links to the releases page.
+- `install_update` downloads and verifies, asks the page to save
+  (`close::page_saved`), installs, asks again and restarts
+  (`install_between_saves`). The page keeps taking edits while the download
+  runs, the Windows installer ends the app from inside the install step, and
+  a restart does not go through a close request.
 
 The page side is `features/updates/updateCheck.ts` (one check per launch,
 skipped in the browser, in practice frames and when `checkUpdates` is off) and
-`UpdateNotice.tsx`.
+`UpdateNotice.tsx`. `installUpdate` runs `savePending()` before it invokes
+`install_update`. An install that fails stays in the notice with the shell's
+reason and the Download button.
 
 Signing uses the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. `scripts/desktop.mjs` checks for the key
@@ -365,7 +460,8 @@ mounted, and 2 for nothing loaded before the watchdog
 (`TEMPO_SMOKE_TIMEOUT_MS`, default 60000).
 `TEMPO_SMOKE_LOG` appends the verdict to a file, which Windows release builds
 need because they have no console. Without the variable the probe and
-`smoke_report` do nothing.
+`smoke_report` do nothing. A smoke launch runs without the single-instance
+guard, so it loads its own page while another copy is open.
 
 ## Desktop bundles
 
@@ -399,14 +495,21 @@ squashfs is repacked behind the original AppImage runtime with the original
 compression, and the updater `.sig` is written again with `tauri signer sign`. Every desktop that runs GTK 3
 has `libwayland-client`, so the host copy is always present.
 
-macOS signing is ad hoc (`signingIdentity: "-"`), so a downloaded app may need
-approval in System Settings > Privacy & Security.
+macOS signing is ad hoc (`signingIdentity: "-"`) with no notarization, and the
+Windows executables carry no Authenticode signature. A downloaded macOS app
+needs Open Anyway in System Settings > Privacy & Security on its first launch,
+and Windows shows the SmartScreen prompt. The Installation page gives teams
+the steps.
 
 ## Robot code generation
 
 The editor writes Java, Python and C++ for WPILib 2026 or 2027, chosen on the
 Robot Code page (`settings.defaultLang`, `settings.wpilibYear`,
-`DEFAULT_WPILIB_YEAR = "2026"`).
+`DEFAULT_WPILIB_YEAR = "2026"`). Java on 2027 also takes its `Command` from
+Commands v2 or v3 (`settings.commandsVersion`, `javaCommandName` in
+`code/wpilibNames.ts`), which a connected project's vendordeps set
+(`commandsVendordep` in `features/robotCode/projectFacts.ts`). Python, C++ and
+2026 Java take Commands v2 alone, so their code is the same either way.
 
 | Output | Generator |
 | --- | --- |
@@ -479,7 +582,7 @@ of these tests read the real binding sources or the shared fixtures through it:
 - `code/robotpyNames.test.ts`: every Python file generated for 2027 imports
   and calls only names in `test/robotpy2027Names.json`, for each recorded
   RobotPy release. `web/scripts/record-robotpy-names.py` prints one release's
-  entry from an installed RobotPy, and a new alpha is recorded with it.
+  entry from an installed RobotPy, and a new release is recorded with it.
 - `features/robotCode/autosClass.test.ts`: the generated autos class declares
   every command and condition name its body passes.
 - `code/wpilibCppHeaders.test.ts`: compiles generated C++ against real WPILib

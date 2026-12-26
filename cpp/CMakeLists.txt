@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
-project(tempo_cpp VERSION 0.9.0 LANGUAGES CXX)
-set(TEMPO_VERSION_STRING "0.9.0")
+project(tempo_cpp VERSION 0.10.0 LANGUAGES CXX)
+set(TEMPO_VERSION_STRING "0.10.0")
 
 # WPILib 2027 alpha-7's wpi/util/Endian.hpp requires C++23 std::byteswap.
 # This ordinary variable shadows a caller's -D cache value; its -std flag
@@ -18,6 +18,20 @@ endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fields/manifest.tsv"
     "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fields/DEFAULT")
+# WPILib 2027 beta 1 moved the pose origin from the blue corner to the field
+# center with +X toward blue, so the bundled packs exist in both frames. A 2027
+# build takes the center ones, unless TEMPO_WPILIB_BUILT_VERSION names a 2027 alpha.
+# A build for an alpha that leaves the version unset passes -DTEMPO_PACK_CENTER=OFF.
+# The default isn't cached, so it follows the year when a build directory changes it.
+set(TEMPO_PACK_CENTER "AUTO" CACHE STRING "Bundle the game packs that measure from the field center (ON, OFF or AUTO)")
+set(tempo_pack_center ${TEMPO_PACK_CENTER})
+if(tempo_pack_center STREQUAL "AUTO")
+    set(tempo_pack_center OFF)
+    if(TEMPO_WPILIB_YEAR VERSION_GREATER_EQUAL 2027
+            AND NOT "${TEMPO_WPILIB_BUILT_VERSION}" MATCHES "^2027\\.0\\.0-?a")
+        set(tempo_pack_center ON)
+    endif()
+endif()
 include(FetchContent)
 
 # nlohmann/json (header-only) for .tempo-auto round-trip
@@ -143,7 +157,8 @@ target_include_directories(tempo
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 target_link_libraries(tempo PRIVATE ${CMAKE_DL_LIBS} nlohmann_json::nlohmann_json)
-target_compile_definitions(tempo PRIVATE TEMPO_VERSION="${TEMPO_VERSION_STRING}" TEMPO_PACK_YEAR=${TEMPO_WPILIB_YEAR})
+target_compile_definitions(tempo PRIVATE TEMPO_VERSION="${TEMPO_VERSION_STRING}" TEMPO_PACK_YEAR=${TEMPO_WPILIB_YEAR}
+    TEMPO_PACK_CENTER=$<BOOL:${tempo_pack_center}>)
 if(TEMPO_BUILD_WPILIB)
     target_compile_definitions(tempo PRIVATE TEMPO_HAS_WPILIB)
     target_include_directories(tempo SYSTEM PRIVATE ${TEMPO_WPILIB_INCLUDE_DIRS})
@@ -389,6 +404,7 @@ if(TEMPO_BUILD_TESTS)
     target_link_libraries(tempo_tests PRIVATE tempo GTest::gtest_main nlohmann_json::nlohmann_json)
     target_include_directories(tempo_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(tempo_tests PRIVATE
+        TEMPO_PACK_CENTER=$<BOOL:${tempo_pack_center}>
         TEMPO_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/.."
     )
     # Enforce exhaustive enum switches in tests as well as the library.
@@ -467,6 +483,7 @@ if(TEMPO_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/include)
         target_compile_definitions(tempo_scheduler_asan_tests PRIVATE
             TEMPO_PACK_YEAR=${TEMPO_WPILIB_YEAR}
+            TEMPO_PACK_CENTER=$<BOOL:${tempo_pack_center}>
             TEMPO_REPO_ROOT="${CMAKE_CURRENT_SOURCE_DIR}/.."
         )
         target_compile_options(tempo_scheduler_asan_tests PRIVATE

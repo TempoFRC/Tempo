@@ -117,6 +117,8 @@ public final class TempoAuto implements AutoCloseable {
     // what the core runtime was built from; null until it is built.
     private com.tempo.internal.RouteKey builtKey;
     private NativeAutoRuntime nativeRt;
+    // what a test changes in the serialized route, or null (editRouteText()).
+    private java.util.function.UnaryOperator<String> routeTextEdit;
     // the runtime makes each plan in the tick that needs it (replayPlanning()).
     private boolean replayPlanning;
     // a robot runtime with this plan wait, whatever the environment says (robotPlanning()).
@@ -220,6 +222,18 @@ public final class TempoAuto implements AutoCloseable {
                 "robotPlanning(): the core runtime is already built with its planning mode");
         }
         robotPlanWaitS = planWaitS;
+    }
+
+    /**
+     * build the core runtime from the serialized route as {@code edit} returns it: how a test
+     * sets a route key no config states. Only before the core runtime is built.
+     */
+    void editRouteText(java.util.function.UnaryOperator<String> edit) {
+        if (nativeRt != null) {
+            throw new IllegalStateException(
+                "editRouteText(): the core runtime is already built from its route");
+        }
+        routeTextEdit = edit;
     }
 
     /**
@@ -415,10 +429,13 @@ public final class TempoAuto implements AutoCloseable {
         Planning planning = planning();
         Alliance alliance = runtimeAlliance == null ? originAlliance : runtimeAlliance;
         long createStart = System.nanoTime();
-        if (warmupRoute) {
+        if (warmupRoute || routeTextEdit != null) {
             // a warm-up's throwaway names config.warmup, which only a serialized route carries
             String json = RouteSerializer.planning(route.text(config, builtPack.nativeHandle()),
-                planning.stamp(), planning.waitS(), true);
+                planning.stamp(), planning.waitS(), warmupRoute);
+            if (routeTextEdit != null) {
+                json = routeTextEdit.apply(json);
+            }
             nativeRt = NativeAutoRuntime.create(json, alliance, segments, treeLayout);
             sayIfSlow(createStart);
             if (nativeRt == null) {

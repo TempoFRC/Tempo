@@ -1,41 +1,37 @@
 // Packs are stored as TOML. Names and drawing models are derived from that text.
 
 import { parsePackToml } from "./toml/parseToml";
+import { tomlValue } from "./toml/tomlDocument";
+import { stripTomlComments, tomlKeyLines } from "./toml/tomlSyntax";
 import type { GamePack } from "./packStore";
+
+/** the `[meta] name` lines of a pack, its key read as TOML reads it, bare or quoted. */
+const metaNames = (toml: string) => tomlKeyLines(toml).filter((entry) => entry.table === "meta" && entry.key === "name");
 
 /** the `[meta] name` of a pack, for list cards and titles. */
 export function packName(toml: string): string {
-  // escaped quotes are legal in the name, so the match has to run past `\"`
-  // rather than stopping at it and showing half a name on the card.
-  const m = /^[ \t]*name\s*=\s*"((?:[^"\\]|\\.)*)"/m.exec(metaSection(toml));
-  const name = m?.[1]?.replace(/\\(["\\])/g, "$1").trim();
+  const entry = metaNames(toml)[0];
+  const value = entry ? tomlValue(entry.value) : undefined;
+  const name = typeof value === "string" ? value.trim() : "";
   return name || "Untitled pack";
 }
 
 /** rewrite `[meta] name`, so renaming a pack edits the document like anything else. */
 export function renameToml(toml: string, name: string): string {
   const escaped = name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-  const meta = metaSection(toml);
-  if (/^\s*name\s*=/m.test(meta)) {
-    let seenMeta = false;
-    return toml.split("\n").map((line) => {
-      if (/^\s*\[meta\]/.test(line)) { seenMeta = true; return line; }
-      if (/^\s*\[/.test(line)) { seenMeta = false; return line; }
-      if (seenMeta && /^\s*name\s*=/.test(line)) return `name = "${escaped}"`;
-      return line;
-    }).join("\n");
+  const names = metaNames(toml);
+  if (names.length) {
+    const lines = toml.split("\n");
+    const code = stripTomlComments(toml).split("\n");
+    // the key keeps its spelling, and a comment after the value stays.
+    for (const entry of names) {
+      const end = code[entry.line].trimEnd().length;
+      lines[entry.line] = `${entry.indent}${entry.keyText}${entry.equals}"${escaped}"${lines[entry.line].slice(end)}`;
+    }
+    return lines.join("\n");
   }
   if (/^\s*\[meta\]/m.test(toml)) return toml.replace(/^(\s*\[meta\][^\n]*\n)/m, `$1name = "${escaped}"\n`);
   return `[meta]\nname = "${escaped}"\n\n${toml}`;
-}
-
-function metaSection(toml: string): string {
-  const lines = toml.split("\n");
-  const start = lines.findIndex((l) => /^[ \t]*\[meta\]/.test(l));
-  if (start < 0) return "";
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((l) => /^[ \t]*\[/.test(l));
-  return (end < 0 ? rest : rest.slice(0, end)).join("\n");
 }
 
 /** A new pack: a valid, empty, full-size field, ready to draw on by typing. */

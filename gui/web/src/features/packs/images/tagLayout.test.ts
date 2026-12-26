@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseTagLayout, fieldSizeGap, fieldImageRef, fieldImageCorners } from "./tagLayout";
+import { parseTagLayout, fieldSizeGap, tagOrigin, fieldImageRef, fieldImageCorners } from "./tagLayout";
 
 // the real shape of WPILib's 2026-rebuilt-welded.json, trimmed to three tags.
 const LAYOUT = {
@@ -24,6 +24,13 @@ describe("tag layout", () => {
     const gap = fieldSizeGap(parseTagLayout(LAYOUT), 16.541, 8.0693)!;
     expect(gap.len).toBeCloseTo(0, 3);
     expect(gap.wid).toBeCloseTo(0.3, 3);
+  });
+
+  it("tells a layout measured from the field center from one measured from the corner", () => {
+    expect(tagOrigin(parseTagLayout(LAYOUT).tags)).toBe("alwaysBlue");
+    // a tag on the wall can sit a little behind zero.
+    expect(tagOrigin([{ x: -0.04, y: 7.4 }, { x: 16.5, y: 0.6 }])).toBe("alwaysBlue");
+    expect(tagOrigin([{ x: 4.2486, y: -0.3557 }, { x: -3.0414, y: -0.3557 }])).toBe("fieldCenter");
   });
 
   it("rejects a file that is not a layout", () => {
@@ -60,5 +67,19 @@ describe("the unified fields/ file", () => {
 
   it("leaves image undefined for an AprilTag-only layout", () => {
     expect(parseTagLayout(LAYOUT).image).toBeUndefined();
+  });
+});
+
+describe("the [meta] links as TOML writes them", () => {
+  it("reads quoted keys, literal strings and a corner list over several lines", () => {
+    const toml = `[meta]\n"name" = "X"\n'fieldImage' = '/fields/f.png' # backdrop\n"fieldImageCorners" = [\n  100, 100,\n  3408, 1714,\n]\n`;
+    expect(fieldImageRef(toml)).toBe("/fields/f.png");
+    expect(fieldImageCorners(toml)).toEqual([100, 100, 3408, 1714]);
+  });
+
+  it("reads them only from [meta]", () => {
+    const toml = `[meta]\nname = "X"\n\n[[obstacles]]\nfieldImage = "/fields/f.png"\nfieldImageCorners = [1, 2, 3, 4]\n`;
+    expect(fieldImageRef(toml)).toBeNull();
+    expect(fieldImageCorners(toml)).toBeNull();
   });
 });

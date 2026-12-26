@@ -247,7 +247,7 @@ describe("a config moved out of the team's class", () => {
     await writeRobotProject([setupFile()]);
     disk.set(team, disk.get(team)!.replace("public static final TempoConfig CONFIG", "private static final TempoConfig kDriveConfig"));
     await checkReadBack(["config"]);
-    setHome("setup", { path: "frc/robot/TempoSetup.java", kind: "file" } as never);
+    setHome("setup", { path: "frc/robot/TempoSetup.java", kind: "file", scope: "frc.robot" } as never);
     expect(setupFile().text).toContain("public static final TempoConfig CONFIG");
   });
 });

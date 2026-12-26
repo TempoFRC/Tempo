@@ -232,6 +232,13 @@ describe("the Select tool moves and resizes a zone in place", () => {
     expect(speedZoneLegs(state(), "z")).toEqual([1, 2]);
   });
 
+  it("a speed zone stays on its leg while a waypoint is dragged", () => {
+    const canvas = setUp({ constraintZones: [{ id: "z", name: "Slow", startT: 0, endT: 0.5, maxVel: 1 }] });
+    drag(canvas, [[8, 4], [6, 4], [4, 4]]);
+    expect(state().waypoints[1]).toMatchObject({ x: 4, y: 4 });
+    expect(speedZoneLegs(state(), "z")).toEqual([1, 1]);
+  });
+
   it("the Waypoint tool leaves zones alone", () => {
     const canvas = setUp({ avoidZones: [avoid], tool: "waypoint" });
     at(canvas, "pointermove", 5, 2);

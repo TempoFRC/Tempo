@@ -620,6 +620,48 @@ fn a_leg_holds_its_reference_through_a_pose_loss_of_any_length() {
     }
 }
 
+/// A leg 7.5 cm short waits for settling or for a host controller. A leg
+/// at the target but 0.2 rad short waits for its heading. Lose the pose
+/// half a second before each watchdog ends the leg.
+#[test]
+fn a_pose_loss_leaves_an_armed_progress_watchdog_the_time_it_had_left() {
+    for (host, heading) in [(false, false), (true, false), (false, true)] {
+        let mut data: serde_json::Value = serde_json::from_str(&route(&[])).unwrap();
+        data["config"]["gains"][0] = json!(1.0);
+        data["segments"][0]["hookPaced"] = json!(host);
+        if heading {
+            data["segments"][0]["rotation"]["keyframes"] = json!([[1.0, 0.0]]);
+        }
+        let finish = |loss: std::ops::Range<usize>, jump: f64| {
+            let mut leg = runtime_from(&data.to_string());
+            let mut pose = START;
+            for tick in 0..1000 {
+                let now = tick as f64 * 0.02 + if tick >= loss.start + 75 { jump } else { 0.0 };
+                if let Some(state) = leg.current_target_state(now) {
+                    pose.x_m = state.position.x_m.min(if heading { 12.0 } else { 11.925 });
+                    pose.theta_rad = if heading { 0.2 } else { 0.0 };
+                }
+                let sample = if loss.contains(&tick) { LOST } else { pose };
+                leg.tick(sample, now, AutoTickInputs::default());
+                if leg.phase() == AutoPhase::Done {
+                    assert_eq!(!leg.missed_segments().is_empty(), host || heading);
+                    return tick;
+                }
+            }
+            panic!("watchdog did not end the leg");
+        };
+        let end = finish(0..0, 0.0);
+        let start = end - 25;
+        for jump in [0.0, 100.0, -100.0] {
+            let after = finish(start..start + 150, jump);
+            assert!(
+                after.abs_diff(end + 150) <= 1,
+                "host {host}, heading {heading}, jump {jump}: {end} ticks became {after}"
+            );
+        }
+    }
+}
+
 /// the leg resumes from the command it was executing when the pose was lost,
 /// less what one 20 ms stop at 1 m/s^2 takes off it: cruising at 1 m/s, a
 /// one-tick loss resumes near 0.98 m/s, not from rest. The runtime hands the

@@ -7,9 +7,9 @@ import type { Lang } from "../../planner/types";
 import { sourceMask } from "../../code/existing";
 import { defaultImportLine } from "../sync/importPlacement";
 import { initializeManagedSource, inspectManagedSource, patchManagedSource, type ManagedRegion } from "../sync/managedSource";
-import { indentationUnit } from "../sync/sourceDestinations";
-import { adaptBlockSections } from "../sync/sourceImports";
-import { importsStillNeeded } from "./setupEdit";
+import { indentationUnit, withoutDirectives } from "../sync/sourceDestinations";
+import { adaptBlockSections, importsFor, usesName } from "../sync/sourceImports";
+import { importedNames, importStatements, importsStillNeeded, missingImports, usedBy } from "./setupEdit";
 
 /** The pieces written between markers: the robot config and the waypoints. */
 export type MarkedBlock = "config" | "poses";
@@ -32,8 +32,18 @@ export function blockText(region: ManagedRegion): string {
   return region.body.split(/\r\n|\n|\r/).map((line) => line.startsWith(region.indent) ? line.slice(region.indent.length) : line).join("\n").replace(/\n$/, "");
 }
 
-/** A class or struct declaration up to its opening brace. `enum class` declares no class, and `class T` in a template's parameters names none. */
-const CLASS = /(?<!\benum\s+)(?<![<,]\s*)\b(?:class|struct)\s+([A-Za-z_$][\w$]*)[^;{]*\{/g;
+/** `text` with `\n` line breaks, masked; a C++ macro's lines read as blank, since no block can go in the code it holds. */
+function maskedCode(text: string, lang: Lang): string {
+  const code = sourceMask(text, lang).code;
+  return lang === "cpp" ? withoutDirectives(code) : code;
+}
+
+/**
+ * A class or struct declaration up to its opening brace. `enum class`
+ * declares no class, and `class T` in a template's parameters names none. An
+ * all-caps word before the name is a C++ export macro (`class TEAM_API Name`).
+ */
+const CLASS = /(?<!\benum\s+)(?<![<,]\s*)\b(?:class|struct)\s+(?:[A-Z_][A-Z0-9_]*\s+)*(?!(?:final|extends|implements|permits)\b)([A-Za-z_$][\w$]*)[^;{]*\{/g;
 
 /** The class a config block goes into: the one named `className`, or the file's first. */
 function holderClass(code: string, className?: string): RegExpMatchArray | undefined {
@@ -67,7 +77,7 @@ export function configHolder(source: string, lang: Lang, className?: string): Co
 export function blockHolder(source: string, lang: Lang, id: MarkedBlock, className?: string): ConfigHolder | null {
   if (lang === "python") return null;
   const text = source.replace(/\r\n?/g, "\n");
-  const code = sourceMask(text, lang).code;
+  const code = maskedCode(text, lang);
   const region = blockRegions(text, lang, id).block;
   const at = region ? text.split("\n").slice(0, region.startLine).join("\n").length : undefined;
   const found = at === undefined ? holderClass(code, className) : undefined;
@@ -95,7 +105,7 @@ export function blockHolder(source: string, lang: Lang, id: MarkedBlock, classNa
 function memberSpot(source: string, lang: Lang, className?: string): { line: number; indent: string } {
   const lines = source.split(/\r\n|\n|\r/);
   if (lang === "python") return { line: source.endsWith("\n") ? lines.length - 1 : lines.length, indent: "" };
-  const code = sourceMask(source.replace(/\r\n?/g, "\n"), lang).code;
+  const code = maskedCode(source.replace(/\r\n?/g, "\n"), lang);
   const found = holderClass(code, className);
   if (!found || found.index === undefined) throw new Error("This file declares no class to hold the block. Choose the file that declares the class.");
   let depth = 0, close = -1;
@@ -129,16 +139,48 @@ const summary = (code: string) => {
   return short.length > 40 ? `${short.slice(0, 39).trimEnd()}…` : short;
 };
 
-/** The lines module-level statements of masked Python `lines` start on; a decorator starts the statement it is on. */
+/**
+ * The lines module-level statements of masked Python `lines` start on. A
+ * decorator starts the statement of the definition it decorates, and the
+ * decorators after it and the definition belong to that statement.
+ */
 function moduleStatements(lines: readonly string[]): number[] {
   const starts: number[] = [];
-  let depth = 0;
+  let depth = 0, decorated = false;
   lines.forEach((line, index) => {
-    if (depth === 0 && line.trim() && !/^[\t ]/.test(line) && !/^(?:else|elif|except|finally)\b/.test(line)
-      && !(starts.length && /^@/.test(lines[starts.at(-1)!]) && starts.at(-1) === index - 1)) starts.push(index);
+    if (depth === 0 && line.trim() && !/^[\t ]/.test(line) && !/^(?:else|elif|except|finally)\b/.test(line)) {
+      if (!decorated) starts.push(index);
+      decorated = /^@/.test(line);
+    }
     for (const ch of line) { if ("([{".includes(ch)) depth++; else if (")]}".includes(ch)) depth = Math.max(0, depth - 1); }
   });
   return starts;
+}
+
+/** The first and last line of each string literal of Python `text`, in order. */
+function stringLines(text: string): [number, number][] {
+  const starts = [0, ...[...text.matchAll(/\n/g)].map((match) => match.index + 1)];
+  const lineOf = (offset: number) => {
+    let low = 0, high = starts.length - 1;
+    while (low < high) { const middle = (low + high + 1) >> 1; if (starts[middle] <= offset) low = middle; else high = middle - 1; }
+    return low;
+  };
+  return sourceMask(text, "python").literals.map(([from, to]) => [lineOf(from), lineOf(to - 1)]);
+}
+
+/**
+ * The line a module statement that starts on line `start` of masked Python
+ * `lines` ends on, before line `next`: its last line of code, or the last
+ * line of a string it opens there (`strings`), which reads as blank once masked.
+ */
+function statementEnd(lines: readonly string[], strings: readonly [number, number][], start: number, next: number): number {
+  let last = next - 1;
+  while (last > start && !lines[last].trim()) last--;
+  for (const [first, end] of strings) {
+    if (first > last) break;
+    if (first >= start) last = Math.max(last, end);
+  }
+  return last;
 }
 
 /** The members of the class whose body opens at `open` of masked `code`, and the offset of its closing brace, or -1 when it is not closed. */
@@ -168,18 +210,16 @@ function classBody(code: string, open: number): { close: number; members: { star
  */
 export function memberSlots(source: string, lang: Lang): MemberSlot[] {
   const text = source.replace(/\r\n?/g, "\n");
-  const code = sourceMask(text, lang).code;
+  const code = maskedCode(text, lang);
   const lineOf = (offset: number) => code.slice(0, offset).split("\n").length - 1;
   const lines = code.split("\n");
   const unit = indentationUnit(source, lang);
   if (lang === "python") {
-    const starts = moduleStatements(lines);
+    const starts = moduleStatements(lines), strings = stringLines(text);
     const firstCode = starts.findIndex((line) => !/^(?:import|from)\b/.test(lines[line]));
     const from = Math.max(0, (firstCode < 0 ? starts.length : firstCode) - 1);
     return outsideBlocks(starts.slice(from).map((start, index, shown): MemberSlot => {
-      const next = shown[index + 1] ?? lines.length;
-      let last = next - 1;
-      while (last > start && !lines[last].trim()) last--;
+      const last = statementEnd(lines, strings, start, shown[index + 1] ?? lines.length);
       const end = index === shown.length - 1;
       return { line: last + 1, indent: "", depth: 0, label: end ? "End of the file" : `After ${summary(text.split("\n").slice(start, last + 1).join("\n"))}` };
     }), source, lang);
@@ -237,7 +277,7 @@ const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  */
 export function existingMembers(source: string, lang: Lang, id: MarkedBlock, constants: readonly string[] = []): ExistingMembers | null {
   const text = source.replace(/\r\n?/g, "\n");
-  const code = sourceMask(text, lang).code;
+  const code = maskedCode(text, lang);
   const lines = code.split("\n");
   const lineOf = (offset: number) => code.slice(0, offset).split("\n").length - 1;
   let marked: ManagedRegion[] = [];
@@ -251,10 +291,9 @@ export function existingMembers(source: string, lang: Lang, id: MarkedBlock, con
   const found: { name: string; first: number; last: number; group: number; index: number; whole: boolean }[] = [];
   if (lang === "python") {
     const declares = new RegExp(`^(${names})\\s*(?::[^=\\n]*)?=(?!=)`);
-    const starts = moduleStatements(lines);
+    const starts = moduleStatements(lines), strings = stringLines(text);
     starts.forEach((start, index) => {
-      let last = (starts[index + 1] ?? lines.length) - 1;
-      while (last > start && !lines[last].trim()) last--;
+      const last = statementEnd(lines, strings, start, starts[index + 1] ?? lines.length);
       const match = declares.exec(lines.slice(start, last + 1).join("\n"));
       if (match && !tempos(start, last)) found.push({ name: match[1], first: start, last, group: 0, index, whole: true });
     });
@@ -358,15 +397,38 @@ export function withBlock(source: string, lang: Lang, id: MarkedBlock, imports: 
   const regions = blockRegions(source, lang, id);
   let marked: ManagedRegion[] = [];
   try { marked = inspectManagedSource(source, lang); } catch { /* a file whose markers don't pair up is read as the team's code throughout. */ }
-  let outside = source.split(/(?<=\n)/).map((line, index) => marked.some((region) => index >= region.startLine && index <= region.endLine) ? "\n" : line).join("");
+  const stray = strayImportLines(source, lang, importsId);
+  let outside = source.split(/(?<=\n)/).map((line, index) => !stray.has(index)
+    && marked.some((region) => index >= region.startLine && index <= region.endLine) ? "\n" : line).join("");
   for (const text of tempos) {
     const at = text ? outside.indexOf(text) : -1;
     if (at >= 0) outside = outside.slice(0, at) + text.replace(/[^\n]/g, "") + outside.slice(at + text.length);
   }
-  const sectionsRead = verbatim ? [{ text: imports }, { text: body }] : adaptBlockSections(outside, lang, [{ id: importsId, text: imports }, { id, text: body }]);
+  // what Tempo's imports blocks and its autos' imports give a name now is what the file's own code means by it.
+  const held = [...marked.filter((region) => region.id.endsWith("-imports")).map((region) => region.body), ...tempos].join("\n");
+  const sectionsRead = verbatim ? [{ text: imports }, { text: body }] : adaptBlockSections(outside, lang, [{ id: importsId, text: imports }, { id, text: body }], held);
   const renamed = teamImports !== undefined && sectionsRead[1].text !== body;
   const adapted = renamed ? teamImports : sectionsRead[0].text;
-  const wanted = [adapted, ...kept.filter((line) => !adapted.split("\n").includes(line))].filter(Boolean).join("\n");
+  // an import line of this block's that the file's own code names stays, unless that code imports the name itself
+  // or the block's new imports bring in every name it does. A C++ include brings in what its file is named for.
+  const names = (line: string) => lang === "cpp" ? importedNames(line, lang).slice(-1) : importedNames(line, lang);
+  const fresh = new Set(importStatements(adapted, lang).flatMap((entry) => names(entry.text)));
+  // an import serves a name that code uses as itself, as a type, a call or a default value, wherever the code also declares
+  // the name: whether a generated reference needs another spelling is the adaptation's question, not this one.
+  const relies = (name: string) => !fresh.has(name) && usesName(outside, lang, name);
+  // a Python statement keeps only the names that code relies on.
+  const own = (line: string) => {
+    const from = lang === "python" ? /^from[\t ]+([\w.]+)[\t ]+import[\t ]+\(?([^)]*?)\)?\s*$/.exec(line.trim()) : null;
+    if (!from) return lang === "java" && !names(line).some((name) => usesName(outside, lang, name)) ? "" : line;
+    const kept = from[2].replace(/#[^\n]*/g, "").split(",").map((entry) => entry.trim()).filter((entry) => entry && relies(entry.split(/\s+as\s+/).at(-1)!));
+    return kept.length ? `from ${from[1]} import ${kept.join(", ")}` : "";
+  };
+  const relied = regions.imports && !verbatim
+    ? missingImports(outside, lang, importsFor(outside, blockText(regions.imports), lang, false, true).join("\n"))
+      .filter((line) => !names(line).every((name) => fresh.has(name))).map(own).filter(Boolean)
+    : [];
+  const wanted = [adapted, ...[...kept, ...relied].filter((line, index, lines) => !adapted.split("\n").includes(line) && lines.indexOf(line) === index)]
+    .filter(Boolean).join("\n");
   // the same lines in the team's order stay in it.
   const present = regions.imports ? blockText(regions.imports) : null;
   const inOrder = (text: string) => text.split("\n").filter((line) => line.trim()).sort().join("\n");
@@ -378,20 +440,21 @@ export function withBlock(source: string, lang: Lang, id: MarkedBlock, imports: 
       [section.id, (section.id === id ? regions.block! : regions.imports!).body]))).contents;
   }
   let spaced = source, spot: { line: number; indent: string };
+  const newline = source.match(/\r\n|\n/)?.[0] ?? "\n";
   if (slot) {
     spot = { line: slot.line, indent: slot.indent };
     if (lang === "python") {
-      // a Python block sits two blank lines from the code on each side of it.
+      // a Python block sits two blank lines from the code on each side of it, in the file's line breaks.
       const lines = source.split(/(?<=\n)/);
-      if (lines.length && !lines.at(-1)!.endsWith("\n")) lines[lines.length - 1] += "\n";
-      const head = lines.slice(0, slot.line).join("").trim() ? `${lines.slice(0, slot.line).join("").replace(/\n*$/, "\n")}\n\n` : "";
-      const rest = lines.slice(slot.line).join("").replace(/^\n+/, "");
-      spaced = `${head}${rest ? `\n\n${rest}` : ""}`;
+      if (lines.length && !lines.at(-1)!.endsWith("\n")) lines[lines.length - 1] += newline;
+      const head = lines.slice(0, slot.line).join("").trim() ? `${lines.slice(0, slot.line).join("").replace(/(?:\r?\n)*$/, newline)}${newline}${newline}` : "";
+      const rest = lines.slice(slot.line).join("").replace(/^(?:\r?\n)+/, "");
+      spaced = `${head}${rest ? `${newline}${newline}${rest}` : ""}`;
       spot.line = head ? head.split(/(?<=\n)/).length : 0;
     }
   } else {
     // a Python block sits two blank lines below the code before it.
-    spaced = lang === "python" && source.trim() ? source.replace(/\n*$/, "\n\n\n") : source;
+    spaced = lang === "python" && source.trim() ? source.replace(/(?:\r?\n)*$/, newline.repeat(3)) : source;
     spot = memberSpot(spaced, lang, className);
   }
   // an imports block the file already has for this piece stays where it is.
@@ -399,6 +462,28 @@ export function withBlock(source: string, lang: Lang, id: MarkedBlock, imports: 
     { id, text: body, line: spot.line, indent: spot.indent }];
   const placed = initializeManagedSource(spaced, lang, sections).contents;
   return regions.imports ? patchManagedSource(placed, lang, [{ id: importsId, text: needed }], { [importsId]: regions.imports.body }).contents : placed;
+}
+
+/**
+ * The lines of `source` inside the imports blocks of Tempo's marked blocks,
+ * but `except`, that import no name their block's code uses: imports of the
+ * team's that a formatter sorting the file's imports moved between Tempo's
+ * markers. A wildcard is taken as Tempo's.
+ */
+export function strayImportLines(source: string, lang: Lang, except?: string): Set<number> {
+  let regions: ManagedRegion[];
+  try { regions = inspectManagedSource(source, lang); } catch { return new Set(); }
+  const lines = source.split(/(?<=\n)/);
+  const stray = new Set<number>();
+  for (const imports of regions.filter((region) => region.id.endsWith("-imports") && region.id !== except)) {
+    const block = regions.find((region) => `${region.id}-imports` === imports.id);
+    const code = block ? blockText(block) : "";
+    for (let index = imports.startLine + 1; index < imports.endLine; index++) {
+      const statement = importStatements(lines[index], lang)[0];
+      if (statement && !importedNames(statement.text, lang).includes("*") && !usedBy(statement.text, code, lang)) stray.add(index);
+    }
+  }
+  return stray;
 }
 
 /** The file with the config block holding `body`, as `withBlock` writes it. */
@@ -421,7 +506,7 @@ function lifted(source: string, lang: Lang, id: MarkedBlock): { lines: string[];
     while (first > 0 && !lines[first - 1].trim()) first--;
     while (last < lines.length && !lines[last].trim()) last++;
     const keep = first === 0 || last === lines.length ? 0 : Math.min(2, last - first);
-    lines.splice(first, last - first, ...Array<string>(keep).fill("\n"));
+    lines.splice(first, last - first, ...Array<string>(keep).fill(source.match(/\r\n|\n/)?.[0] ?? "\n"));
     seam = first;
   }
   return { lines, seam };

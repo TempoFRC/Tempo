@@ -23,6 +23,9 @@ _FACTORIES = {
     "mini_cim": "miniCIM",
 }
 
+# RobotPy numbers its betas apart from the WPILib release each one wraps.
+_WRAPPED_RELEASES = {"2027.1.0-beta-1": "2027.1-1.0-beta"}
+
 
 def _field(motor, camel: str, snake: str) -> float:
     return float(getattr(motor, snake) if hasattr(motor, snake) else getattr(motor, camel))
@@ -32,6 +35,7 @@ def test_dcmotor_matches_the_table_for_this_robotpy():
     running = _wpilib_version.parse(version("wpilib"))
     assert running is not None
     key = "2026" if running.year == 2026 else running.release()
+    key = _WRAPPED_RELEASES.get(key, key)
     lines = json.loads(_TABLE.read_text(encoding="utf-8"))["lines"]
     if key not in lines:
         pytest.skip(f"motorPresets.json has no line for WPILib {key}")

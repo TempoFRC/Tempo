@@ -1,14 +1,15 @@
 ---
 title: Alliance
 description: The Alliance values, where a route's authored alliance is set, and how each language reads the runtime alliance.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`originAlliance` states which alliance a route's coordinates were written for.
-`START_CENTER` and `REEF_G` are the poses from
-[Write the first auto](/getting-started/first-auto/).
+Set `originAlliance` (`origin_alliance`) to the alliance used to write the
+coordinates, before the route [freezes](/reference/api/composer/#freeze-and-errors).
+`START_CENTER` and `REEF_G` come from [Write the first auto](/getting-started/first-auto/).
 
 <CodeTabs>
   <Fragment slot="java">
@@ -47,9 +48,7 @@ auto route = tempo::Composer::start_at(START_CENTER)
 | `RED` | `BLUE` |
 | `NEUTRAL` | Never. The coordinates are used as written on both alliances |
 
-Set `originAlliance` (`origin_alliance`) before the route's first use
-[freezes it](/reference/api/composer/#freeze-and-errors).
-[Alliance flipping](/concepts/alliance-flip/) covers how mirroring works.
+See [Alliance flipping](/concepts/alliance-flip/) for how poses mirror.
 
 - A target returned by a supplier is in the field frame and never mirrors.
 - A [direct Replanner](/reference/api/replanner/) takes an alliance argument but never
@@ -59,8 +58,7 @@ Set `originAlliance` (`origin_alliance`) before the route's first use
 
 ## Runtime alliance
 
-The runtime alliance comes from the optional alliance check given to `configure`, or the
-Driver Station without one. A route reads it when it's pre-planned and again when it starts, and
+A route reads the runtime alliance when it's pre-planned and again when it starts, and
 keeps that value until it ends.
 
 | | Java | Python | C++ |
@@ -117,8 +115,6 @@ assigned.
 <LangOnly langs="cpp">
 
 ### C++
-
-The C++ core has no WPILib dependency, so it can't read the Driver Station itself:
 
 - `tempo::wpi::configure(...)` reads `frc::DriverStation::GetAlliance()` on 2026 and
   `wpi::MatchState::GetAlliance()` on 2027. It answers `Red` only when the Driver Station

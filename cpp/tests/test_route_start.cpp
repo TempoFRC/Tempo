@@ -854,15 +854,19 @@ TEST_F(RouteStartTest, AStartWhoseBuildsAreRejectedTwiceFailsTheDriveAtRest) {
     h().place({3.0, 2.0, 0.0});
     auto root = h().root(auto_);
     int loop = 0;
+    // a build waits behind the busy helper until the config has moved on, and
+    // the helper is busy again only once that build has landed
+    auto held = std::make_unique<setlist_test::UrgentHelperHeld>();
     ::tempo::testing::capture_stderr();
     bool finished = false;
     EXPECT_NO_THROW(finished = h().run(*root, 0, 4.0, [&] {
-        // a config rebuilt with another footprint on every loop: each build
+        // a config rebuilt with a footprint no earlier loop had: each build
         // lands on a config the start no longer has
         tempo::detail::RobotConfig changed = config_;
-        changed.robot_radius_m = (++loop % 2 == 0) ? 0.2 : 0.3;
+        changed.robot_radius_m = 0.2 + 0.0005 * ++loop;
         tempo::Tempo::configure(changed);
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        held->release();
+        held = std::make_unique<setlist_test::UrgentHelperHeld>();
     }));
     const std::string printed = ::tempo::testing::captured_stderr();
     EXPECT_TRUE(finished) << "the start never ended:\n" << printed;

@@ -31,7 +31,7 @@ import { startSpot } from "../../canvas/autoStepMarkers";
 import { useMeasurements } from "../../units/useMeasurements";
 import { useNames } from "../../vocabulary/names";
 import { DRAFT_HOLD } from "../../code/useCodeBuffer";
-import { ALLIANCE_OPTIONS, GROUP_DESC, useGroupLabel } from "./labels";
+import { ALLIANCE_OPTIONS, GROUP_DESC, NO_COMMANDS_OPTION, useGroupLabel } from "./labels";
 import { codeOnlyOf, findNode, findParent, nodeId, sideSteps, toLegacyAutoNode, type CheckCondition, type CheckLane, type CheckNode,
   isRunStep, stepCommandId, toPathId, type GroupNode, type RunStep, type SetlistGroupType, type SetlistNode, type ToNode } from "./tree";
 import { newTarget } from "./AddStepMenu";
@@ -309,7 +309,7 @@ function ToSections({ node, issues }: { node: ToNode; issues: readonly AutoError
   const saveAsPose = () => link(usePoseStore.getState().newPose(nextPoseName(poses), { x: node.x, y: node.y, headingRad: node.headingRad ?? 0 }));
   return <>
     <PanelSection title="Target" sectionId="auto.target" testid="step-target">
-      <PanelRow label={`Position (${measure.unit("m")})`} row="position">
+      <PanelRow label="Position" row="position">
         <span className="waypoint-panel__pair">
           <UnitLengthField label="X" inlineLabel compact valueM={node.x} unit={units} ariaLabel="target x" style={{ margin: 0, minWidth: 0 }}
             onChangeM={(x) => move({ x })} />
@@ -461,6 +461,7 @@ function CommandSections({ node }: { node: Extract<SetlistNode, { kind: "command
     { value: "", label: codeOnly ? `${codeOnly.text} · code only` : "Pick a command", disabled: true },
     ...(command || !commandId ? [] : [{ value: commandId, label: "Missing command", disabled: true }]),
     ...commands.map((c) => ({ value: c.id, label: c.label })),
+    ...(commands.length === 0 ? [NO_COMMANDS_OPTION] : []),
   ];
   const code = command ? command.codeRefs[language] : "";
   const fallback = node.estDurationS === undefined ? bindingCommands.find((c) => c.id === commandId)?.previewEstimateS : undefined;

@@ -424,8 +424,8 @@ class CommandsV3Test {
     @Test void aPopulatedPickPreplansAndTheRunAdoptsIt() throws Exception {
         Setlist auto = Setlist.named("picked").drive(route());
         var chooser = new org.wpilib.tunable.Selectable<Command>();
-        var heard = new ArrayList<Command>();
-        chooser.onChange(heard::add);
+        var heard = new ArrayList<Object>();
+        ChooserPicks.listen(chooser, heard::add);
         com.tempo.TempoAutos.populate(chooser);
         assertFalse(auto.isFrozenForTesting(), "populate froze the auto");
         com.tempo.internal.AutoRegistry.setDisabledForTesting(() -> true);

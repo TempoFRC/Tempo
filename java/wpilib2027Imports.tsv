@@ -54,7 +54,7 @@ edu.wpi.first.wpilibj.RobotController	org.wpilib.system.RobotController
 edu.wpi.first.wpilibj.RobotState	org.wpilib.driverstation.RobotState
 edu.wpi.first.wpilibj.Timer	org.wpilib.system.Timer
 edu.wpi.first.wpilibj.smartdashboard.SendableChooser	org.wpilib.smartdashboard.SendableChooser	alpha6
-edu.wpi.first.wpilibj.smartdashboard.SendableChooser	org.wpilib.tunable.Selectable	alpha7,alpha8
+edu.wpi.first.wpilibj.smartdashboard.SendableChooser	org.wpilib.tunable.Selectable	alpha7,alpha8,beta1
 edu.wpi.first.util.sendable.SendableBuilder	org.wpilib.util.sendable.SendableBuilder
 edu.wpi.first.wpilibj2.command.Command	org.wpilib.command2.Command
 edu.wpi.first.wpilibj2.command.CommandScheduler	org.wpilib.command2.CommandScheduler
@@ -68,7 +68,7 @@ edu.wpi.first.wpilibj2.command.button.Trigger	org.wpilib.command2.button.Trigger
 # built from them (SwerveDriveKinematics.toChassisSpeeds).
 ChassisSpeeds	ChassisVelocities
 SwerveModuleState	SwerveModuleVelocity
-SendableChooser	Selectable	alpha7,alpha8
+SendableChooser	Selectable	alpha7,alpha8,beta1
 
 # members 2027 renamed
 # ChassisVelocities, SwerveModuleVelocity, SwerveModulePosition and DCMotor all
@@ -92,13 +92,15 @@ edu.wpi.first.wpilibj.DriverStation.reportError	org.wpilib.driverstation.DriverS
 
 # Alpha-specific constants
 # javap confirms alpha6 retains kCancelSelf, kCancelIncoming and kZero;
-# alpha7 and alpha8 use uppercase names. Exact keys preserve Tempo PID accessors
+# alpha7 and later use uppercase names. Exact keys preserve Tempo PID accessors
 # (.kP/.kI/.kD, 36 uses) and CTRE TunerConstants.kSpeedAt12Volts.
-.kCancelSelf	.CANCEL_SELF	alpha7,alpha8
-.kCancelIncoming	.CANCEL_INCOMING	alpha7,alpha8
+.kCancelSelf	.CANCEL_SELF	alpha7,alpha8,beta1
+.kCancelIncoming	.CANCEL_INCOMING	alpha7,alpha8,beta1
 # Pose2d.kZero, Rotation2d.kZero and Translation2d.kZero all became ZERO.
-.kZero	.ZERO	alpha7,alpha8
+.kZero	.ZERO	alpha7,alpha8,beta1
 # Rotation2d's quarter and half turns took the same upper-case spelling.
-.kCCW_Pi_2	.CCW_PI_2	alpha7,alpha8
-.kCW_Pi_2	.CW_PI_2	alpha7,alpha8
-.kPi	.PI	alpha7,alpha8
+.kCCW_Pi_2	.CCW_PI_2	alpha7,alpha8,beta1
+.kCW_Pi_2	.CW_PI_2	alpha7,alpha8,beta1
+.kPi	.PI	alpha7,alpha8,beta1
+# DCMotor spells the NEO factories getNeo and getNeo550 from beta1.
+getNEO	getNeo	beta1

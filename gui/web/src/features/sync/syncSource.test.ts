@@ -119,6 +119,8 @@ it("deduplicates existing Java imports and keeps them handwritten", () => {
     expect(connected.source.split(declaration)).toHaveLength(2);
     expect(connected.target.slices.find((slice) => slice.id === "autos-imports")!.text).not.toContain(declaration);
   }
-  expect(connected.target.slices.find((slice) => slice.id === "autos-imports")!.text).toContain("import com.tempo.wpi.Setlist;");
+  // the imports the route names, and no others: it starts no Setlist and runs no command.
+  expect(connected.target.slices.find((slice) => slice.id === "autos-imports")!.text)
+    .toBe("import edu.wpi.first.math.geometry.Pose2d;\nimport edu.wpi.first.math.geometry.Rotation2d;\n");
   expect(updateSyncSource(connected.source, connected.target, sections("java")).contents).toBe(connected.source);
 });

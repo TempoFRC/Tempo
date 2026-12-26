@@ -1109,11 +1109,24 @@ impl Trajectory {
         start_heading_rad: f64,
         angular_cap_rad_s: f64,
     ) -> Option<f64> {
+        self.prepend_stationary_turn(start_heading_rad, 0.0, angular_cap_rad_s)
+    }
+
+    /// [`Self::prepend_stationary_heading`] for a stopped body already
+    /// turning at `start_rate_rad_s`. `None`, the trajectory unchanged, where
+    /// no bounded profile carries the heading and the rate is not zero.
+    pub(crate) fn prepend_stationary_turn(
+        &mut self,
+        start_heading_rad: f64,
+        start_rate_rad_s: f64,
+        angular_cap_rad_s: f64,
+    ) -> Option<f64> {
         self.forget_reads();
         let first = *self.samples.first()?;
         if !first.velocity.magnitude().is_finite()
             || first.velocity.magnitude() > 1e-9
             || !start_heading_rad.is_finite()
+            || !start_rate_rad_s.is_finite()
             || !angular_cap_rad_s.is_finite()
             || angular_cap_rad_s <= 0.0
         {
@@ -1124,7 +1137,9 @@ impl Trajectory {
         }
         let delta = wrap_pi(first.target_heading_rad - start_heading_rad);
         let duration = if let Some(profile) = &mut self.angular_profile {
-            profile.prepend(start_heading_rad, angular_cap_rad_s)
+            profile.prepend(start_heading_rad, start_rate_rad_s, angular_cap_rad_s)
+        } else if start_rate_rad_s != 0.0 {
+            return None;
         } else {
             delta.abs() / angular_cap_rad_s
         };
@@ -2266,6 +2281,7 @@ impl Trajectory {
         heading: &HeadingSpec,
         kept: Option<&IntervalBounds>,
         mecanum: Option<&MecanumPass>,
+        known: &mut TravelHeadings,
     ) -> (Vec<f64>, Option<FaceTravelAnchors>) {
         let omega_cap = heading
             .keyframes
@@ -2290,7 +2306,7 @@ impl Trajectory {
         };
         for _ in 0..FACE_TRAVEL_RETIME_ROUNDS {
             let mut timed = timed_samples(samples, &speeds, true);
-            bake_headings(&mut timed, heading);
+            bake_headings(&mut timed, heading, known);
             if let Some(first) = timed.first_mut() {
                 first.target_heading_rad = heading.start_heading_rad;
             }
@@ -3180,9 +3196,9 @@ impl Trajectory {
                 && !heading.holds_enabled())
             .then(|| Self::module_speed_shares(samples, &constraints, &heading))
             .flatten();
-            let (heading, module_caps) = match shares {
-                Some((spec, caps)) => (Cow::Owned(spec), caps),
-                None => (heading, Vec::new()),
+            let (heading, module_caps, spin_down) = match shares {
+                Some(shares) => (Cow::Owned(shares.heading), shares.caps, shares.spin_down),
+                None => (heading, Vec::new(), None),
             };
             let bounded_heading =
                 heading.acceleration_is_bounded() && differential_track_m.is_none();
@@ -3238,12 +3254,19 @@ impl Trajectory {
                     }
                 }
                 if let Some(module) = module_ceiling {
-                    // the turn rate between samples follows the sharper
-                    // curvature of the two
+                    // The turn rate between samples follows the sharper
+                    // curvature of the two, and the heading turns by at most
+                    // half a turn between them. A path that doubles back can
+                    // put a sample on its tip, where the curvature is a
+                    // million per meter over a micrometer of path.
                     for (i, ceiling) in v_ceiling.iter_mut().enumerate() {
                         let curvature = samples[i.saturating_sub(1)..(i + 2).min(samples.len())]
-                            .iter()
-                            .map(|sample| sample.curvature.abs())
+                            .windows(2)
+                            .map(|pair| {
+                                let ds = pair[1].arc_length_m - pair[0].arc_length_m;
+                                let sharper = pair[0].curvature.abs().max(pair[1].curvature.abs());
+                                sharper.min(std::f64::consts::PI / ds.max(0.0))
+                            })
                             .fold(0.0, f64::max);
                         *ceiling =
                             ceiling.min(module.speed_mps / (1.0 + curvature * module.radius_m));
@@ -3264,6 +3287,17 @@ impl Trajectory {
                 )
             };
             let mut module_capped = false;
+            if let Some(slowed) = spin_down {
+                let start = samples[0].arc_length_m;
+                for (sample, velocity) in samples.iter().zip(v_profile.iter_mut()) {
+                    let driven = sample.arc_length_m - start;
+                    let cap = slowed.cap_at(driven).max(1e-3);
+                    if driven <= slowed.distance_m && *velocity > cap {
+                        *velocity = cap;
+                        module_capped = true;
+                    }
+                }
+            }
             for (i, velocity) in v_profile.iter_mut().enumerate() {
                 let before = samples[i.saturating_sub(1)].arc_length_m;
                 let after = samples[(i + 1).min(samples.len() - 1)].arc_length_m;
@@ -3429,6 +3463,7 @@ impl Trajectory {
                 None => heading,
             };
             let mut retimed_anchors = None;
+            let mut travel_headings = TravelHeadings::default();
             if bounded_heading && heading.face_travel {
                 (v_profile, retimed_anchors) = Self::retime_face_travel(
                     samples,
@@ -3437,6 +3472,7 @@ impl Trajectory {
                     &heading,
                     kept,
                     mecanum,
+                    &mut travel_headings,
                 );
             }
 
@@ -3534,7 +3570,7 @@ impl Trajectory {
                 Vec::new()
             } else {
                 let indices = insert_heading_events(&mut trajectory_samples, &heading);
-                bake_headings(&mut trajectory_samples, &heading);
+                bake_headings(&mut trajectory_samples, &heading, &mut travel_headings);
                 indices
             };
 
@@ -3708,11 +3744,22 @@ impl Trajectory {
     /// below the leg's limit; `None` when the spec carries no usable module
     /// speed or nothing turns while translating. A turn in place at fraction
     /// 0 drives no wheel speed into translation and keeps its caps.
+    ///
+    /// A leg entered turning keeps a rate cap at or above that rate, since a
+    /// start above the cap would stop the robot to slow its turn. Where the
+    /// stretch would rather turn slower, holding the entry rate's share over
+    /// its whole length leaves little speed to drive at, and none at
+    /// `speed / radius`. Such a stretch is split where that saves more than a
+    /// twentieth of its time ([`SPLIT_GAIN`]): the spin slows to rest over a
+    /// short first part ([`Self::spin_down`]), a target added at the heading
+    /// it stops at, and the rest of the stretch shares the module speed as a
+    /// turn from rest.
     fn module_speed_shares(
         samples: &[SpatialSample],
         constraints: &TrajectoryConstraints,
         heading: &HeadingSpec,
-    ) -> Option<(HeadingSpec, Vec<StretchCap>)> {
+    ) -> Option<ModuleShares> {
+        use crate::rotation::angular_profile::{braking_start, required_span, turn_from};
         let module = heading
             .module_speed
             .filter(crate::rotation::ModuleSpeed::is_usable)?;
@@ -3736,11 +3783,101 @@ impl Trajectory {
             (end * end + constraints.max_acceleration_mps2.max(0.0) * length).sqrt()
         };
         let positive = |cap: f64| if cap > 0.0 { cap } else { f64::INFINITY };
+        // at the rate that takes the whole module speed the difference can
+        // round to just below zero, which `slack` below would read as a
+        // stretch driven in negative time
+        let travel_at =
+            |rate: f64| travel.min((module.speed_mps - rate * module.radius_m).max(0.0));
+        // the turn's acceleration within what the drive reaches at a
+        // translational speed, under an angular acceleration limit
+        let alpha_under = |key_alpha: f64, speed: f64| match module.turn_acceleration {
+            Some(curve) if alpha_cap.is_finite() => key_alpha.min(curve.at(speed.min(reach))),
+            _ => key_alpha,
+        };
+        // the rate a stretch's turn between the headings `ends` keeps, from
+        // `velocity` to rest, and the time that turn takes
+        let share = |stretch: f64, ends: (f64, f64), velocity: f64, cap: f64, key_alpha: f64| {
+            let turn_time = |rate: f64| {
+                let alpha = alpha_under(key_alpha, travel_at(rate));
+                required_span(
+                    turn_from(ends.0, ends.1, velocity, alpha),
+                    velocity,
+                    rate,
+                    alpha,
+                )
+            };
+            let slack = |rate: f64| stretch / travel_at(rate) - turn_time(rate);
+            let top = cap.min(module.speed_mps / module.radius_m);
+            let crossing = if slack(top) <= 0.0 {
+                top
+            } else {
+                let (mut low, mut high) = (0.0, top);
+                for _ in 0..60 {
+                    let middle = 0.5 * (low + high);
+                    if slack(middle) <= 0.0 {
+                        low = middle;
+                    } else {
+                        high = middle;
+                    }
+                }
+                low.max(velocity.abs())
+            };
+            // a higher rate leaves less speed to drive at, and a turn that
+            // slows sooner there can stop short of the half turn past which
+            // `turn_from` turns on, so the entry rate can take less time
+            let time_at = |rate: f64| (stretch / travel_at(rate)).max(turn_time(rate));
+            let crossing = if velocity != 0.0 && time_at(velocity.abs()) < time_at(crossing) {
+                velocity.abs()
+            } else {
+                crossing
+            };
+            // The crossing gives the stretch its least time, but every
+            // slower rate whose turn takes no longer gives the same time:
+            // past the turn's peak under its acceleration a higher cap
+            // never shortens the turn, and only takes module speed from
+            // translation. The rate kept is the slowest of them, found
+            // by bisection on the turn time, which never rises with the
+            // rate for a turn that keeps its direction.
+            let least = time_at(crossing);
+            let bound = least * (1.0 + 1e-9);
+            // where a rate a millionth slower already turns slower, no
+            // slower rate keeps the time, since the turn time of one
+            // direction never falls as the rate does
+            let rate = if !least.is_finite()
+                || turn_time(crossing) > least
+                || turn_time(crossing * (1.0 - 1e-6)) > bound
+            {
+                crossing
+            } else {
+                let (mut low, mut high) = (velocity.abs(), crossing);
+                if low > 0.0 && turn_time(low) <= bound {
+                    low
+                } else {
+                    for _ in 0..60 {
+                        let middle = 0.5 * (low + high);
+                        if turn_time(middle) <= bound {
+                            high = middle;
+                        } else {
+                            low = middle;
+                        }
+                    }
+                    high
+                }
+            };
+            (rate, turn_time(rate))
+        };
         let mut spec = heading.clone();
         let mut caps = Vec::new();
         let mut changed = false;
-        let (mut from, mut angle) = (0.0, heading.start_heading_rad);
-        let mut velocity = heading.initial_angular_velocity_rad_s;
+        let mut spin_down = None;
+        // the profile slows a start above the rate cap to it before the robot
+        // drives, and only an acceleration-bounded one starts at a rate
+        let (braking_s, braking_rad, mut velocity) = if heading.acceleration_is_bounded() {
+            braking_start(heading)
+        } else {
+            (0.0, 0.0, 0.0)
+        };
+        let (mut from, mut angle) = (0.0, heading.start_heading_rad + braking_rad);
         for index in 0..heading.keyframes.len() {
             let key = heading.keyframes[index];
             if heading
@@ -3756,87 +3893,90 @@ impl Trajectory {
                 continue;
             }
             let stretch = (key.at_fraction - from) * length;
-            let delta = wrap_pi(key.angle_rad - angle);
+            let key_alpha = key
+                .max_turn_acceleration_rad_s2
+                .map_or(alpha_cap, |cap| cap.min(alpha_cap));
+            let delta = turn_from(angle, key.angle_rad, velocity, key_alpha);
             let cap = positive(heading.max_angular_velocity_rad_s)
                 .min(key.max_turn_rate_rad_s.map_or(f64::INFINITY, positive));
             if delta.abs() > 1e-9 && stretch > 1e-9 {
-                let travel_at = |rate: f64| travel.min(module.speed_mps - rate * module.radius_m);
-                let key_alpha = key
-                    .max_turn_acceleration_rad_s2
-                    .map_or(alpha_cap, |cap| cap.min(alpha_cap));
-                // the turn's acceleration within what the drive reaches at the
-                // stretch's translational speed, under an angular
-                // acceleration limit
-                let alpha_at = |rate: f64| match module.turn_acceleration {
-                    Some(curve) if alpha_cap.is_finite() => {
-                        key_alpha.min(curve.at(travel_at(rate).min(reach).max(0.0)))
-                    }
-                    _ => key_alpha,
-                };
-                let turn_time = |rate: f64| {
-                    crate::rotation::angular_profile::required_span(
-                        delta,
-                        velocity,
-                        rate,
-                        alpha_at(rate),
-                    )
-                };
-                let slack = |rate: f64| stretch / travel_at(rate) - turn_time(rate);
-                let top = cap.min(module.speed_mps / module.radius_m);
-                let crossing = if slack(top) <= 0.0 {
-                    top
-                } else {
-                    let (mut low, mut high) = (0.0, top);
-                    for _ in 0..60 {
-                        let middle = 0.5 * (low + high);
-                        if slack(middle) <= 0.0 {
-                            low = middle;
-                        } else {
-                            high = middle;
-                        }
-                    }
-                    low.max(velocity.abs())
-                };
-                // The crossing gives the stretch its least time, but every
-                // slower rate whose turn takes no longer gives the same time:
-                // past the turn's peak under its acceleration a higher cap
-                // never shortens the turn, and only takes module speed from
-                // translation. The rate kept is the slowest of them, found
-                // by bisection on the turn time, which never rises with the
-                // rate.
-                let least = (stretch / travel_at(crossing)).max(turn_time(crossing));
-                let bound = least * (1.0 + 1e-9);
-                // where a rate a millionth slower already turns slower, no
-                // slower rate keeps the time, since the turn time never
-                // falls as the rate does
-                let rate = if !least.is_finite()
-                    || turn_time(crossing) > least
-                    || turn_time(crossing * (1.0 - 1e-6)) > bound
-                {
-                    crossing
-                } else {
-                    let (mut low, mut high) = (velocity.abs(), crossing);
-                    if low > 0.0 && turn_time(low) <= bound {
-                        low
+                let (mut rate, turn_s) =
+                    share(stretch, (angle, key.angle_rad), velocity, cap, key_alpha);
+                // the keyframe's place in `spec`, past the target a split adds
+                let mut place = index + usize::from(spin_down.is_some());
+                if velocity != 0.0 && rate <= velocity.abs() {
+                    let acceleration = constraints.max_acceleration_mps2.max(1e-6);
+                    let entry = if braking_s > 0.0 {
+                        0.0
                     } else {
-                        for _ in 0..60 {
-                            let middle = 0.5 * (low + high);
-                            if turn_time(middle) <= bound {
-                                high = middle;
-                            } else {
-                                low = middle;
-                            }
-                        }
-                        high
+                        constraints.start_velocity_mps.abs()
+                    };
+                    // only a leg's last stretch slows for its end
+                    let exit = if key.at_fraction >= 1.0 - 1e-9 {
+                        constraints.end_velocity_mps.abs()
+                    } else {
+                        f64::INFINITY
+                    };
+                    let slowed = Self::spin_down(
+                        samples,
+                        module,
+                        velocity.abs(),
+                        entry,
+                        travel,
+                        acceleration,
+                        stretch,
+                        |speed| alpha_under(key_alpha, speed),
+                    );
+                    let stopped = angle + 0.5 * velocity * slowed.duration_s;
+                    let rest = stretch - slowed.distance_m;
+                    let (rest_rate, rest_turn_s) =
+                        share(rest, (stopped, key.angle_rad), 0.0, cap, key_alpha);
+                    let held = driving_time(stretch, entry, exit, travel_at(rate), acceleration);
+                    // the rest's pace holds from the sample the first part
+                    // ends at
+                    let pace = travel_at(rest_rate).min(rest / rest_turn_s);
+                    let rest_s = driving_time(
+                        rest,
+                        slowed.exit_mps.min(pace),
+                        exit,
+                        travel_at(rest_rate),
+                        acceleration,
+                    )
+                    .max(rest_turn_s);
+                    let split = if slowed.at_sample {
+                        slowed.time_s + rest_s
+                    } else {
+                        // one sample interval holds the end of the first part
+                        // and the start of the rest, so the slower pace of
+                        // the two holds over both
+                        stretch * (slowed.time_s / slowed.distance_m).max(rest_s / rest)
+                    };
+                    if split < SPLIT_GAIN * held.max(turn_s) {
+                        let at_fraction = from + slowed.distance_m / length;
+                        place += 1;
+                        spec.keyframes.insert(
+                            spec.keyframes
+                                .partition_point(|key| key.at_fraction < at_fraction),
+                            crate::rotation::RotationKeyframe {
+                                at_fraction,
+                                angle_rad: stopped,
+                                max_turn_rate_rad_s: key.max_turn_rate_rad_s,
+                                max_turn_acceleration_rad_s2: Some(slowed.alpha_rad_s2),
+                            },
+                        );
+                        changed = true;
+                        from = at_fraction;
+                        rate = rest_rate;
+                        spin_down = Some(slowed);
                     }
-                };
+                }
                 if rate > 0.0 && rate < cap {
-                    spec.keyframes[index].max_turn_rate_rad_s = Some(rate);
+                    spec.keyframes[place].max_turn_rate_rad_s = Some(rate);
                     changed = true;
                 }
-                let alpha = alpha_at(rate);
+                let alpha = alpha_under(key_alpha, travel_at(rate));
                 if alpha < key_alpha {
-                    spec.keyframes[index].max_turn_acceleration_rad_s2 = Some(alpha);
+                    spec.keyframes[place].max_turn_acceleration_rad_s2 = Some(alpha);
                     changed = true;
                 }
                 let share = travel_at(rate);
@@ -3852,7 +3992,73 @@ impl Trajectory {
             angle = key.angle_rad;
             velocity = 0.0;
         }
-        (changed || !caps.is_empty()).then_some((spec, caps))
+        (changed || !caps.is_empty()).then_some(ModuleShares {
+            heading: spec,
+            caps,
+            spin_down,
+        })
+    }
+
+    /// How a robot entering a stretch at `entry_mps`, turning at `spin`,
+    /// slows that turn to rest while it drives on. The turn slows the slower
+    /// the faster the robot drives, so of sixteen speeds up to `travel` the
+    /// one kept loses the least time against driving at `travel` throughout.
+    /// It ends at the first path sample past the distance the spin takes,
+    /// since a speed cap reaches over whole sample intervals, or halfway
+    /// along a stretch too short for that, which slows the robot there.
+    #[allow(clippy::too_many_arguments)]
+    fn spin_down(
+        samples: &[SpatialSample],
+        module: crate::rotation::ModuleSpeed,
+        spin: f64,
+        entry_mps: f64,
+        travel: f64,
+        acceleration: f64,
+        stretch: f64,
+        alpha_at: impl Fn(f64) -> f64,
+    ) -> SpinDown {
+        let left = (module.speed_mps - spin * module.radius_m).max(0.0);
+        let start = samples[0].arc_length_m;
+        // the time lost against driving at `travel` throughout, and the plan
+        let at = |ceiling: f64| {
+            let alpha = alpha_at(ceiling);
+            let duration = spin / alpha;
+            let gain = module.radius_m * alpha;
+            let from = entry_mps.min(left).min(ceiling);
+            let speeding = gain.min(acceleration);
+            let ramp = ((ceiling - from) / speeding).min(duration);
+            let taken = from * ramp + 0.5 * speeding * ramp * ramp + ceiling * (duration - ramp);
+            let next = samples.partition_point(|sample| sample.arc_length_m - start < taken);
+            let sampled = samples
+                .get(next)
+                .map_or(f64::INFINITY, |sample| sample.arc_length_m - start);
+            let distance = sampled.min(0.5 * stretch);
+            let time = driving_time(distance, from, f64::INFINITY, ceiling, speeding).max(duration);
+            let exit = (from * from + 2.0 * speeding * distance)
+                .sqrt()
+                .min(ceiling);
+            let regained = (travel - exit) * (travel - exit) / (2.0 * acceleration * travel);
+            let slowed = SpinDown {
+                alpha_rad_s2: alpha,
+                duration_s: duration,
+                time_s: time,
+                distance_m: distance,
+                at_sample: sampled <= 0.5 * stretch,
+                exit_mps: exit,
+                ceiling_mps: ceiling,
+                entry_mps: left,
+                gain_mps2: gain,
+            };
+            (time - distance / travel + regained, slowed)
+        };
+        let mut best = at(travel);
+        for step in 1..16 {
+            let slower = at(travel * f64::from(step) / 16.0);
+            if slower.0 < best.0 {
+                best = slower;
+            }
+        }
+        best.1
     }
 
     /// The speed caps that fit each keyframe's turn into its stretch of the
@@ -4504,7 +4710,8 @@ impl Trajectory {
         }
         let lo = best_i.saturating_sub(1);
         let hi = (best_i + 1).min(self.samples.len() - 1);
-        self.refine_foot(x, y, best_i, best_d2, lo, hi)
+        let (arc, d2) = self.refine_foot_squared(x, y, best_i, best_d2, lo, hi);
+        (arc, d2.sqrt())
     }
 
     /// [`closest_arc`](Self::closest_arc) restricted to the stretch of path
@@ -4514,40 +4721,99 @@ impl Trajectory {
     /// it is on. A window that misses the path reads its nearer end; a NaN or
     /// inverted window searches the whole path.
     pub fn closest_arc_within(&self, x: f64, y: f64, lo_m: f64, hi_m: f64) -> (f64, f64) {
-        if lo_m.is_nan() || hi_m.is_nan() || lo_m > hi_m {
+        if lo_m.is_nan() || hi_m.is_nan() || lo_m > hi_m || self.samples.is_empty() {
             return self.closest_arc(x, y);
         }
-        let first = self.spline_prefix_samples.max(
-            self.samples
-                .partition_point(|s| s.arc_length_m < lo_m)
-                .saturating_sub(1),
-        );
-        let last = self
+        let start = self.spline_prefix_samples.min(self.samples.len() - 1);
+        let length = self.arc_length_m();
+        // Reuse a follower's search boxes on a whole-path query without
+        // building any on a trajectory that has no index yet.
+        if lo_m <= 0.0 && hi_m >= length && self.foot_chunks.get().is_some() {
+            return self.closest_arc(x, y);
+        }
+        let lo_m = lo_m.clamp(0.0, length);
+        let hi_m = hi_m.clamp(0.0, length);
+        let first = self
+            .samples
+            .partition_point(|s| s.arc_length_m < lo_m)
+            .max(start);
+        // A window that ends before the spline's first sample holds none.
+        let end = self
             .samples
             .partition_point(|s| s.arc_length_m <= hi_m)
-            .min(self.samples.len().saturating_sub(1));
-        if self.samples.is_empty() || first > last {
-            return self.closest_arc(x, y);
-        }
+            .max(first);
+
+        // A sample outside the window can be closer than every point on
+        // the allowed arm of a turn. Only samples inside it may win the scan.
         let mut best_i = first;
         let mut best_d2 = f64::INFINITY;
-        for (i, s) in self.samples.iter().enumerate().take(last + 1).skip(first) {
+        for (i, s) in self.samples[first..end].iter().enumerate() {
             let dx = s.position.x_m - x;
             let dy = s.position.y_m - y;
             let d2 = dx * dx + dy * dy;
             if d2 < best_d2 {
                 best_d2 = d2;
-                best_i = i;
+                best_i = first + i;
             }
         }
-        let lo = best_i.saturating_sub(1).max(first);
-        let hi = (best_i + 1).min(last);
-        self.refine_foot(x, y, best_i, best_d2, lo, hi)
+        let (mut best_arc, mut best_d2) = if first < end {
+            let lo = best_i.saturating_sub(1).max(first);
+            let hi = (best_i + 1).min(end - 1);
+            self.refine_foot_squared(x, y, best_i, best_d2, lo, hi)
+        } else {
+            (lo_m, f64::INFINITY)
+        };
+
+        // Each end can cut through a chord. When the window holds no
+        // samples, a single chord spans both ends.
+        let mut edge = |i: usize| {
+            let (arc, d2) = self.chord_foot(x, y, i, Some((lo_m, hi_m)));
+            if d2 < best_d2 || (d2 == best_d2 && arc < best_arc) {
+                best_arc = arc;
+                best_d2 = d2;
+            }
+        };
+        if first > start && self.samples[first].arc_length_m > lo_m {
+            edge(first - 1);
+        }
+        if end > first && end < self.samples.len() && self.samples[end - 1].arc_length_m < hi_m {
+            edge(end - 1);
+        }
+        (best_arc, best_d2.sqrt())
     }
 
-    /// Project `(x, y)` onto the chords between samples `lo..=hi` around the
-    /// nearest sample `best_i` for a continuous foot point between samples.
-    fn refine_foot(
+    /// Arc and squared distance of the projection onto one chord. Only
+    /// boundary chords need clipping, and their arc span is positive.
+    fn chord_foot(&self, x: f64, y: f64, i: usize, window: Option<(f64, f64)>) -> (f64, f64) {
+        let a = &self.samples[i];
+        let b = &self.samples[i + 1];
+        let ex = b.position.x_m - a.position.x_m;
+        let ey = b.position.y_m - a.position.y_m;
+        let len2 = ex * ex + ey * ey;
+        if len2 < 1e-12 && window.is_none() {
+            return (a.arc_length_m, f64::INFINITY);
+        }
+        let mut t = if len2 > 0.0 {
+            (((x - a.position.x_m) * ex + (y - a.position.y_m) * ey) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let span = b.arc_length_m - a.arc_length_m;
+        let mut arc = a.arc_length_m + t * span;
+        if let Some((lo, hi)) = window {
+            if arc < lo || arc > hi {
+                arc = arc.clamp(lo, hi);
+                t = (arc - a.arc_length_m) / span;
+            }
+        }
+        let dx = a.position.x_m + t * ex - x;
+        let dy = a.position.y_m + t * ey - y;
+        (arc, dx * dx + dy * dy)
+    }
+
+    /// Refine the nearest sample onto the adjacent chords inside the
+    /// sample range, keeping the squared distance until the last comparison.
+    fn refine_foot_squared(
         &self,
         x: f64,
         y: f64,
@@ -4556,30 +4822,14 @@ impl Trajectory {
         lo: usize,
         hi: usize,
     ) -> (f64, f64) {
-        let mut best_arc = self.samples[best_i].arc_length_m;
-        let mut best = best_d2;
-        for w in lo..hi {
-            let a = &self.samples[w];
-            let b = &self.samples[w + 1];
-            let ex = b.position.x_m - a.position.x_m;
-            let ey = b.position.y_m - a.position.y_m;
-            let len2 = ex * ex + ey * ey;
-            if len2 < 1e-12 {
-                continue;
-            }
-            let t =
-                (((x - a.position.x_m) * ex + (y - a.position.y_m) * ey) / len2).clamp(0.0, 1.0);
-            let px = a.position.x_m + t * ex;
-            let py = a.position.y_m + t * ey;
-            let dx = px - x;
-            let dy = py - y;
-            let d2 = dx * dx + dy * dy;
-            if d2 < best {
-                best = d2;
-                best_arc = a.arc_length_m + t * (b.arc_length_m - a.arc_length_m);
+        let mut best = (self.samples[best_i].arc_length_m, best_d2);
+        for i in lo..hi {
+            let foot = self.chord_foot(x, y, i, None);
+            if foot.1 < best.1 {
+                best = foot;
             }
         }
-        (best_arc, best.sqrt())
+        best
     }
 
     /// sample the trajectory at time t (seconds).
@@ -4696,6 +4946,20 @@ impl Trajectory {
             (_, Some(sample)) => sample.time_s,
         };
         self.heading_at(time)
+    }
+
+    /// Whether the plan accelerates sideways by more than `sideways_mps2`
+    /// anywhere between two distances along its path.
+    pub(crate) fn bends_harder_than(&self, sideways_mps2: f64, from_m: f64, to_m: f64) -> bool {
+        let from = self.samples.partition_point(|s| s.arc_length_m < from_m);
+        self.samples[from..]
+            .iter()
+            .take_while(|s| s.arc_length_m <= to_m)
+            .any(|s| {
+                let (v, a) = (s.velocity, s.acceleration);
+                let speed = v.magnitude();
+                (v.dx_m * a.dy_m - v.dy_m * a.dx_m).abs() > sideways_mps2 * speed && speed > 1e-6
+            })
     }
 
     /// The state where the path has first covered `arc_m`, read at the time
@@ -5112,10 +5376,47 @@ fn bake_angular_profile(samples: &mut [TrajectorySample], profile: &AngularProfi
     }
 }
 
+/// The travel headings one leg's samples were last baked with, by sample. A
+/// leg slowed to fit its turns ([`Trajectory::retime_face_travel`]) is baked
+/// again each round, and a sample whose velocity kept its bits keeps its
+/// heading.
+#[derive(Default)]
+struct TravelHeadings(Vec<(Vector2d, f64)>);
+
+impl TravelHeadings {
+    /// the direction of `velocity`, sample `i`'s
+    fn of(&mut self, i: usize, velocity: Vector2d) -> f64 {
+        let same = |a: Vector2d, b: Vector2d| {
+            a.dx_m.to_bits() == b.dx_m.to_bits() && a.dy_m.to_bits() == b.dy_m.to_bits()
+        };
+        match self.0.get(i) {
+            Some(&(known, heading)) if same(known, velocity) => heading,
+            slot => {
+                let known = slot.is_some();
+                let heading = velocity.dy_m.atan2_p(velocity.dx_m);
+                if known {
+                    self.0[i] = (velocity, heading);
+                } else {
+                    // a sample skipped at rest has no direction to keep
+                    let none = Vector2d::new(f64::NAN, f64::NAN);
+                    self.0.resize(i, (none, f64::NAN));
+                    self.0.push((velocity, heading));
+                }
+                heading
+            }
+        }
+    }
+}
+
 /// bake an already-normalized heading spec onto the trajectory samples. Its
 /// keyframes carry authored distance fractions, which are placed on the
-/// samples' own clock here.
-fn bake_headings(samples: &mut [TrajectorySample], heading: &HeadingSpec) {
+/// samples' own clock here. Travel headings are taken from and kept in
+/// `known`.
+fn bake_headings(
+    samples: &mut [TrajectorySample],
+    heading: &HeadingSpec,
+    known: &mut TravelHeadings,
+) {
     let heading = &*keyframes_in_time(heading, samples);
     if !heading.face_travel && heading.keyframes.is_empty() {
         for sample in samples {
@@ -5130,9 +5431,10 @@ fn bake_headings(samples: &mut [TrajectorySample], heading: &HeadingSpec) {
         // direction: both a slew and a speed threshold would move the
         // headings with the clock, which the bounded profile retimes.
         let mut direction = heading.start_heading_rad;
-        for sample in samples.iter_mut() {
+        known.0.reserve(samples.len().saturating_sub(known.0.len()));
+        for (i, sample) in samples.iter_mut().enumerate() {
             if sample.velocity.magnitude() > 0.0 {
-                direction = sample.velocity.dy_m.atan2_p(sample.velocity.dx_m);
+                direction = known.of(i, sample.velocity);
             }
             sample.target_heading_rad = direction;
         }
@@ -5254,7 +5556,7 @@ pub(crate) fn sample_spline(
                 let s_global = seg_idx as f64 + u;
                 let (pos, tangent, second) = basis.map_or_else(
                     || spline.evaluate_with_derivatives_in(seg_idx, s_global),
-                    |basis| basis[i].evaluate(&spline.segments()[seg_idx]),
+                    |basis| basis.at(i).evaluate(&spline.segments()[seg_idx]),
                 );
 
                 if let Some(p_prev) = prev_pos {
@@ -5485,6 +5787,73 @@ fn profile_pass_scaled(
 
 /// a speed cap over a stretch of the path: `(from_m, to_m, cap_mps)`
 type StretchCap = (f64, f64, f64);
+
+/// The share of a stretch's time that splitting it must come in under
+/// ([`Trajectory::module_speed_shares`]). A leg planned again partway through
+/// its own turn enters near the rate it wants, and keeps that turn.
+const SPLIT_GAIN: f64 = 0.95;
+
+/// The translation a swerve module's speed leaves while the spin a leg is
+/// entered with slows to rest ([`Trajectory::spin_down`]).
+#[derive(Debug, Clone, Copy)]
+struct SpinDown {
+    /// the constant rate the spin slows at (rad/s^2)
+    alpha_rad_s2: f64,
+    /// the time the spin takes to stop
+    duration_s: f64,
+    /// the time the robot takes over `distance_m`, no less than `duration_s`
+    time_s: f64,
+    /// the distance the spin has stopped within
+    distance_m: f64,
+    /// whether that distance ends at a path sample
+    at_sample: bool,
+    /// the speed the robot leaves that distance at
+    exit_mps: f64,
+    /// the most the robot drives at over it, at which its turn still slows
+    /// at `alpha_rad_s2`
+    ceiling_mps: f64,
+    /// the speed the spin leaves at its fastest
+    entry_mps: f64,
+    /// how fast that speed grows as the spin slows (m/s^2)
+    gain_mps2: f64,
+}
+
+impl SpinDown {
+    /// The speed the spin leaves `distance_m` into the leg. A spin slowing
+    /// evenly leaves a speed that grows evenly with time, and a robot no
+    /// faster than that speed takes at least as long to get there.
+    fn cap_at(&self, distance_m: f64) -> f64 {
+        let squared = self.entry_mps * self.entry_mps + 2.0 * self.gain_mps2 * distance_m.max(0.0);
+        squared.sqrt().min(self.ceiling_mps)
+    }
+}
+
+/// How a leg's turns share a swerve module's speed with its travel
+/// ([`Trajectory::module_speed_shares`]).
+struct ModuleShares {
+    /// the leg's heading spec with each turn's caps lowered to its share
+    heading: HeadingSpec,
+    caps: Vec<StretchCap>,
+    /// the spin the leg slows to rest before its first turn
+    spin_down: Option<SpinDown>,
+}
+
+/// The least time to drive `length_m` from `from_mps` to at most `to_mps` at
+/// up to `cap_mps`, changing speed at `acceleration_mps2`.
+fn driving_time(
+    length_m: f64,
+    from_mps: f64,
+    to_mps: f64,
+    cap_mps: f64,
+    acceleration_mps2: f64,
+) -> f64 {
+    let from = from_mps.min(cap_mps);
+    let gained = 2.0 * acceleration_mps2 * length_m;
+    let to = to_mps.min(cap_mps).min((from * from + gained).sqrt());
+    let peak = (0.5 * (from * from + to * to + gained)).sqrt().min(cap_mps);
+    let ramps = (2.0 * peak * peak - from * from - to * to) / (2.0 * acceleration_mps2);
+    (2.0 * peak - from - to).max(0.0) / acceleration_mps2 + (length_m - ramps).max(0.0) / peak
+}
 
 /// which whole-leg turn cap a profile pass applies
 #[derive(Default)]
@@ -8158,6 +8527,283 @@ mod tests {
         }
     }
 
+    /// A turn at the rate that takes the whole module speed, `speed / radius`,
+    /// leaves no speed to translate at, and for about one drivetrain in
+    /// sixteen `speed - speed / radius * radius` rounds below zero there. Over
+    /// module offsets of 0.20 m to 0.31 m and drive ratios of 4 to 8.14, a 2 m
+    /// leg through a quarter turn drives at speed on either side of that
+    /// rounding and keeps every sample within the module speed.
+    #[test]
+    fn a_turn_leaves_speed_to_drive_at_every_module_offset_and_drive_ratio() {
+        let spline =
+            Spline::fit_catmull_rom(&[Point2d::new(1.0, 4.0), Point2d::new(3.0, 4.0)]).unwrap();
+        let mut below_zero = 0;
+        for offset_mm in 200..=310 {
+            for ratio in [4.0, 4.1, 4.2, 5.14, 5.36, 5.9, 6.12, 6.75, 7.13, 8.14] {
+                let offset = f64::from(offset_mm) * 1e-3;
+                let speed_mps = 628.3185307179587 / ratio * 0.0508;
+                let module = crate::rotation::ModuleSpeed {
+                    speed_mps,
+                    radius_m: crate::portable_math::hypot(offset, offset),
+                    turn_acceleration: crate::rotation::TurnAcceleration::new(&[
+                        [0.0, 25.0],
+                        [0.75 * speed_mps, 24.0],
+                        [speed_mps, 0.5],
+                    ]),
+                };
+                let rate = module.speed_mps / module.radius_m;
+                below_zero += usize::from(module.speed_mps - rate * module.radius_m < 0.0);
+                let mut heading = HeadingSpec::hold(0.0)
+                    .with_max_angular_velocity(rate)
+                    .with_max_angular_acceleration(25.0);
+                heading.keyframes.push(crate::rotation::RotationKeyframe {
+                    at_fraction: 1.0,
+                    angle_rad: std::f64::consts::FRAC_PI_2,
+                    max_turn_rate_rad_s: None,
+                    max_turn_acceleration_rad_s2: None,
+                });
+                heading.module_speed = Some(module);
+                let constraints = TrajectoryConstraints {
+                    max_velocity_mps: module.speed_mps,
+                    max_acceleration_mps2: 7.0,
+                    max_centripetal_mps2: 14.7,
+                    ..TrajectoryConstraints::defaults()
+                };
+                let leg = Trajectory::build(&spline, constraints, 50, &heading.normalized());
+                assert!(
+                    leg.duration_s() < 1.5,
+                    "{offset} m, {ratio}:1 takes {} s",
+                    leg.duration_s()
+                );
+                for index in 0..=200 {
+                    let time = leg.duration_s() * f64::from(index) / 200.0;
+                    let load = leg.sample(time).velocity.magnitude()
+                        + leg.angular_velocity_at(time).abs() * module.radius_m;
+                    assert!(
+                        load <= module.speed_mps * (1.0 + 1e-6),
+                        "{offset} m, {ratio}:1: {load} m/s at {time} s"
+                    );
+                }
+            }
+        }
+        assert!(below_zero > 0, "no pair rounds below zero");
+    }
+
+    /// the modules of the spinning legs below: 4 m/s at 0.42 m, on a drive
+    /// whose turn acceleration falls away from `alpha` near that speed
+    fn spinning_module(alpha: f64) -> crate::rotation::ModuleSpeed {
+        crate::rotation::ModuleSpeed {
+            speed_mps: 4.0,
+            radius_m: crate::portable_math::hypot(0.3, 0.3),
+            turn_acceleration: crate::rotation::TurnAcceleration::new(&[
+                [0.0, alpha],
+                [2.9, 0.98 * alpha],
+                [3.5, 0.5 * alpha],
+                [3.95, 0.03 * alpha],
+            ]),
+        }
+    }
+
+    /// a leg through `points` entered at `speeds.0` turning at `spin`, left at
+    /// `speeds.1`, with a target for each `(fraction, heading, rate cap)`
+    fn spinning_leg(
+        points: &[[f64; 2]],
+        speeds: (f64, f64),
+        spin: f64,
+        alpha: f64,
+        targets: &[(f64, f64, Option<f64>)],
+    ) -> Trajectory {
+        let module = spinning_module(alpha);
+        let points: Vec<Point2d> = points.iter().map(|p| Point2d::new(p[0], p[1])).collect();
+        let mut heading = HeadingSpec::hold(0.0)
+            .with_max_angular_velocity(module.speed_mps / module.radius_m)
+            .with_max_angular_acceleration(alpha);
+        heading.initial_angular_velocity_rad_s = spin;
+        heading.keyframes = targets
+            .iter()
+            .map(|&(at_fraction, angle_rad, max_turn_rate_rad_s)| {
+                crate::rotation::RotationKeyframe {
+                    at_fraction,
+                    angle_rad,
+                    max_turn_rate_rad_s,
+                    max_turn_acceleration_rad_s2: None,
+                }
+            })
+            .collect();
+        heading.module_speed = Some(module);
+        let constraints = TrajectoryConstraints {
+            max_velocity_mps: module.speed_mps,
+            max_acceleration_mps2: 7.0,
+            max_centripetal_mps2: 7.0,
+            start_velocity_mps: speeds.0,
+            end_velocity_mps: speeds.1,
+            ..TrajectoryConstraints::defaults()
+        };
+        let spline = Spline::fit_catmull_rom(&points).unwrap();
+        Trajectory::build(&spline, constraints, 50, &heading.normalized())
+    }
+
+    /// the most any module of [`spinning_module`] runs at over a leg
+    fn module_load(leg: &Trajectory) -> f64 {
+        (0..=400)
+            .map(|index| {
+                let time = leg.duration_s() * f64::from(index) / 400.0;
+                leg.sample(time).velocity.magnitude()
+                    + leg.angular_velocity_at(time).abs() * spinning_module(1.0).radius_m
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// Legs of 0.3 m to 7 m through up to 2.8 rad, entered at rest or driving,
+    /// turning either way at up to `speed / radius`: 9.43 rad/s, which leaves
+    /// nothing to drive with and takes 0.37 s to stop. Each takes at most
+    /// 0.7 s longer than the leg entered without that turn, ends at its
+    /// heading and, from rest, keeps every sample within the module speed.
+    #[test]
+    fn a_leg_entered_spinning_slows_the_spin_and_drives_on() {
+        let module = spinning_module(25.6);
+        let fastest = module.speed_mps / module.radius_m;
+        let leg = |length: f64, entry: f64, spin: f64, turn: f64| {
+            let points = [[1.0, 4.0], [1.0 + length, 4.0]];
+            spinning_leg(&points, (entry, 0.0), spin, 25.6, &[(1.0, turn, None)])
+        };
+        for length in [0.3, 1.0, 4.0, 7.0] {
+            for entry in [0.0, 2.0, 3.5] {
+                for turn in [0.3, 1.57, 2.8] {
+                    let still = leg(length, entry, 0.0, turn).duration_s();
+                    for share in [-1.0, -0.95, -0.5, -0.1, 0.1, 0.5, 0.95, 1.0] {
+                        let spinning = leg(length, entry, share * fastest, turn);
+                        let duration = spinning.duration_s();
+                        let case =
+                            format!("{length} m at {entry} m/s, {share} of the rate, {turn} rad");
+                        assert!(
+                            duration < still + 0.7,
+                            "{case}: {duration} s against {still} s"
+                        );
+                        let end = spinning.sample(duration).target_heading_rad;
+                        assert!(wrap_pi(end - turn).abs() < 1e-9, "{case}: ends at {end}");
+                        if entry == 0.0 {
+                            let load = module_load(&spinning);
+                            assert!(load <= module.speed_mps * 1.002, "{case}: {load} m/s");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A leg entered spinning that turns to several targets keeps each turn
+    /// within the module speed and within its own target's rate cap, whether
+    /// or not a turn ends the leg, on a bend, and into a leg that follows.
+    /// Each takes at most 0.7 s longer than the leg entered without the spin,
+    /// or 1.3 s where the turn accelerates at 12 rad/s^2 and the spin takes up
+    /// to 0.78 s to stop, and passes every target at its heading.
+    #[test]
+    fn a_leg_entered_spinning_keeps_the_caps_of_every_target() {
+        let straight = [[1.0, 4.0], [7.0, 4.0]];
+        let bend = [[1.0, 4.0], [4.0, 5.5], [7.0, 4.0]];
+        let targets: [&[(f64, f64, Option<f64>)]; 5] = [
+            &[(0.5, 1.57, None), (1.0, -1.57, None)],
+            &[(0.5, -2.15, Some(3.2)), (1.0, 1.15, None)],
+            &[(0.5, 0.3, None), (1.0, -2.8, Some(5.0))],
+            &[(0.3, 1.0, None), (0.6, 2.5, None), (1.0, 0.0, None)],
+            &[(0.7, 1.57, None)],
+        ];
+        let legs = [(&straight[..], 0.0), (&bend[..], 0.0), (&bend[..], 2.0)];
+        // the turn acceleration, the most time the spin costs and the time it
+        // has stopped by
+        let turns = [(25.6, 0.7, 0.45), (12.0, 1.3, 1.0)];
+        for ((points, exit), (alpha, lost, stopped)) in legs
+            .into_iter()
+            .flat_map(|leg| turns.map(|turn| (leg, turn)))
+        {
+            for targets in targets {
+                let still = spinning_leg(points, (0.0, exit), 0.0, alpha, targets).duration_s();
+                for spin in [-9.4, -7.0, -3.0, 3.0, 7.0, 9.4] {
+                    let leg = spinning_leg(points, (0.0, exit), spin, alpha, targets);
+                    let case = format!(
+                        "{spin} rad/s at {alpha} rad/s^2 to {targets:?} on {} points to {exit} m/s",
+                        points.len()
+                    );
+                    let duration = leg.duration_s();
+                    assert!(
+                        duration < still + lost,
+                        "{case}: {duration} s against {still} s"
+                    );
+                    let load = module_load(&leg);
+                    assert!(load <= 4.0 * 1.002, "{case}: {load} m/s");
+                    let mut from = stopped;
+                    for &(at_fraction, angle, cap) in targets {
+                        let at = leg.time_at_distance_fraction(at_fraction);
+                        let heading = leg.sample(at).target_heading_rad;
+                        assert!(
+                            wrap_pi(heading - angle).abs() < 0.02,
+                            "{case}: {heading} rad"
+                        );
+                        for index in 0..=100 {
+                            let time = from + (at - from) * f64::from(index) / 100.0;
+                            let rate = leg.angular_velocity_at(time).abs();
+                            assert!(
+                                rate <= cap.unwrap_or(f64::INFINITY) * 1.002,
+                                "{case}: {rate} rad/s at {time} s"
+                            );
+                        }
+                        from = at;
+                    }
+                }
+            }
+        }
+    }
+
+    /// Under the full 4 rad/s^2 a spin of 5 rad/s stops 3.125 rad on, within
+    /// half a turn, and a turn that slows less while the robot drives faster
+    /// stops past it. The leg takes the side with the least time, as it does
+    /// for a spin of 5.02 rad/s, which stops past half a turn either way. The
+    /// other side unwinds a revolution and takes 3.8 s.
+    #[test]
+    fn a_spin_stopping_near_half_a_turn_takes_the_faster_side() {
+        let points = [[1.0, 4.0], [1.5, 4.0]];
+        for spin in [5.0, 5.02] {
+            for sign in [1.0, -1.0] {
+                let target = [(1.0, sign * -2.9, None)];
+                let leg = spinning_leg(&points, (1.0, 0.0), sign * spin, 4.0, &target);
+                let duration = leg.duration_s();
+                assert!(duration < 1.4, "{} rad/s: {duration} s", sign * spin);
+            }
+        }
+    }
+
+    /// A spin that takes half a turn or more to stop, 3.15 to 3.7 rad at 12
+    /// rad/s^2, ends where it stops and turns on from there the shorter way,
+    /// for less than 1.8 rad more on the way to 1.57 rad. A turn back to the
+    /// heading it was entered at would add a whole revolution.
+    #[test]
+    fn a_spin_stopping_past_half_a_turn_does_not_turn_back() {
+        let points = [[1.0, 4.0], [5.0, 4.0]];
+        for spin in [8.7_f64, 9.0, 9.4] {
+            let leg = spinning_leg(&points, (0.0, 0.0), spin, 12.0, &[(1.0, 1.57, None)]);
+            let step = leg.duration_s() / 2000.0;
+            let turned: f64 = (0..2000)
+                .map(|index| {
+                    leg.angular_velocity_at((f64::from(index) + 0.5) * step)
+                        .abs()
+                        * step
+                })
+                .sum();
+            let stop = spin * spin / 24.0;
+            assert!(
+                turned < stop + 1.8 + 0.6,
+                "{spin} rad/s: turned {turned} rad, the spin alone {stop}"
+            );
+            assert!(
+                leg.duration_s() < 2.2,
+                "{spin} rad/s: {} s",
+                leg.duration_s()
+            );
+            assert!(module_load(&leg) <= 4.0 * 1.002);
+        }
+    }
+
     /// With a turn acceleration curve that falls from 14.7 rad/s^2 at rest
     /// to 2 rad/s^2 at 3 m/s, each turning stretch's angular acceleration
     /// stays within what the curve gives at the speed the robot drives at
@@ -8264,6 +8910,40 @@ mod tests {
             "{}",
             peak(&shared)
         );
+    }
+
+    /// A path that doubles back can put a sample on its tip, where the
+    /// curvature is about two million per meter over a micrometer of path.
+    /// The heading turns by half a turn at the tip and no more, so the
+    /// stretches on either side of it keep a speed that covers them.
+    #[test]
+    fn a_travel_facing_leg_does_not_crawl_where_its_path_doubles_back() {
+        // (-(u - 0.5)^2, (u - 0.5)^3 + 0.001 (u - 0.5)) over u in 0..=1
+        let ends = [Point2d::new(-0.25, -0.1255), Point2d::new(-0.25, 0.1255)];
+        let tangents = [
+            Some(crate::spline::Vector2d::new(1.0, 0.751)),
+            Some(crate::spline::Vector2d::new(-1.0, 0.751)),
+        ];
+        let spline = Spline::fit_with_tangents(&ends, &tangents, &[]).unwrap();
+        let constraints = TrajectoryConstraints {
+            max_velocity_mps: 4.5,
+            max_acceleration_mps2: 8.0,
+            ..simple_constraints()
+        };
+        let mut heading = HeadingSpec::face_travel(0.644);
+        heading.module_speed = Some(crate::rotation::ModuleSpeed {
+            speed_mps: 5.0,
+            radius_m: 0.46,
+            turn_acceleration: None,
+        });
+        let plan = Trajectory::build(&spline, constraints, 50, &heading);
+        assert!(
+            sample_spline(&spline, Sampling::from(50))
+                .iter()
+                .any(|sample| sample.curvature.abs() > 1e6),
+            "a sample on the tip"
+        );
+        assert!(plan.duration_s() < 3.0, "{} s", plan.duration_s());
     }
 
     #[test]
@@ -10422,6 +11102,48 @@ mod tests {
         assert_eq!(HEADING_WORK.with(std::cell::Cell::get), (0, 1));
     }
 
+    /// samples baked again after some of them changed velocity, and after
+    /// one went in between, face where a first bake has them face
+    #[test]
+    fn known_travel_headings_are_those_of_a_first_bake() {
+        let heading = HeadingSpec {
+            face_travel: true,
+            ..HeadingSpec::hold(0.3)
+        };
+        let sample = |i: usize, turn: f64| TrajectorySample {
+            time_s: i as f64 * 0.02,
+            arc_length_m: i as f64 * 0.05,
+            position: Point2d::new(i as f64, 2.0),
+            velocity: if i % 5 == 0 {
+                Vector2d::new(0.0, 0.0)
+            } else {
+                Vector2d::new((i as f64 + turn).cos(), (i as f64 + turn).sin())
+            },
+            acceleration: Vector2d::new(0.0, 0.0),
+            target_heading_rad: 42.0,
+        };
+        let mut samples: Vec<_> = (0..40).map(|i| sample(i, 0.0)).collect();
+        let mut known = TravelHeadings::default();
+        for round in 0..4 {
+            match round {
+                1 => samples[7] = sample(7, 0.4),
+                2 => samples.insert(12, sample(3, 0.7)),
+                3 => samples.truncate(20),
+                _ => {}
+            }
+            let mut first = samples.clone();
+            bake_headings(&mut first, &heading, &mut TravelHeadings::default());
+            bake_headings(&mut samples, &heading, &mut known);
+            for (a, b) in samples.iter().zip(&first) {
+                assert_eq!(
+                    a.target_heading_rad.to_bits(),
+                    b.target_heading_rad.to_bits(),
+                    "round {round}"
+                );
+            }
+        }
+    }
+
     fn reference_bake_headings(samples: &mut [TrajectorySample], heading: &HeadingSpec) {
         let times: Vec<f64> = samples.iter().map(|s| s.time_s).collect();
         let mut travel_dirs = Vec::with_capacity(samples.len());
@@ -10513,7 +11235,11 @@ mod tests {
                                 let mut expected = samples.clone();
                                 reference_bake_headings(&mut expected, &heading);
                                 let mut actual = samples.clone();
-                                bake_headings(&mut actual, &heading);
+                                bake_headings(
+                                    &mut actual,
+                                    &heading,
+                                    &mut TravelHeadings::default(),
+                                );
                                 for (a, b) in actual.iter().zip(expected.iter()) {
                                     assert_eq!(
                                         a.target_heading_rad.to_bits(),
@@ -10873,6 +11599,81 @@ mod tests {
     }
 
     #[test]
+    fn closest_arc_within_clips_both_the_arc_and_the_distance() {
+        let line = Trajectory::from_recorded(
+            &[
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [1.0, 4.0, 0.0, 0.0, 0.0, 0.0],
+                [2.0, 8.0, 0.0, 0.0, 0.0, 0.0],
+            ],
+            4.0,
+        )
+        .unwrap();
+        for (x, lo, hi, expected) in [
+            (0.0, 1.0, 2.0, 1.0),
+            (1.5, 1.0, 2.0, 1.5),
+            (4.0, 1.0, 2.0, 2.0),
+            (7.0, 3.0, 3.0, 3.0),
+            (0.0, 4.0, 6.0, 4.0),
+            (8.0, 2.0, 4.0, 4.0),
+            (1.0, 3.0, 5.0, 3.0),
+            (7.0, 3.0, 5.0, 5.0),
+            (5.0, -2.0, -1.0, 0.0),
+            (5.0, 9.0, 10.0, 8.0),
+        ] {
+            let (arc, distance) = line.closest_arc_within(x, 0.5, lo, hi);
+            assert_eq!(arc, expected, "x={x}, window [{lo}, {hi}]");
+            assert_relative_eq!(distance, (x - expected).hypot(0.5), epsilon = 1e-12);
+        }
+        let cold = line.closest_arc_within(3.0, 0.5, 0.0, line.arc_length_m());
+        assert!(line.foot_chunks.get().is_none());
+        assert_eq!(cold, line.closest_arc(3.0, 0.5));
+        assert_eq!(
+            cold,
+            line.closest_arc_within(3.0, 0.5, 0.0, line.arc_length_m())
+        );
+        for (lo, hi) in [(f64::NAN, 1.0), (6.0, f64::NAN), (6.0, 1.0)] {
+            assert_eq!(
+                line.closest_arc_within(3.0, 0.5, lo, hi),
+                line.closest_arc(3.0, 0.5)
+            );
+        }
+    }
+
+    #[test]
+    fn closest_arc_within_ignores_an_excluded_arm_before_refining() {
+        let line = Trajectory::from_recorded(
+            &[
+                [0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+                [1.0, 10.0, 0.0, 0.0, 0.0, 0.0],
+                [2.0, 10.0, 1.0, 0.0, 0.0, 0.0],
+                [3.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+            ],
+            10.0,
+        )
+        .unwrap();
+        assert_eq!(line.closest_arc_within(0.0, 0.0, 5.0, 21.0), (21.0, 1.0));
+        assert_eq!(line.closest_arc_within(0.0, 1.0, 0.0, 16.0), (0.0, 1.0));
+    }
+
+    #[test]
+    fn closest_arc_within_a_window_before_the_spline_start_holds_no_samples() {
+        let spline =
+            Spline::fit_catmull_rom(&[Point2d::new(0.0, 0.0), Point2d::new(4.0, 0.0)]).unwrap();
+        let mut traj =
+            Trajectory::build(&spline, simple_constraints(), 50, &HeadingSpec::hold(0.0));
+        traj.prepend_stationary_heading(1.0, 1.0).unwrap();
+        traj.prepend_stationary_heading(2.0, 1.0).unwrap();
+        assert!(traj.spline_prefix_samples >= 2);
+        for sample in &mut traj.samples {
+            sample.arc_length_m += 1.0;
+        }
+        let (arc, distance) = traj.closest_arc_within(0.0, 0.0, 0.0, 0.5);
+        assert_eq!(arc, 0.0);
+        assert!(distance.is_infinite());
+    }
+
+    #[test]
     fn closest_arc_ignores_a_stationary_prefix_and_survives_nan_input() {
         let spline =
             Spline::fit_catmull_rom(&[Point2d::new(0.0, 0.0), Point2d::new(4.0, 0.0)]).unwrap();
@@ -10887,6 +11688,13 @@ mod tests {
         assert!(arc > 0.0 && arc < 0.08, "{arc}");
         assert_relative_eq!(distance, 0.1, epsilon = 1e-9);
 
+        assert_eq!(
+            traj.closest_arc_within(0.03, 0.1, 0.0, f64::INFINITY),
+            (arc, distance)
+        );
+        let (clipped, gap) = traj.closest_arc_within(0.03, 0.1, 0.04, 0.05);
+        assert_eq!(clipped, 0.04);
+        assert_relative_eq!(gap, 0.01_f64.hypot(0.1), epsilon = 1e-12);
         let (nan_arc, nan_distance) = traj.closest_arc(f64::NAN, 0.0);
         assert!(nan_arc.is_finite());
         assert!(nan_distance.is_infinite());
@@ -11224,7 +12032,8 @@ mod tests {
             }
             let lo = best_i.saturating_sub(1);
             let hi = (best_i + 1).min(traj.samples.len() - 1);
-            traj.refine_foot(x, y, best_i, best_d2, lo, hi)
+            let (arc, d2) = traj.refine_foot_squared(x, y, best_i, best_d2, lo, hi);
+            (arc, d2.sqrt())
         }
         let routes = [
             vec![Point2d::new(0.0, 0.0), Point2d::new(4.0, 0.0)],

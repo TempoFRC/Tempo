@@ -5,13 +5,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorText } from "../../units/measurements";
 import { invoke, isTauri } from "../../platform/tauriBridge";
-import { useWorkspaceActivity } from "../../workspace/activity";
+import { useWorkspaceActivity, workspaceGeneration } from "../../workspace/activity";
+import { useProjectStore } from "../../workspace/projectStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { usePackStore } from "../packs/packStore";
 import { useConstantStore } from "../robot/constantStore";
 import { useRobotStore } from "../robot/robotStore";
 import { robotProjectRoot } from "../bindings/codeImport";
-import { deployPackPath } from "../packs/deployPack";
+import { deployPackPath, deployPackProblem } from "../packs/deployPack";
+import type { PlannerService } from "../../planner/types";
 import { listCodeBackups, readCodeBackup, readCodeFile, restoreCodeBackup, type CodeBackup, type CodeBackupEntry } from "../sync/sourceFiles";
 import { withSourceLock } from "../sync/codeSync";
 import { readBackOf, useCodeSyncStore } from "../sync/syncStore";
@@ -22,7 +24,6 @@ import { PIECE_NAME } from "./destinations";
 import { refreshHolders } from "./blockHolders";
 import { StaleImportError } from "../sync/staleImport";
 import { workspaceRobotFiles } from "./workspaceFiles";
-import { workspaceGeneration } from "../../workspace/activity";
 import type { RobotCodeFile } from "./projectFiles";
 import { fileLocation } from "./where";
 import type { ConstantsState, DeployState } from "./codeFiles";
@@ -49,11 +50,13 @@ const layout = (python: boolean) => python ? { python: true } : {};
 export function useCodeProject(files: readonly RobotCodeFile[]): CodeProject {
   // the workspace or practice realm changing changes what isTauri reports.
   useWorkspaceActivity();
+  const revision = useProjectStore((state) => state.generation);
   const desktop = isTauri();
   const root = useSettingsStore((state) => state.codebaseDir);
   const lang = useSettingsStore((state) => state.defaultLang);
   const pack = usePackStore((state) => state.getActivePackToml());
-  const connection = useConstantStore((state) => state.connection);
+  // a connection made in another robot project stays saved for it and is not read here.
+  const connection = useConstantStore((state) => state.connection?.root === root ? state.connection : null);
   const constantError = useConstantStore((state) => state.error);
   const constantCatalog = useConstantStore((state) => state.catalog);
   const bindings = useRobotStore((state) => state.config.constantBindings);
@@ -63,12 +66,16 @@ export function useCodeProject(files: readonly RobotCodeFile[]): CodeProject {
   const logged = useCodeActivity((state) => state.entries[0]?.id);
   // with New code tracking on, a spot chosen in Place changes what the next write does.
   const tracked = useWorkspaceTracking((state) => state.files);
-  // previews belong to the project and destinations they were read for; others are not shown.
-  const scope = JSON.stringify([root, lang, files.map((file) => [file.id, file.destination.path, !!file.destination.beside])]);
+  // Each receipt is shown only for the workspace, project and inputs it was read for.
+  const projectScope = JSON.stringify([workspaceGeneration(), revision, root, lang]);
+  const scope = JSON.stringify([projectScope, files.map((file) => [file.id, file.destination.path, !!file.destination.beside])]);
+  const constantsScope = JSON.stringify([projectScope, connection?.paths]);
   const [read, setPreviews] = useState<{ scope: string; previews: CodeProject["previews"] } | null>(null);
   const previews = read?.scope === scope ? read.previews : null;
-  const [deployCopy, setDeployCopy] = useState<{ copy: string | null | undefined; error?: string }>({ copy: undefined });
-  const [constantSources, setConstantSources] = useState<ConstantSource[]>([]);
+  const [readDeploy, setDeployCopy] = useState<{ scope: string; copy?: string | null; error?: string } | null>(null);
+  const [readConstants, setConstantSources] = useState<{ scope: string; sources: ConstantSource[] } | null>(null);
+  const deployCopy = readDeploy?.scope === projectScope ? readDeploy : null;
+  const constantSources = readConstants?.scope === constantsScope ? readConstants.sources : null;
   const [tick, setTick] = useState(0);
   const run = useRef(0);
   const refresh = useCallback(() => setTick((value) => value + 1), []);
@@ -87,15 +94,15 @@ export function useCodeProject(files: readonly RobotCodeFile[]): CodeProject {
       });
       if (projectRoot && pack) {
         void invoke<string | null>("read_deploy_pack", { root: projectRoot, ...layout(lang === "python") }).then(
-          (copy) => { if (current === run.current) setDeployCopy({ copy }); },
-          (error: unknown) => { if (current === run.current) setDeployCopy({ copy: undefined, error: error instanceof Error ? error.message : String(error) }); });
+          (copy) => { if (current === run.current) setDeployCopy({ scope: projectScope, copy }); },
+          (error: unknown) => { if (current === run.current) setDeployCopy({ scope: projectScope, error: error instanceof Error ? error.message : String(error) }); });
       }
       if (connection) {
-        void readConstantSources(connection).then((sources) => { if (current === run.current) setConstantSources(sources); });
+        void readConstantSources(connection).then((sources) => { if (current === run.current) setConstantSources({ scope: constantsScope, sources }); });
       }
     }, 150);
-    return () => clearTimeout(timer);
-  }, [desktop, root, projectRoot, lang, files, pack, connection, status, readBack, logged, tracked, tick, scope]);
+    return () => { clearTimeout(timer); run.current++; };
+  }, [desktop, root, projectRoot, lang, files, pack, connection, status, readBack, logged, tracked, tick, scope, projectScope, constantsScope]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -105,9 +112,9 @@ export function useCodeProject(files: readonly RobotCodeFile[]): CodeProject {
   }, [desktop, refresh]);
 
   const deploy: DeployState | null = desktop && projectRoot && pack ? {
-    copy: deployCopy.copy, error: deployCopy.error, contents: pack, path: deployPackPath(lang), root: projectRoot,
+    copy: deployCopy?.copy, error: deployCopy?.error, contents: pack, path: deployPackPath(lang), root: projectRoot,
   } : null;
-  const constants = desktop && connection ? constantsStates(connection, constantSources, bindings, constantCatalog, constantError) : [];
+  const constants = desktop && connection ? constantsStates(connection, constantSources ?? [], bindings, constantSources ? constantCatalog : null, constantSources ? constantError : null) : [];
   return { previews: desktop && root ? previews : null, deploy, constants, pack: pack ?? null, refresh };
 }
 
@@ -122,14 +129,11 @@ const writtenName = (file: RobotCodeFile) => file.wholeFile ? fileName(file) : `
  * edits and keeps a backup.
  */
 export async function writeCodeFileNow(shown: RobotCodeFile, options: { overwrite?: string } = {}): Promise<void> {
-  const settings = useSettingsStore.getState();
   const kind = readBackOf(shown.id);
-  const project = [settings.codebaseDir, settings.defaultLang];
+  const project = writeTarget();
   if (!options.overwrite && kind && readBackRuns(kind)) {
     if (!await checkReadBack([kind])) throw new StaleImportError("The workspace changed while reading back.");
-    const now = useSettingsStore.getState();
-    // the read-back read the project the write started in; another one picked since is read back on its own first.
-    if (now.codebaseDir !== project[0] || now.defaultLang !== project[1]) throw new StaleImportError("The robot project changed while reading back.");
+    if (writeTarget() !== project) throw new StaleImportError("The robot project changed while reading back.");
     const readBack = useReadBackStore.getState().status[kind];
     if (readBack && readBack.state !== "imported") throw new Error(readBack.message);
   }
@@ -163,10 +167,20 @@ export function writeReportText(report: WriteReport): string {
     ...report.failed.map((entry) => `${entry.file}: ${entry.message}`)].filter(Boolean).join(" ") || "Nothing to write.";
 }
 
-/** the robot project, language and destinations a batch of writes was made for. */
-function writeScope(): string {
+/** The selected targets survive a scan that fills in the class around a block. */
+export function writeTarget(): string {
+  return writeScope(true);
+}
+
+/** Within a batch every destination detail must stay put, including the class read from disk. */
+function writeScope(allowHolderRefresh = false): string {
   const settings = useSettingsStore.getState();
-  return JSON.stringify([settings.codebaseDir, settings.defaultLang, settings.wpilibYear, settings.robotCode[settings.defaultLang], workspaceGeneration()]);
+  const lang = settings.defaultLang;
+  const commands = lang === "java" && settings.wpilibYear === "2027" ? settings.commandsVersion : null;
+  // Import replaces the workspace without changing its folder or leaving the editor.
+  return JSON.stringify([settings.codebaseDir, lang, settings.wpilibYear, commands, settings.robotCode[lang],
+    workspaceGeneration(), useProjectStore.getState().generation],
+    (key, value) => allowHolderRefresh && key === "holder" ? undefined : value);
 }
 
 /**
@@ -177,15 +191,16 @@ function writeScope(): string {
  */
 export async function writeCodeFiles(files: readonly RobotCodeFile[], skip: readonly RobotCodeFile["id"][] = []): Promise<WriteReport> {
   const report: WriteReport = { written: [], skipped: [], failed: [] };
-  // the homes take the class each block is in now before the batch's scope is read, so the first write's own check changes none.
+  const target = writeTarget();
   await refreshHolders();
+  const changed = writeTarget() !== target;
   const scope = writeScope();
   for (const file of files) {
     if (skip.includes(file.id)) {
       report.skipped.push(fileName(file));
       continue;
     }
-    if (writeScope() !== scope) {
+    if (changed || writeScope() !== scope) {
       report.failed.push({ id: file.id, file: fileName(file), message: "The robot project or the files Tempo writes changed. Review them and write again." });
       continue;
     }
@@ -229,13 +244,29 @@ export async function restoreBackup(backup: BackupRef, name: string, reviewed?: 
     actions: replaced ? ["restore-backup"] : [], backup: replaced });
 }
 
-/** Copies the active field to the robot project's deploy folder, keeping a backup of the copy it replaces. */
-export async function copyField(deploy: DeployState): Promise<void> {
+/**
+ * Copies the active field to the robot project's deploy folder, keeping a
+ * backup of the copy it replaces. A pack `planner` refuses is not copied.
+ */
+export async function copyField(deploy: DeployState, planner: Pick<PlannerService, "parsePack"> | null,
+  checkSetupTarget?: () => void): Promise<void> {
+  const target = writeTarget();
+  const python = useSettingsStore.getState().defaultLang === "python";
+  const contents = usePackStore.getState().getActivePackToml();
+  const checkTarget = () => {
+    checkSetupTarget?.();
+    if (writeTarget() !== target || usePackStore.getState().getActivePackToml() !== contents) {
+      throw new StaleImportError("The project or field changed. Copy the field again.");
+    }
+  };
   await withSourceLock(async () => {
-    const python = useSettingsStore.getState().defaultLang === "python";
-    const expectedContents = await invoke<string | null>("read_deploy_pack", { root: deploy.root, ...layout(python) });
-    const contents = usePackStore.getState().getActivePackToml();
+    checkTarget();
     if (!contents) throw new Error("Select a game pack first.");
+    const problem = await deployPackProblem(contents, planner);
+    if (problem) throw new Error(problem);
+    checkTarget();
+    const expectedContents = await invoke<string | null>("read_deploy_pack", { root: deploy.root, ...layout(python) });
+    checkTarget();
     const result = await invoke<{ changed: boolean; backupPath: string | null; backupId?: string | null }>("write_deploy_pack", {
       root: deploy.root, expectedContents, contents, ...layout(python),
     });

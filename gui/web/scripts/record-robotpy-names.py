@@ -5,7 +5,7 @@ The editor's Python generator is checked against these names
 (src/test/robotpy2027Names.json). To record a release, install it in a fresh
 venv and run this script with that venv's python:
 
-    python3 -m venv venv && venv/bin/python -m pip install "robotpy[commands2]==2027.0.0a8"
+    python3 -m venv venv && venv/bin/python -m pip install "robotpy[commands2]==2027.1.0b1"
     venv/bin/python scripts/record-robotpy-names.py
 
 The output is one entry of the fixture's "releases" object.

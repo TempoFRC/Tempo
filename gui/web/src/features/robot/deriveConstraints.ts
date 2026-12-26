@@ -26,21 +26,35 @@ export const MOTORS: Record<string, Motor> = {
   "MiniCIM":          { name: "MiniCIM",          freeSpeedRadPerSec: 5840 * Math.PI / 30, stallTorqueNm: 1.41, stallCurrentA: 89, freeCurrentA: 3 },
 };
 
-// WPILib 2027.0.0-alpha-8 changed the two Kraken X60 models. Every other release Tempo
-// builds for has the MOTORS values (tests/fixtures/api/motorPresets.json).
+// WPILib 2027.0.0-alpha-8 changed the two Kraken X60 models, and 2027.1-1.0-beta keeps the
+// new ones. Every other release Tempo builds for has the MOTORS values (tests/fixtures/api/motorPresets.json).
 const MOTORS_2027_ALPHA8: Record<string, Motor> = {
   "Kraken X60 (FOC)": { name: "Kraken X60 (FOC)", freeSpeedRadPerSec: 5785 * Math.PI / 30, stallTorqueNm: 9.362, stallCurrentA: 476.1, freeCurrentA: 2 },
   "Kraken X60":       { name: "Kraken X60",       freeSpeedRadPerSec: 6065 * Math.PI / 30, stallTorqueNm: 7.157, stallCurrentA: 374.4, freeCurrentA: 2 },
 };
 
 let projectWpilib: string | null = null;
+const projectWpilibListeners = new Set<() => void>();
 
 /** the GradleRIO or RobotPy version of the connected robot project, or null with none; it picks the motor models robot code is written for. */
 export function setProjectWpilib(version: string | null): void {
+  if (version === projectWpilib) return;
   projectWpilib = version;
+  for (const listener of projectWpilibListeners) listener();
 }
 
-/** whether a GradleRIO (`2027.0.0-alpha-8`) or RobotPy (`2027.0.0a8`) version has the alpha-8 motor models: a 2027 release other than alpha 1 to 7. */
+/** the version `setProjectWpilib` holds. Values derived from a robot config change with it, so a cache of them keys on it. */
+export function projectWpilibRelease(): string | null {
+  return projectWpilib;
+}
+
+/** calls `listener` whenever the connected project's version changes; returns the unsubscribe. */
+export function subscribeProjectWpilib(listener: () => void): () => void {
+  projectWpilibListeners.add(listener);
+  return () => { projectWpilibListeners.delete(listener); };
+}
+
+/** whether a GradleRIO (`2027.1-1.0-beta`) or RobotPy (`2027.1.0b1`) version has the alpha-8 motor models: a 2027 release other than alpha 1 to 7. */
 export function hasAlpha8Motors(version: string | null): boolean {
   const release = version?.trim() ?? "";
   return release.startsWith("2027.") && !/^2027\.0\.0-?a(?:lpha-)?[1-7](?!\d)/.test(release);
@@ -53,6 +67,18 @@ export function hasAlpha8Motors(version: string | null): boolean {
 export function projectDriveMotor(name: string, release: string | null = projectWpilib): Motor {
   const motor = resolveDriveMotor(name);
   return hasAlpha8Motors(release) ? MOTORS_2027_ALPHA8[motor.name] ?? motor : motor;
+}
+
+/**
+ * the motor free speed a 12 V speed stated for an unmeasured drive comes from. With a
+ * connected project it is that WPILib's model. With none the release is unknown, and it
+ * is the slowest of the models the supported releases have: the bindings warn about a
+ * stated 12 V speed above their model's free speed, and no release's model is below it.
+ */
+export function statedFreeSpeedRadPerSec(name: string, release: string | null = projectWpilib): number {
+  if (release !== null) return projectDriveMotor(name, release).freeSpeedRadPerSec;
+  const motor = resolveDriveMotor(name);
+  return Math.min(motor.freeSpeedRadPerSec, MOTORS_2027_ALPHA8[motor.name]?.freeSpeedRadPerSec ?? Infinity);
 }
 
 // legacy camelCase aliases, so a motor stored under an old key still resolves.
@@ -100,6 +126,7 @@ export function modulesHaveDifferentHardware(cfg: RobotConfig): boolean {
 export interface DerivedConstraints {
   maxVelocityMps: number;
   driveSpeedAt12VMps: number;
+  /** the velocity robot code takes with none stated: the 12 V speed, measured or estimated. */
   velocityLimitMps: number;
   measuredDriveSpeed: boolean;
   maxAccelerationMps2: number;
@@ -112,8 +139,10 @@ export interface DerivedConstraints {
   /** the most a stated limit can raise each estimate to, from simple physics with no loss
    *  (the core's drive_model::Ceilings): the theoretical wheel free speed (the 12 V speed where
    *  that is faster), the force at the current limit from rest over the mass within grip, grip,
-   *  and the turn rate and angular acceleration those give. Infinity where robot code has no
-   *  drive model (mecanum) or a drive turns with its path (differential angular). */
+   *  and the turn rate and angular acceleration those give. The angular acceleration is over
+   *  the bumper outline's plate whatever inertia is entered, since robot code has no inertia
+   *  setting. Infinity where robot code has no drive model (mecanum) or a drive turns with
+   *  its path (differential angular). */
   ceilings: { velocityMps: number; accelerationMps2: number; centripetalMps2: number;
     angularVelocityRadS: number; angularAccelerationRadS2: number };
 }
@@ -125,7 +154,7 @@ const finiteOr = (v: number, d: number) => (Number.isFinite(v) && v > 0 ? v : d)
 
 /** geared motor quantities at the wheel; torque losses oppose acceleration. */
 function gearbox(motorName: string, gearing: number, wheelRadiusM: number, count: number) {
-  const motor = resolveDriveMotor(motorName);
+  const motor = projectDriveMotor(motorName);
   const vFree = (motor.freeSpeedRadPerSec / gearing) * wheelRadiusM;
   const forcePerAmp = motor.stallTorqueNm / motor.stallCurrentA * gearing / wheelRadiusM * count;
   return {
@@ -172,7 +201,7 @@ export function deriveConstraintDetails(cfg: RobotConfig, budget = { current: 1,
   const measuredSpeed = parseDriveSpeed(cfg.driveSpeedAt12V ?? "");
   const measuredDriveSpeed = Number.isFinite(measuredSpeed) && measuredSpeed > 0;
   const driveSpeedAt12VMps = measuredDriveSpeed ? measuredSpeed : maxVelocityMps;
-  const velocityLimitMps = Math.min(driveSpeedAt12VMps, maxVelocityMps);
+  const velocityLimitMps = driveSpeedAt12VMps;
   const forces = gearboxes.map((side) => side.forces(driveSpeedAt12VMps, currentLimitA, budget.current));
   const totalForce = forces.reduce((sum, force) => sum + force.net, 0);
   const accelFromTorque = totalForce / massKg;
@@ -203,7 +232,7 @@ export function deriveConstraintDetails(cfg: RobotConfig, budget = { current: 1,
     const drive = gearbox(module.motor, parseDriveNumber(module.gearing), runtimeWheelRadius(cfg, parseLen(module.wheel)), 1);
     const force = drive.forces(driveSpeedAt12VMps, currentLimitA, budget.current);
     const gripForceN = cof * parseMass(cfg.mass) * G / cfg.modules.length;
-    return { radiusM, speedMps: Math.min(driveSpeedAt12VMps, drive.vFree),
+    return { radiusM, speedMps: driveSpeedAt12VMps,
       motorForceN: force.net, gripForceN, forceN: Math.min(force.net, gripForceN) };
   });
   const angularTorqueNm = angularModules.reduce((sum, module) => sum + module.radiusM * module.forceN, 0);
@@ -221,16 +250,18 @@ export function deriveConstraintDetails(cfg: RobotConfig, budget = { current: 1,
     ? Math.min(...angularModules.filter((module) => module.radiusM > 0).map((module) => module.speedMps / module.radiusM)) : NaN;
   // the core's default (drive_model::angular_acceleration), the one robot code takes when it
   // states no angular acceleration: the wheels' share of the linear acceleration, through the
-  // mean module offset (a mecanum drive's turn radius), against the frame plate's inertia
-  const maxAngularAccelerationRadS2 = cfg.drivetrainType === "differential" ? 0 : angularGeometryValid
-    ? coreAuthoring<number>({
+  // mean module offset (a mecanum drive's turn radius), against the yaw inertia. Robot code
+  // has no inertia setting and takes the bumper outline's plate (`gyrationSq` null).
+  const angularAccelerationOf = (accelerationMps2: number, gyrationSq: number | null) =>
+    cfg.drivetrainType === "differential" || !angularGeometryKnown ? NaN : coreAuthoring<number>({
       op: "angularAcceleration", kind: mecanum ? "mecanum" : "swerve",
       moduleOffsets: wheelPositions ? cfg.modules.map((module) => [parseLen(module.x), parseLen(module.y)]) : [],
       vertices: [], frame: [frameLengthM, frameWidthM], bumpers: bumpersM,
       mecanumTurnRadius: mecanum ? mecanumTurnRadiusM(cfg) : null,
-      robotRadius: 0, acceleration: maxAccelerationMps2,
-      gyrationSq: estimatedInertia ? null : momentOfInertiaKgM2 / parseMass(cfg.mass),
-    }) || NaN : NaN;
+      robotRadius: 0, acceleration: accelerationMps2, gyrationSq,
+    }) || NaN;
+  const maxAngularAccelerationRadS2 = cfg.drivetrainType === "differential" ? 0 : angularGeometryValid
+    ? angularAccelerationOf(maxAccelerationMps2, estimatedInertia ? null : momentOfInertiaKgM2 / parseMass(cfg.mass)) : NaN;
   const usable = (value: number) => Number.isFinite(value) && value > 0 ? value : Infinity;
   const ceilingVelocityMps = mecanum ? Infinity : usable(Math.max(maxVelocityMps, driveSpeedAt12VMps));
   const ceilingAccelerationMps2 = mecanum ? Infinity
@@ -243,13 +274,7 @@ export function deriveConstraintDetails(cfg: RobotConfig, budget = { current: 1,
     angularVelocityRadS: cfg.drivetrainType !== "swerve" || !angularGeometryKnown ? Infinity
       : usable(ceilingVelocityMps / driveRadiusM),
     angularAccelerationRadS2: cfg.drivetrainType !== "swerve" || !angularGeometryKnown ? Infinity
-      : usable(coreAuthoring<number>({
-        op: "angularAcceleration", kind: "swerve",
-        moduleOffsets: cfg.modules.map((module) => [parseLen(module.x), parseLen(module.y)]),
-        vertices: [], frame: [frameLengthM, frameWidthM], bumpers: bumpersM,
-        mecanumTurnRadius: null, robotRadius: 0, acceleration: ceilingAccelerationMps2,
-        gyrationSq: estimatedInertia ? null : momentOfInertiaKgM2 / parseMass(cfg.mass),
-      })),
+      : usable(angularAccelerationOf(ceilingAccelerationMps2, null)),
   };
   const constraints: DerivedConstraints = {
     maxVelocityMps, driveSpeedAt12VMps, velocityLimitMps, measuredDriveSpeed, maxAccelerationMps2, maxCentripetalMps2,
@@ -262,6 +287,12 @@ export function deriveConstraintDetails(cfg: RobotConfig, budget = { current: 1,
     constraints, massKg, cof, gravityMps2: G, currentLimitA, totalForce,
     frameLengthM, frameWidthM, gyrationSqM2: momentOfInertiaKgM2 / parseMass(cfg.mass),
     wheelPositions, momentOfInertiaKgM2, estimatedInertia, angularModules, angularTorqueNm,
+    /** the farthest module from the robot origin (a mecanum drive's turn radius): the turn
+     *  rate robot code takes with none stated is its velocity over this. 0 for a differential drive. */
+    driveRadiusM,
+    /** the angular acceleration robot code takes with none stated at linear acceleration
+     *  `accelerationMps2` (drive_model::default_angular_acceleration); NaN where the geometry gives none. */
+    angularAccelerationAt: (accelerationMps2: number) => angularAccelerationOf(accelerationMps2, null),
     gearboxes: gearboxes.map(({ forces: _forces, ...side }, index) => ({ ...side, ...forces[index] })),
   };
 }

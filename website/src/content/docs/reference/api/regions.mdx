@@ -1,14 +1,15 @@
 ---
 title: Regions, zones and terrain
 description: The shapes and pack references a route avoids, stays inside, or crosses.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-Use a `Region` for a shape you place on the field, a `Zone` for a game pack element
-by its id, and a `Terrain` for pack terrain the robot should cross. This route uses
-ids from the bundled REBUILT 2026 pack.
+Use [`avoid` and `stayWithin`](/robot-code/stay-within/) to restrict a route
+and [`cross`](/robot-code/terrain/) to drive over terrain. The ids
+`neutralZone` and `bumpLeft` come from the bundled REBUILT 2026 pack.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -64,18 +65,13 @@ auto route = tempo::Composer::start_at(start)
 | `stayWithin(region)` (`stay_within`) | The leg of the `to(...)` before it | `Region` or `Zone` |
 | `cross(terrain)` | The leg of the `to(...)` before it. Several cross in call order | `Terrain` |
 
-`ignore(zone)` lets the path go through a pack avoid zone. `allow(zone)` makes the
-route obey a zone again, so the path stays out of it. It's for a zone an earlier
-`ignore(zone)` turned off or one the pack starts switched off.
+Coordinates are in meters and mirror with the route. Along a `stayWithin`
+leg the whole footprint must fit. At the start and target, the center
+may sit on the boundary with part of the footprint outside it.
 
-Coordinates are in meters and mirror with the route. A `stayWithin` region keeps the
-whole footprint inside it along the leg. A rectangular region has to be wider than the
-footprint at the heading the robot holds, and a region wider than twice the footprint's
-circumradius fits at any heading. The centers of the start and the target can sit on
-the boundary, with the footprint hanging over it.
-
-The guides are [Zones & regions](/robot-code/stay-within/) and
-[Terrain crossings](/robot-code/terrain/).
+A rectangular corridor must be wider than the footprint at the robot's
+heading. A width greater than twice the footprint's circumradius fits
+any heading.
 
 ## Region
 
@@ -147,8 +143,6 @@ is `y`.
 - A required heading is reached before the footprint enters the terrain and
   held until the robot's center is past the terrain's far edge, and travel
   follows a straight line through the target.
-- The target must lie on the terrain, and a target that can't be reached fails
-  planning.
 - The crossing completes when the robot passes within 0.05 m of the target and
   its center passes the terrain's far edge along that line, with 0.05 rad of
   heading error allowed. A missed crossing fails the leg, and the leg then runs

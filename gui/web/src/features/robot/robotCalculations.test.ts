@@ -33,7 +33,7 @@ describe("robotCalculations", () => {
     ]));
     expect(formatQuantityText(c.acceleration.note ?? "", SI_UNITS)).toContain("Limited by tire grip.");
     expect(c.centripetal.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("0.899 × 9.81 m/s² = 8.82 m/s².");
-    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("min(5.04 m/s, 5.04 m/s) = 5.04 m/s.");
+    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("Drive speed at 12 V = 5.04 m/s.");
     expect(cfg).toEqual(before);
   });
 
@@ -48,7 +48,7 @@ describe("robotCalculations", () => {
     for (const maxV of ["3", "8", "", "invalid"]) {
       expect(robotCalculations({ ...cfg, maxV })).toEqual(c);
     }
-    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("min(5.45 m/s, 5.86 m/s) = 5.45 m/s.");
+    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("Drive speed at 12 V = 5.45 m/s.");
   });
 
   it("sums separately counted asymmetric tank motors and applies each stall-current cap", () => {
@@ -74,7 +74,7 @@ describe("robotCalculations", () => {
       "Loss acceleration at the 12 V speed = (14.836 N + 56.981 N) / 61.23 kg = 1.17 m/s².",
       "Max acceleration = min(motor 13.22 m/s², grip 19.62 m/s²) = 13.22 m/s².",
     ]));
-    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("min(4.8 m/s, 4.95 m/s) = 4.8 m/s.");
+    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("Drive speed at 12 V = 4.8 m/s.");
   });
 
   it("clamps inferred loss to zero for measured speeds above motor free speed", () => {
@@ -82,7 +82,7 @@ describe("robotCalculations", () => {
     const c = robotCalculations(cfg)!;
     expect(c.acceleration.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("Modules loss current = clamp(483 A - (483 A - 2 A) × 8 m/s / 5.04 m/s, 0 A, min(80 A, 483 A)) = 0 A per motor.");
     expect(c.acceleration.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("Loss acceleration at the 12 V speed = (0 N) / 54 kg = 0 m/s².");
-    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("min(8 m/s, 5.04 m/s) = 5.04 m/s.");
+    expect(c.velocityLimit.lines.map((line) => formatQuantityText(line, SI_UNITS))).toContain("Drive speed at 12 V = 8 m/s.");
   });
 
   it("updates the motor and grip explanations as configuration values change", () => {
@@ -251,10 +251,10 @@ describe("robotCalculations", () => {
   });
 
   it.each([
-    ["3", "4.8", "measured"],
-    ["8", "4.8", "measured"],
-    ["9", "8", "motor"],
-  ] as const)("ignores legacy cap %s and uses measurement %s to show %s-limited velocity", (maxV, driveSpeedAt12V, cap) => {
+    ["3", "4.8"],
+    ["8", "4.8"],
+    ["9", "8"],
+  ] as const)("ignores legacy cap %s and takes measurement %s as the calculated velocity", (maxV, driveSpeedAt12V) => {
     const cfg = { ...robot(), maxV, driveSpeedAt12V };
     const c = robotCalculations(cfg)!;
     const details = deriveConstraintDetails(cfg);
@@ -263,11 +263,7 @@ describe("robotCalculations", () => {
       label: "Measured speed at 12 V (entered value)", left: symbol("v", "12 V"),
       right: [quantity(Number(driveSpeedAt12V), "m/s")],
     }]);
-    expect(step(c.velocityLimit, "Calculated velocity").right).toEqual([
-      call("min", symbol("v", "12 V"), symbol("v", "free")),
-      call("min", quantity(Number(driveSpeedAt12V), "m/s"), quantity(d.maxVelocityMps, "m/s")),
-      quantity(cap === "measured" ? Number(driveSpeedAt12V) : d.maxVelocityMps, "m/s"),
-    ]);
+    expect(step(c.velocityLimit, "Calculated velocity").right).toEqual([symbol("v", "12 V"), quantity(Number(driveSpeedAt12V), "m/s")]);
     const side = details.gearboxes[0];
     const rawCurrent = side.motor.stallCurrentA - (side.motor.stallCurrentA - side.motor.freeCurrentA) * d.driveSpeedAt12VMps / side.vFree;
     expect(step(c.acceleration, "Modules inferred loss current before clamping").right.at(-1)).toEqual(quantity(rawCurrent, "A"));
@@ -276,7 +272,7 @@ describe("robotCalculations", () => {
       call("max", quantity(0, "A"), call("min", quantity(rawCurrent, "A"), quantity(side.grossCurrent, "A"))),
       quantity(side.lossCurrent, "A"),
     ]);
-    if (cap === "motor") {
+    if (d.driveSpeedAt12VMps > d.maxVelocityMps) {
       expect(rawCurrent).toBeLessThan(0);
       expect(side.lossCurrent).toBe(0);
     }

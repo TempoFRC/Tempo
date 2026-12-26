@@ -1,18 +1,18 @@
 ---
 title: Rotation targeting
 description: How a leg points the robot while it drives, from fixed headings to live aiming.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-A leg's heading comes from a waypoint heading in `to(...)`, from
-`rotationTarget(...)` (`rotation_target`), or from `aimTarget(...)`
-(`aim_target`). The guide is [Rotation](/robot-code/headings/).
+Use a waypoint heading for the end of a leg, `rotationTarget` for a
+heading along it or `aimTarget` to face a point. See [Rotation](/robot-code/headings/)
+for how they interact.
 
-This example uses the `reef` id from the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack), so it
-needs that pack loaded:
+Load the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack)
+for the `reef` id below.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -73,11 +73,18 @@ auto route = tempo::Composer::start_at(7.58, 5.85, tempo::angles::deg(180))
 ## Waypoint heading
 
 `to(x, y, heading)` or `to(pose)` arrives facing the heading. `to(x, y)` or
-`to(point)` requires none. On swerve the robot keeps its heading there unless a
-later waypoint heading or rotation target needs a turn, which is then spread
-over the waypoints with no heading before it. A mecanum drive turns to face the
-straight line from the leg's start to its end.
-[Rotation](/robot-code/headings/#no-heading-default) has the full rule.
+`to(point)` requires none.
+[Rotation](/robot-code/headings/#no-heading-default) describes the heading defaults.
+
+On swerve, where turning wouldn't fit past an obstacle, the robot keeps its heading through
+that stretch and makes the turn on the leg into the waypoint that names the heading. If a
+gap needs a heading, give one or use a
+[Rotation Lock](/robot-code/headings/#locks-and-keys).
+
+A mecanum leg with no heading already faces the straight line from its start to its end.
+Legs that
+[share a plan](/robot-code/junctions-and-presets/#which-legs-share-a-plan) count as one, from
+the first one's start to the last one's end.
 
 ## rotationTarget(fraction, heading)
 
@@ -92,7 +99,8 @@ sort by fraction and interpolate. A waypoint heading is the target at 1.
 | `turnRate`, optional | rad/s or `AngularVelocity` | rad/s | rad/s |
 
 The turn rate caps how fast the planned heading changes, so with a low cap the robot
-can reach `heading` later than `fraction`.
+can reach `heading` later than `fraction`. The angular-velocity limit still applies,
+and the smaller of the two is used.
 
 <LangOnly langs="python">
 
@@ -125,6 +133,8 @@ cap follows the target (in Python, a trailing number or `turn_rate=`).
 Java's `HeadingSupplier` extends `Supplier<Rotation2d>` so the two supplier
 overloads stay distinct.
 
+Pass an existing `Supplier<Rotation2d>` named `solver` as `solver::get`.
+
 </LangOnly>
 <LangOnly langs="python">
 
@@ -155,7 +165,6 @@ arm again.
 The limit is the robot's [`maxAngularVelocity`](/reference/api/drivetrain/#temposwerveconfig), lowered by the leg's
 `limits(...)`. With no cap and no limit, the change is immediate.
 
-- A leg with an aim plans clearance with the circle its footprint sweeps.
 - A leg steered only by aims arrives on position alone, so the heading tolerance
   doesn't apply. A replan keeps the robot's heading.
 - Later legs start from the heading the aim left, until one turns the robot on

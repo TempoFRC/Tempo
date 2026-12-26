@@ -54,6 +54,9 @@ describe("the Waypoints screen", () => {
     expect(usePoseEditorStore.getState().tool).toBe("select");
     const uses = within(tools).getByRole("button", { name: "Show uses" });
     expect(uses).toHaveAttribute("aria-pressed", "true");
+    // Show uses is a view toggle, not a tool, so pressed it takes the neutral fill and the accent marks the tool alone.
+    expect(uses).not.toHaveAttribute("data-tool");
+    expect(within(tools).getByRole("button", { name: "Select" })).toHaveAttribute("data-tool", "select");
     fireEvent.click(uses);
     expect(usePoseEditorStore.getState().showUses).toBe(false);
     expect(within(tools).getByRole("button", { name: "undo" })).toBeDisabled();
@@ -129,8 +132,9 @@ describe("the Waypoints screen", () => {
 
   it("says when the library is empty or nothing is selected", () => {
     render(<PosesScreen />);
-    expect(screen.getByTestId("pose-list")).toHaveTextContent("No saved waypoints yet");
-    expect(panel()).toHaveTextContent("No saved waypoints yet.");
+    expect(screen.getByTestId("pose-list")).toHaveTextContent(/^No saved waypoints yet\?$/);
+    expect(screen.getByRole("note", { name: "Use Add waypoint above the field to save a spot paths can reuse." })).toBeInTheDocument();
+    expect(screen.getAllByText(/No saved waypoints yet/)).toHaveLength(1);
     act(() => { usePoseStore.getState().newPose("Depot"); });
     expect(panel()).toHaveTextContent("No waypoint selected.");
   });
@@ -251,6 +255,17 @@ describe("the Waypoints screen", () => {
     expect(uses).toHaveTextContent(/^Used in3/);
     fireEvent.click(within(uses).getAllByRole("button", { name: "Open path Left side" })[0]);
     expect(useEditorStore.getState().screen).toEqual({ view: "path", id: "a" });
+  });
+
+  it("nudges by whole quarter inches with lengths in inches", () => {
+    useSettingsStore.setState({ units: "in" });
+    const pose = usePoseStore.getState().newPose("Score", { x: 1.016, y: 2, headingRad: 0 });
+    render(<PosesScreen />);
+    fireEvent.click(screen.getByTestId(`pose-${pose.id}`));
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(usePoseStore.getState().poses[pose.id].x).toBe(1.041);
+    for (let i = 0; i < 10; i++) fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    expect(usePoseStore.getState().poses[pose.id].x).toBe(1.295);
   });
 
   it("nudges and deletes from the keyboard, and Delete in the panel removes only the selection", () => {

@@ -31,6 +31,7 @@ pub mod rotation;
 pub mod rotation_locks;
 pub mod route_join;
 pub mod sampled_follower;
+pub mod shape;
 pub mod sim_physics;
 pub mod spline;
 pub mod trajectory;

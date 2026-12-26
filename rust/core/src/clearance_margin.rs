@@ -863,6 +863,7 @@ alliance = "neutral"
             leg_curve_modes: vec![],
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
     }

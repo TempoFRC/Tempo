@@ -58,9 +58,9 @@ function storedEntry(value: unknown): ActivityEntry | null {
     && typeof value.backup.id === "string" ? { root: value.backup.root, path: value.backup.path, id: value.backup.id } : undefined;
   return {
     id: value.id, at: value.at, tone: value.tone as Tone, icon: value.icon as IconName, title: value.title, detail: value.detail,
-    // removed documents and what an import replaced live only in memory, so their Restore and Undo do not survive a restart.
+    // removed documents, what an import replaced and what a Library add made live only in memory, so their Restore and Undo do not survive a restart.
     actions: value.actions.filter((action): action is ActivityAction => ACTIONS.includes(action as ActivityAction)
-      && action !== "restore-removed" && action !== "undo-import"
+      && action !== "restore-removed" && action !== "undo-import" && action !== "undo-library"
       && (action !== "restore-backup" || !!backup)),
     ...(typeof value.project === "string" ? { project: value.project } : {}),
     ...(typeof value.file === "string" ? { file: value.file as CodeFileId } : {}),

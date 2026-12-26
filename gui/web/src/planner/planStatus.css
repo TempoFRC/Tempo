@@ -1,4 +1,5 @@
-/* the plan's status pill over the field: a dot, the label, its "?" and an action. */
+/* the plan's status pill over the field: a dot, the label, its "?" and an action.
+   A failed plan has its reason under them in place of the "?". */
 .plan-status {
   display: flex; align-items: center; gap: 8px; min-height: 30px; max-width: 100%; box-sizing: border-box;
   padding: 3px 6px 3px 10px; border: 1px solid var(--tempo-line); border-radius: var(--radius-md);
@@ -8,3 +9,13 @@
 .plan-status[data-state="blocked"] .plan-status__dot { background: var(--state-danger); }
 .plan-status__label { min-width: 0; overflow-wrap: anywhere; }
 .plan-status [role="note"] { margin-left: -4px; }
+
+/* the reason wraps to the width the label and the action give the pill, so the pill grows up the field and never across it. */
+.plan-status--reason {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "dot label action" "reason reason reason";
+  row-gap: var(--space-1); padding-bottom: var(--space-3);
+}
+.plan-status--reason .plan-status__dot { grid-area: dot; }
+.plan-status--reason .plan-status__label { grid-area: label; }
+.plan-status--reason > button { grid-area: action; }
+.plan-status__reason { grid-area: reason; width: 0; min-width: 100%; color: var(--text-body); font: var(--text-small-font); overflow-wrap: anywhere; }

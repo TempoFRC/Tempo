@@ -1,12 +1,15 @@
 ---
 title: Mirroring
 description: Field.mirror flips a point or pose to the other alliance with the loaded pack's symmetry and pivot.
+compatibility: "Examples: WPILib 2026"
 ---
 
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`Field.mirror` flips a point or pose to the other alliance's side of the field.
+Configure Tempo with the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack)
+for these coordinates. `Field.mirror` uses the loaded pack's symmetry and
+pivot and returns the same WPILib type you pass in: `Translation2d` or `Pose2d`.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -46,17 +49,12 @@ frc::Translation2d center = tempo::wpi::field_center();
   </Fragment>
 </CodeTabs>
 
-`Field.mirror` takes a WPILib `Translation2d` or `Pose2d` and returns the same type.
-
 <LangOnly langs="python">
 
 Python also accepts an `(x, y)` or `(x, y, heading_rad)` tuple and returns a
 `Translation2d` or `Pose2d`.
 
 </LangOnly>
-
-Configure Tempo first, because the symmetry and pivot come from the loaded pack. The
-samples use the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack).
 
 `Field.center()` (C++ `tempo::wpi::field_center()`) returns the pivot. That's the
 pack's `fieldCenterM` if it's set and the geometric center if it isn't, and it's always
@@ -68,9 +66,7 @@ C++ also has `tempo::Mirroring` for an explicit pivot.
 
 </LangOnly>
 
-Routes mirror according to [`originAlliance`](/reference/api/alliance/), so don't also
-mirror a pose by hand before passing it to a route. A direct
-[Replanner](/reference/api/replanner/) mirrors nothing.
+A direct [Replanner](/reference/api/replanner/) never mirrors its inputs.
 
 ## Field size and zones
 

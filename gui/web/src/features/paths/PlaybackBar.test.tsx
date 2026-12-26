@@ -120,8 +120,22 @@ test("a drag along the bars seeks, and its release selects no leg", () => {
   fireEvent(track, new MouseEvent("pointermove", { bubbles: true, clientX: 250 }));
   expect(useEditorStore.getState().cursorT).toBeCloseTo(2.5, 3);
   fireEvent(track, new MouseEvent("pointerup", { bubbles: true, clientX: 250 }));
-  fireEvent.click(bar);
+  fireEvent.click(bar, { detail: 1 });
   expect(useEditorStore.getState().selected).toBeNull();
+});
+
+test("the first waypoint click after dragging the playhead selects the waypoint", () => {
+  useEditorStore.setState({ plan: PLAN3, waypoints: THREE });
+  render(<PlaybackBar />);
+  const track = layout(300), bar = screen.getByTestId("leg-bar-2");
+  const knob = screen.getByRole("slider", { name: "playback position" });
+  fireEvent(knob, new MouseEvent("pointerdown", { bubbles: true, clientX: 0 }));
+  fireEvent(track, new MouseEvent("pointermove", { bubbles: true, clientX: 100 }));
+  fireEvent(track, new MouseEvent("pointerup", { bubbles: true, clientX: 100 }));
+  fireEvent(bar, new MouseEvent("pointerdown", { bubbles: true, clientX: 150 }));
+  fireEvent(bar, new MouseEvent("pointerup", { bubbles: true, clientX: 150 }));
+  fireEvent.click(bar, { detail: 1 });
+  expect(useEditorStore.getState().selected).toBe(2);
 });
 
 test("a press on a bar leaves the pointer with the bar until a drag scrubs, so its click selects the waypoint", () => {

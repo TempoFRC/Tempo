@@ -4,9 +4,11 @@ import type { PathProject } from "../../workspace/projectStore";
 import type { GamePack, Geom, PackShape } from "../packs/packStore";
 import { pointInShape } from "../packs/geometry";
 import { namedAreaBounds, resolvedPackShapes } from "../packs/resolveShapes";
-import type { Heading, TerrainCrossing, Waypoint } from "./pathEditorStore";
+import type { EventMarker, Heading, TerrainCrossing, Waypoint } from "./pathEditorStore";
 
 const EPSILON = 1e-8;
+/** command conditions that name a pack region (entered, exited, inside) or element (passed). */
+const FIELD_CONDITIONS: ReadonlySet<string> = new Set(["entered", "exited", "inside", "passed"]);
 const close = (a: number, b: number) => Math.abs(a - b) <= EPSILON;
 const negate = (angle: number) => angle === 0 ? 0 : -angle;
 type Point = readonly [number, number];
@@ -151,10 +153,22 @@ export function mirrorPath(path: PathProject, pack?: GamePack | null): PathProje
     if (!mirrored) throw new Error(`Field rule '${id}' has no matching left/right copy. Update the game pack or remove that rule before mirroring.`);
     return mirrored;
   };
+  // a command's condition that watches a region or passes an element names it by id. Only an at
+  // command runs on its condition; another phase keeps one it was given, which it follows where it can.
+  const event = (value: EventMarker): EventMarker => {
+    const condition = value.condition;
+    if (!condition?.name || !FIELD_CONDITIONS.has(condition.kind)) return value;
+    const used = value.phase === "at";
+    if (used) requirePack(condition.name);
+    const mirrored = pack ? counterpart(condition.name, shapes.filter((shape) => shape.id === condition.name), true) : undefined;
+    if (!mirrored && used) throw new Error(`The command condition on '${condition.name}' has no matching left/right copy. Update the game pack or change that condition before mirroring.`);
+    return mirrored ? { ...value, condition: { ...condition, name: mirrored } } : value;
+  };
   return { ...path, thumb: null,
     waypoints: path.waypoints.map((waypoint) => ({ ...reflection.waypoint(waypoint),
       ...(waypoint.keepIn === undefined ? {} : { keepIn: keepIn(waypoint.keepIn) }),
       ...(waypoint.crossings === undefined ? {} : { crossings: waypoint.crossings.map(crossing) }),
+      ...(waypoint.events === undefined ? {} : { events: waypoint.events.map(event) }),
     })),
     // a mirrored aim point is a different place, so it leaves its saved pose.
     ...(path.rotTargets === undefined ? {} : { rotTargets: path.rotTargets.map((target) => target.kind === "aim"

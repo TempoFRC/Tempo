@@ -298,7 +298,8 @@ class SetlistFlowTest {
         com.tempo.internal.Background.loopWaitsForTesting(false);
         try {
             Composer first = route(wpiPose(2, 2, 0), wpiPose(5, 2, 0)).resetOdometry(true);
-            Composer second = route(wpiPose(5, 2, 0), wpiPose(8, 2.8, 0));
+            // short of x = 8, which is into the blue wall on a pack measured from the field center
+            Composer second = route(wpiPose(5, 2, 0), wpiPose(7.4, 2.8, 0));
             Setlist.CompiledRoutes compiled = Setlist.named("held").drive(first).drive(second)
                 .compiledTopStepsForTesting();
             compiled.run().markStart(harness.t);

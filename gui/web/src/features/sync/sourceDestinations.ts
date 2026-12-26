@@ -52,16 +52,18 @@ function document(source: string, language: SourceLanguage): Document {
     } else normalized += source[index];
   }
   offsets.push(source.length);
-  let code = sourceMask(normalized, language).code;
-  if (language === "cpp") {
-    let continued = false;
-    code = code.split("\n").map((line) => {
-      if (!continued && !/^[\t ]*#/.test(line)) return line;
-      continued = line.trimEnd().endsWith("\\");
-      return " ".repeat(line.length);
-    }).join("\n");
-  }
-  return { source: normalized, code, offsets };
+  const masked = sourceMask(normalized, language).code;
+  return { source: normalized, code: language === "cpp" ? withoutDirectives(masked) : masked, offsets };
+}
+
+/** Masked C++ code with each preprocessor directive and the lines it continues onto blanked: code a macro holds declares nothing. */
+export function withoutDirectives(code: string): string {
+  let continued = false;
+  return code.split("\n").map((line) => {
+    if (!continued && !/^[\t ]*#/.test(line)) return line;
+    continued = line.trimEnd().endsWith("\\");
+    return " ".repeat(line.length);
+  }).join("\n");
 }
 
 function lineStart(source: string, offset: number): number { return source.lastIndexOf("\n", offset - 1) + 1; }
@@ -69,7 +71,11 @@ function lineIndent(source: string, offset: number): string { return /^[\t ]*/.e
 function lineNumber(source: string, offset: number): number { return (source.slice(0, offset).match(/\n/g)?.length ?? 0) + 1; }
 
 export function indentationUnit(source: string, language: SourceLanguage): string {
-  const indents = [...source.matchAll(/^(\t+| +)\S/gm)].map((match) => match[1]);
+  // a line that starts inside a comment or a string, as a Javadoc's ` * ` lines do, counts only in a file with no indented code.
+  const code = sourceMask(source, language).code;
+  const lines = [...source.matchAll(/^(\t+| +)\S/gm)];
+  const ofCode = lines.filter((match) => code[match.index + match[0].length - 1] !== " ");
+  const indents = (ofCode.length ? ofCode : lines).map((match) => match[1]);
   if (indents.some((indent) => indent.startsWith("\t"))) return "\t";
   const widths = indents.map((indent) => indent.length).filter((width) => width > 0);
   return " ".repeat(widths.length ? widths.reduce((smallest, width) => Math.min(smallest, width)) : language === "cpp" ? 2 : 4);
@@ -309,7 +315,7 @@ function braceDestinations(doc: Document, language: "java" | "cpp", kind: SyncKi
       const header = code.slice(boundary, cursor);
       const typeHeader = language === "java" ? withoutAnnotations(header) : header;
       const declaration = boundary + (header.match(/\S/)?.index ?? 0);
-      const declaredType = /(?:^|\s)(class|struct|interface|enum|record)\s+([A-Za-z_$][\w$]*)\b/.exec(typeHeader);
+      const declaredType = /(?:^|\s)(class|struct|interface|enum|record)\s+(?:[A-Z_][A-Z0-9_]*\s+)*(?!(?:final|extends|implements|permits)\b)([A-Za-z_$][\w$]*)\b/.exec(typeHeader);
       const declaredNamespace = language === "cpp" && /^\s*namespace(?:\s+([\w:]+))?\s*$/.exec(header);
       if (declaredType && !/[=;]|\bnew\b/.test(typeHeader)) {
         const indent = lineIndent(source, declaration);
@@ -317,7 +323,8 @@ function braceDestinations(doc: Document, language: "java" | "cpp", kind: SyncKi
           declarationOffset: afterOpeningLine(code, cursor + 1, close), declarationIndent: indent + unit,
           bodyStart: cursor + 1, bodyEnd: close };
         visit(cursor + 1, close, scope);
-        const plainClass = /^(?:(?:public|final|strictfp)\s+)*class\s+([A-Za-z_$][\w$]*)\s*$/.test(typeHeader);
+        // a top-level class, with any type parameters and supertypes; its header may span lines.
+        const plainClass = /^(?:(?:public|final|strictfp)\s+)*class\s+[A-Za-z_$][\w$]*(?:\s*<[^{};=()]*>)?(?:\s+(?:extends|implements|permits)\s+[^{};=()]+)*\s*$/.test(typeHeader);
         if (language === "java" && kind === "autos" && !owner && plainClass) {
           found.push({ ...destination(doc, language, kind, `${scope.name} fields`, false, declaration, close,
             scope.declarationIndent, indent, scope.name, scope, cursor + 1, close), kind: "class" });
@@ -526,11 +533,14 @@ function pythonDestinations(doc: Document, kind: SyncKind): SourceDestination[] 
     if (nested) continue;
     const parameters = match[3].replace(/\s+/g, " ").trim();
     let decorator = index - 1;
-    let staticMethod = false;
+    let staticMethod = false, overload = false;
     while (decorator >= 0 && statements[decorator].indent === statement.indent && statements[decorator].code.startsWith("@")) {
       staticMethod ||= /^@(?:[\w]+\.)*(?:staticmethod|classmethod)\b/.test(statements[decorator].code);
+      overload ||= /^@(?:typing\.)?overload\b/.test(statements[decorator].code);
       decorator--;
     }
+    // an @overload signature is replaced by the definition after it, and its body never runs.
+    if (overload) continue;
     const instance = owner?.type === "class" && /^self(?:\s*[:,]|\s*$)/.test(parameters) && !staticMethod && !match[1];
     if (kind === "config" && (!instance || match[2] !== "__init__" || !owner.placement)) continue;
     let next = index + 1;
@@ -791,6 +801,12 @@ export interface SlotOptions {
   members?: boolean;
   /** Java autos: a method of this name, called at the end of the constructor. */
   method?: string;
+  /**
+   * What configures Tempo in constructor code (`creates`): no spot before
+   * code that does, followed into the methods of the file it calls, can hold
+   * the block, for the reason given.
+   */
+  configured?: { creates: RegExp; reason: string };
 }
 
 interface Statement { start: number; end: number }
@@ -835,7 +851,11 @@ function braceStatements(code: string, pairs: Map<number, number>, begin: number
   return found;
 }
 
-/** Top-level statements of a Python body: a compound statement holds its deeper lines and the branches after it. */
+/**
+ * Top-level statements of a Python body: a compound statement holds its
+ * deeper lines and the branches after it, and a decorator the definition it
+ * decorates.
+ */
 function pythonBodyStatements(doc: Document, begin: number, end: number): Statement[] {
   const literals = pythonLiterals(doc.source);
   if (!literals) return [];
@@ -843,10 +863,12 @@ function pythonBodyStatements(doc: Document, begin: number, end: number): Statem
   if (!inside.length) return [];
   const width = indentWidth(inside[0].indent);
   const found: Statement[] = [];
+  let decorated = false;
   for (const entry of inside) {
     const deeper = indentWidth(entry.indent) > width || /^(?:elif|else|except|finally)\b/.test(entry.code);
-    if (deeper && found.length) found[found.length - 1].end = entry.end;
+    if ((deeper || decorated) && found.length) found[found.length - 1].end = entry.end;
     else found.push({ start: entry.start + entry.indent.length, end: entry.end });
+    if (!deeper) decorated = entry.code.startsWith("@");
   }
   return found;
 }
@@ -1004,11 +1026,14 @@ export function blockSlots(source: string, language: SourceLanguage, options: Sl
     const indent = ctor.destination.declarationIndent;
     const closing = doc.source.lastIndexOf("\n", classEnd - 1) + 1;
     const endAt = doc.source.slice(closing, classEnd).trim() ? classEnd : closing;
-    slots.unshift({ anchor: { region: "class", className, after: "", before: text(members[0]) }, label: "As fields at the top of the class",
-      offset: original(afterOpeningLine(doc.code, classStart, classEnd)), indent, position: 0,
-      gap: { start: original(classStart), end: original(members[0]?.start ?? classEnd) } });
-    slots.push({ anchor: { region: "class", className, after: text(members.at(-1)), before: "" }, label: "As fields at the end of the class",
-      offset: original(endAt), indent, position: fields.length, gap: { start: original(members.at(-1)?.end ?? classStart), end: original(classEnd) } });
+    // fields go only where a later write finds them again: directly in a top-level class (`braceDestinations`).
+    if (findSourceDestinations(source, language, "autos").some((entry) => entry.kind === "class" && entry.className === ctor.destination.className)) {
+      slots.unshift({ anchor: { region: "class", className, after: "", before: text(members[0]) }, label: "As fields at the top of the class",
+        offset: original(afterOpeningLine(doc.code, classStart, classEnd)), indent, position: 0,
+        gap: { start: original(classStart), end: original(members[0]?.start ?? classEnd) } });
+      slots.push({ anchor: { region: "class", className, after: text(members.at(-1)), before: "" }, label: "As fields at the end of the class",
+        offset: original(endAt), indent, position: fields.length, gap: { start: original(members.at(-1)?.end ?? classStart), end: original(classEnd) } });
+    }
     if (options.method) {
       slots.push({ anchor: { region: "method", className, method: options.method },
         label: `A new method, ${options.method}(), called at the end of ${where}`, offset: original(endAt), indent,
@@ -1036,6 +1061,17 @@ export function blockSlots(source: string, language: SourceLanguage, options: Sl
   order.forEach((code, index) => {
     for (const name of sets(code)) setAt.set(name, index);
   });
+  const configures = (code: string, seen = new Set<string>()): boolean => {
+    if (options.configured!.creates.test(code)) return true;
+    for (const name of referencedNames(code, className || undefined)) {
+      const body = bodies.get(name);
+      if (body === undefined || seen.has(name)) continue;
+      seen.add(name);
+      if (configures(body, seen)) return true;
+    }
+    return false;
+  };
+  const configuredAt = options.configured ? order.reduce((at, code, index) => configures(code) ? index : at, -1) : -1;
   // locals the constructor declares, which a field or a method of its own can't see.
   const fieldNames = new Set(fields.flatMap((field) => [...assignedNames(doc.code.slice(field.start, field.end).trim())]));
   const locals = new Set(usable.slice(ctor.lead).flatMap((statement) => {
@@ -1067,6 +1103,7 @@ export function blockSlots(source: string, language: SourceLanguage, options: Sl
     if (options.membersOnly && slot.anchor.region !== "class") return { ...slot, invalid: options.membersOnly };
     const hidden = slot.anchor.region !== "constructor" && (options.uses ?? []).find((name) => locals.has(name));
     if (hidden) return { ...slot, invalid: `Can't go here: Tempo uses ${hidden}, which only the constructor can see` };
+    if (position <= configuredAt) return { ...slot, invalid: options.configured!.reason };
     const late = [...reads].find(([name]) => (setAt.get(name) ?? -1) >= position);
     if (!late) return slot;
     const [name, via] = late;

@@ -1,6 +1,7 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
+import { InfoHint } from "../../components/InfoHint";
 import { SourceEditor } from "../../components/code/SourceEditor";
 import type { SyntaxLanguage } from "../../components/code/SyntaxCode";
 import { useCopyText } from "../../components/code/useCopyText";
@@ -9,12 +10,19 @@ import { usePracticeControl } from "../../tutorial/controlState";
 import type { BindingsState, CardAction, CodeFile, ConstantsState, FileCard } from "./codeFiles";
 import { bindingArea, blockLabel, blockRanges, constantArea, writtenArea, type CodeArea, type CommandChip } from "./codeRows";
 import { gradleArea } from "./buildGradle";
-import { useCodeScreenStore, type CodeView } from "./codeScreenStore";
+import { useCodeScreenStore, type CodeFileId, type CodeView } from "./codeScreenStore";
 import { placeOutline } from "./placeOutline";
 import { isConstantsFile } from "./constantsFiles";
 import { AnchoredPlace, MarkedPlace } from "./PlaceSlots";
 import { blockRegions } from "./setupBlock";
 import { useSettingsStore } from "../settings/settingsStore";
+import { CodeDraftPanel } from "./CodeDraftPanel";
+import { changedDraft, draftKey, generatedDraftText, useCodeDrafts } from "./codeDrafts";
+
+/** where a blank generated file's content is made, behind its empty line's "?". */
+const BLANK_FILE_HINT: Partial<Record<CodeFileId, string>> = {
+  autos: "Make a path or an auto on Home.",
+};
 
 const TONE_CLASS = { danger: "danger", info: "info", accent: "accent", success: "success", muted: "muted" } as const;
 
@@ -115,12 +123,13 @@ function autosChips(bindings: BindingsState, onChip: (action: CardAction) => voi
  * code as an inline diff, or where Tempo's block sits (Place). Code that is
  * only shown: what it is, Copy and its code.
  */
-export function CodeFileView({ file, lang, desktop, browser = false, busy, bindings, constants, onAction }: {
+export function CodeFileView({ file, lang, desktop, browser = false, busy, bindings, constants, onAction, onApplied }: {
   file: CodeFile; lang: Lang; desktop: boolean; busy: boolean;
   /** the browser build: the generated code alone, with nothing in a robot file to compare or place it against. */
   browser?: boolean;
   bindings: BindingsState | null; constants: readonly ConstantsState[];
   onAction: (action: CardAction) => void;
+  onApplied?: () => void;
 }) {
   const view = useCodeScreenStore((state) => state.view);
   const unfolded = useCodeScreenStore((state) => !!state.unfolded[file.id]);
@@ -129,7 +138,15 @@ export function CodeFileView({ file, lang, desktop, browser = false, busy, bindi
   const plain = browser || !!file.copyOnly;
   const shown: CodeView = plain ? "whole" : view === "place" && !placeable ? "changes" : view;
   const setView = useCodeScreenStore((state) => state.setView);
-  const copy = useCopyText(file.after ?? file.before);
+  const scope = draftKey(file);
+  const [editingScope, setEditingScope] = useState<string | null>(null);
+  const draft = useCodeDrafts((state) => state.drafts[scope]);
+  const source = generatedDraftText(file);
+  const generated = source ?? draft?.base ?? null;
+  const editing = editingScope === scope && generated !== null;
+  const draftChanged = changedDraft(draft, source);
+  const copyText = editing || draftChanged ? draft?.text ?? generated : file.after ?? file.before;
+  const copy = useCopyText(copyText);
   const copyControl = usePracticeControl<HTMLButtonElement>({ active: copy.copied });
   const folded = shown === "changes" && !unfolded;
   // one callback per file, so the editor's fold and band rows are redrawn only when the file changes.
@@ -151,8 +168,11 @@ export function CodeFileView({ file, lang, desktop, browser = false, busy, bindi
   }, [file, bindings, constants, lang, folded, onUnfold, onPlace, onChip, chips]);
   const views: { value: CodeView; label: string; title?: string }[] = [{ value: "changes", label: "Changes" }, { value: "whole", label: "Whole file" },
     ...placeable ? [{ value: "place" as const, label: "Place", title: "See where Tempo's code goes in this file" }] : []];
+  const blank = (file.after ?? file.before)?.trim() === "";
   const empty = !area ? file.id === "bindings" ? "Nothing found in the robot project"
-    : desktop && file.after === null && file.before === null ? file.card ? "" : "Reading the robot project…" : "Nothing to show" : null;
+    : desktop && file.after === null && file.before === null ? file.card ? "" : "Reading the robot project…" : "Nothing to show"
+    : blank ? "Nothing to generate yet" : null;
+  const emptyHint = blank ? BLANK_FILE_HINT[file.id] : undefined;
   return <div className="rcode-file">
     <div className="rcode-file__bar">
       <span className="rcode-file__path">
@@ -160,23 +180,29 @@ export function CodeFileView({ file, lang, desktop, browser = false, busy, bindi
           : <span><span className="rcode-muted rcode-mono">{file.dir}</span><span className="rcode-mono rcode-file__name">{file.name}</span></span>}
       </span>
       <span className="rcode-spacer" />
-      {shown !== "place" && !plain && <span className="rcode-legend" aria-hidden="true">
+      {!editing && shown !== "place" && !plain && <span className="rcode-legend" aria-hidden="true">
         <span><b className="rcode-mono" data-tone="success">+</b><span className="rcode-muted">Tempo will add</span></span>
         <span><b className="rcode-mono" data-tone="danger">{"−"}</b><span className="rcode-muted">Tempo will remove</span></span>
         <span><i className="rcode-legend__bar" /><span className="rcode-muted">Tempo's block</span></span>
       </span>}
-      {!plain && <div className="rcode-views" role="group" aria-label="View">
+      {!editing && !plain && <div className="rcode-views" role="group" aria-label="View">
         {views.map((entry) => <button key={entry.value} type="button" aria-pressed={shown === entry.value}
           title={entry.title} onClick={() => setView(entry.value)}>{entry.label}</button>)}
       </div>}
-      {shown !== "place" && <Button ref={copyControl} size="sm" data-tutorial="code-file-copy" disabled={(file.after ?? file.before) === null}
-        onClick={() => void copy.copy()}>{copy.copied ? "Copied" : "Copy"}</Button>}
+      {!editing && generated !== null && <Button size="sm" onClick={() => setEditingScope(scope)}>
+        {draftChanged ? "Edit draft" : "Edit code"}
+      </Button>}
+      {(editing || shown !== "place") && <Button ref={copyControl} size="sm" data-tutorial="code-file-copy" disabled={!copyText?.trim()}
+        onClick={() => void copy.copy()}>{copy.copied ? "Copied" : editing || draftChanged ? "Copy draft" : "Copy"}</Button>}
     </div>
     {copy.error && <p className="rcode-error" role="alert">{copy.error}</p>}
-    {shown !== "place" && file.card && <div className="rcode-file__card"><EventCard card={file.card} busy={busy} onAction={onAction} /></div>}
-    {shown === "place" ? <PlaceView file={file} lang={lang} onDone={() => setView("changes")} />
+    {!editing && shown !== "place" && file.card && <div className="rcode-file__card"><EventCard card={file.card} busy={busy} onAction={onAction} /></div>}
+    {editing && generated !== null ? <CodeDraftPanel key={scope} file={file} generated={generated} available={source !== null}
+      scope={scope} draft={draft} onClose={() => setEditingScope(null)}
+      onApplied={() => { setEditingScope(null); onApplied?.(); }} />
+      : shown === "place" ? <PlaceView file={file} lang={lang} onDone={() => setView("changes")} />
       : <div className="rcode-file__code">
-        {empty !== null ? empty && <p className="rcode-muted rcode-file__empty">{empty}</p>
+        {empty !== null ? empty && <p className="rcode-muted rcode-file__empty">{empty}{emptyHint && <InfoHint text={emptyHint} />}</p>
           : <CodeAreaView area={area!} language={file.language} label={`${file.name} code`} />}
       </div>}
   </div>;

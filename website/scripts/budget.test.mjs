@@ -69,6 +69,10 @@ test('the search index fits its budget and every entry opens a real page and hea
   const api = entries.filter((entry) => entry[0] === 'api');
   assert.ok(api.some((entry) => entry[1].startsWith('originAlliance') && entry[5].includes('origin_alliance')), 'API entries carry snake_case');
   assert.ok(entries.some((entry) => entry[0] === 'error' && entry[1].startsWith('No matching distribution found')));
+  const messages = entries.filter(([kind, , , href]) => kind === 'error' && href.startsWith('/error-messages/'));
+  assert.ok(messages.some(([, title, , , detail]) => title.startsWith('[Tempo] background planning is off')
+    && detail.includes('Remove inBackground(false)')));
+  for (const [, title, , , detail] of messages) assert.ok(detail && detail !== title, title);
   assert.ok(entries.every((entry) => !entry[3].startsWith('/contributing/')), 'the user index leaves the contributor guides out');
 });
 

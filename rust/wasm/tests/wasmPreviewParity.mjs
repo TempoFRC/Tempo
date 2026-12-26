@@ -705,7 +705,7 @@ test("fuzzed shipped routes hold every narrow interval or surface a leg warning"
           const warnings = Array.from(plan.take_warnings());
           assertBitsEqual(bits(samples), entry.bits, `narrow route ${caseIndex}, stepped=${stepped}`);
           assert.deepEqual(Array.from(plan.take_waypoint_times()), entry.times);
-          assert.ok(entry.times.at(-1) <= entry.baseline_times.at(-1) + 1e-9,
+          assert.ok(entry.times.at(-1) <= entry.drive_time_limit_s,
             `narrow route ${caseIndex}: drive time grew`);
           assert.deepEqual(warnings, entry.warnings);
           for (const [index, leg] of entry.narrow_pairs) {

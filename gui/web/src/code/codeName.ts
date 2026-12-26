@@ -39,12 +39,30 @@ export const CODE_RESERVED_WORDS = [...new Set([
   ...SOURCE_KEYWORDS.java, ...SOURCE_KEYWORDS.python, ...SOURCE_KEYWORDS.cpp,
 ])];
 
-export const CODE_RESERVED_NAMES = [...CODE_RESERVED_WORDS,
-  "tempo", "std", "frc", "Tempo", "Composer", "Setlist", "Step", "Condition", "Control",
-  "Alliance", "Pose2d", "Point2d", "Translation2d", "Rotation2d", "RobotExtension", "TrajectoryConstraints",
-  "Seconds", "Meters", "Radians", "Degrees", "DegreesPerSecond", "Command", "Speed", "Terrain", "Zone",
-  "Arrival", "CurveStyle", "Region", "List", "Bias",
-];
+/**
+ * the names generated code takes from elsewhere, by language: the modules,
+ * classes and namespaces it imports or calls through (`math.radians`,
+ * `Degrees.of`, `tempo::Setlist`), and `self`, the receiver of the generated
+ * Python class. A path or auto with one of these names would shadow it in
+ * the code that needs it. autosClass.test.ts reads every name a generated
+ * autos class uses without defining it and fails on one missing here.
+ */
+export const SOURCE_NAMES: Readonly<Record<SourceLanguage, readonly string[]>> = {
+  java: [
+    "Tempo", "Composer", "Setlist", "Step", "Condition", "Control", "Alliance", "Pose2d", "Point2d", "Translation2d", "Rotation2d",
+    "RobotExtension", "TrajectoryConstraints", "Seconds", "Meters", "Radians", "Degrees", "DegreesPerSecond", "Command", "Speed",
+    "Terrain", "Zone", "Arrival", "CurveStyle", "Region", "List", "Bias", "CommandEffect",
+  ],
+  python: [
+    "Composer", "Setlist", "Step", "Condition", "Alliance", "Pose2d", "Translation2d", "Rotation2d", "RobotExtension",
+    "TrajectoryConstraints", "Speed", "Terrain", "Zone", "Arrival", "CurveStyle", "Region", "Bias", "math", "self",
+    "Tempo", "CommandEffect",
+  ],
+  cpp: ["tempo", "std", "frc"],
+};
+
+/** every reserved word and every name generated code takes from elsewhere, in any of the three languages. */
+export const CODE_RESERVED_NAMES = [...new Set([...CODE_RESERVED_WORDS, ...SOURCE_NAMES.java, ...SOURCE_NAMES.python, ...SOURCE_NAMES.cpp])];
 
 const RESERVED_NAMES = new Set(CODE_RESERVED_NAMES);
 

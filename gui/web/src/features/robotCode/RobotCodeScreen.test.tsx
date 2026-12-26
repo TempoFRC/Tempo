@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RobotCodeScreen } from "./RobotCodeScreen";
 import { useCodeScreenStore } from "./codeScreenStore";
 import { useProjectStore } from "../../workspace/projectStore";
@@ -17,8 +17,14 @@ import { defaultDestinations } from "./destinations";
 import { PACK_GOES } from "./codeFiles";
 import { PACK_TOML } from "../../test/itemsPack";
 import { DEPOT_RUN, DEPOT_SWEEP } from "../../code/testFixtures";
+import { changeCode, codeValue } from "../../test/codeView";
+import { useCodeDrafts } from "./codeDrafts";
+import { downloadTextFile } from "../../platform/saveFile";
+import { useCodeSyncStore } from "../sync/syncStore";
 
 vi.mock("../../platform/tauriBridge", async (original) => ({ ...await original<typeof import("../../platform/tauriBridge")>(), desktopHost: vi.fn(() => false) }));
+
+vi.mock("../../platform/saveFile", async (original) => ({ ...await original<typeof import("../../platform/saveFile")>(), downloadTextFile: vi.fn() }));
 
 const writeText = vi.fn().mockResolvedValue(undefined);
 
@@ -34,6 +40,8 @@ beforeEach(() => {
   usePackStore.setState(usePackStore.getInitialState(), true);
   usePoseStore.setState({ poses: {} });
   useCodeScreenStore.setState(useCodeScreenStore.getInitialState(), true);
+  useCodeDrafts.setState({ drafts: {} });
+  useCodeSyncStore.setState({ master: false, live: {} });
   useAppUiStore.getState().closeSettings();
   useEditorStore.setState({ screen: { view: "code" } });
   vi.mocked(desktopHost).mockReturnValue(false);
@@ -105,6 +113,14 @@ it.each(["java", "python", "cpp"] as const)("names no file or path on the %s Cod
   expect(shown.join("\n")).toContain(lang === "cpp" ? "kHubShot" : "HUB_SHOT");
   expect(shown.join("\n")).toContain("Depot Sweep");
   expect(shown.join("\n")).toContain(lang === "cpp" ? "tempo::wpi::configure(" : "Tempo.configure(");
+});
+
+it("names where an empty piece's content is made, and titles each row's dot with what it means", () => {
+  render(<RobotCodeScreen />);
+  expect(document.querySelector(".rcode-file__empty")).toHaveTextContent(/^Nothing to generate yet\?$/);
+  expect(screen.getByRole("note", { name: "Make a path or an auto on Home." })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Autos and paths code" })).toBeNull();
+  expect(file("Robot config").querySelector(".rcode-dot")).toHaveAttribute("title", "Not written to the robot project");
 });
 
 it("lists the pieces of generated code and, on the web, only copies them", async () => {
@@ -217,6 +233,8 @@ it("in the desktop build without its shell, lists Tempo's code to copy, with no 
   expect(rows()).toEqual(PIECES);
   expect(screen.queryByRole("group", { name: "View" })).toBeNull();
   expect(screen.queryByRole("region", { name: "Place Tempo's code" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Copy" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("option", { name: /Robot config/ }));
   expect(screen.getByRole("button", { name: "Copy" })).toBeEnabled();
   expect(screen.queryByRole("button", { name: "Create a file…" })).toBeNull();
 });
@@ -238,4 +256,104 @@ it("keeps the chooser on for Python autos, which are pasted into a constructor",
   const chooser = screen.getByRole("switch", { name: "Add autos to the chooser" });
   expect(chooser).toBeChecked();
   expect(chooser).toBeDisabled();
+});
+
+
+it("edits, copies, reviews and applies the Robot config without writing a robot file", async () => {
+  render(<RobotCodeScreen section="setup" />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+  const editor = () => screen.getByRole("textbox", { name: "Robot config draft editor" });
+  const original = codeValue(editor());
+  expect(original).toContain(".withMass(54)");
+  const next = original.replace(".withMass(54)", ".withMass(61)");
+  changeCode(editor(), next);
+  expect(useRobotStore.getState().config.mass).toBe("54 kg");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy draft" })));
+  expect(writeText).toHaveBeenLastCalledWith(next);
+  const apply = () => screen.getByRole("button", { name: "Apply to Robot" });
+  expect(apply()).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Review draft" }));
+  expect(codeValue(screen.getByRole("region", { name: "Robot config draft review" }))).toBe(next);
+  await act(async () => fireEvent.click(apply()));
+  expect(await screen.findByText("Robot settings updated. No robot files were written.")).toBeInTheDocument();
+  expect(useRobotStore.getState().config.mass).toBe("61 kg");
+});
+
+it("keeps a draft when the model regenerates and requires review before changing its base", () => {
+  render(<RobotCodeScreen section="setup" />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+  const editor = () => screen.getByRole("textbox", { name: "Robot config draft editor" });
+  const next = codeValue(editor()).replace(".withMass(54)", ".withMass(61)");
+  changeCode(editor(), next);
+  act(() => useRobotStore.getState().setRobot({ mass: "57 kg" }));
+  expect(codeValue(editor())).toBe(next);
+  fireEvent.click(screen.getByRole("button", { name: "Review draft" }));
+  expect(screen.getByRole("button", { name: "Apply to Robot" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Keep draft against new code" }));
+  expect(screen.getByRole("button", { name: "Apply to Robot" })).toBeEnabled();
+  fireEvent.click(screen.getByRole("button", { name: "Reset to generated…" }));
+  fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+  expect(codeValue(editor())).toContain(".withMass(57)");
+});
+
+it("exports each game pack with its own draft and filename", async () => {
+  const packs = usePackStore.getState();
+  const first = packs.addPackToml(PACK_TOML);
+  const second = packs.addPackToml(PACK_TOML.replace('"Items"', '"Other field"'));
+  packs.setActivePack(first.id);
+  render(<RobotCodeScreen />);
+  fireEvent.click(file("Game pack"));
+  fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+  const editor = () => screen.getByRole("textbox", { name: "Game pack draft editor" });
+  const draft = codeValue(editor()).replace('"Items"', '"Draft field"');
+  changeCode(editor(), draft);
+  fireEvent.click(screen.getByRole("button", { name: "Back to generated" }));
+  const exportPack = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Export TOML" })));
+  await exportPack();
+  expect(downloadTextFile).toHaveBeenLastCalledWith("draft-field.toml", draft);
+  act(() => packs.setActivePack(second.id));
+  expect(screen.queryByRole("button", { name: "Copy draft" })).toBeNull();
+  await exportPack();
+  expect(downloadTextFile).toHaveBeenLastCalledWith("other-field.toml", expect.stringContaining('name = "Other field"'));
+  act(() => {
+    packs.setPackToml(first.id, PACK_TOML.replace("lengthM = 16", "lengthM = 17"));
+    packs.setActivePack(first.id);
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Edit draft" }));
+  expect(codeValue(editor())).toBe(draft);
+  fireEvent.click(screen.getByRole("button", { name: "Back to generated" }));
+  await exportPack();
+  expect(downloadTextFile).toHaveBeenLastCalledWith("draft-field.toml", draft);
+});
+
+it("does not show a language or workspace's draft in another scope", () => {
+  render(<RobotCodeScreen section="setup" />);
+  const edit = () => fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+  const editor = () => screen.getByRole("textbox", { name: "Robot config draft editor" });
+  edit();
+  const draft = codeValue(editor()).replace(".withMass(54)", ".withMass(61)");
+  changeCode(editor(), draft);
+  act(() => useSettingsStore.setState({ defaultLang: "python" }));
+  expect(screen.queryByRole("button", { name: "Copy draft" })).toBeNull();
+  expect(codeValue(code("Robot config"))).toContain("from tempo");
+  act(() => useSettingsStore.setState({ defaultLang: "java" }));
+  expect(screen.getByRole("button", { name: "Copy draft" })).toBeInTheDocument();
+  expect(codeValue(editor())).toBe(draft);
+  act(() => useProjectStore.setState((state) => ({ generation: state.generation + 1 })));
+  expect(screen.queryByRole("button", { name: "Copy draft" })).toBeNull();
+  expect(codeValue(code("Robot config"))).toContain(".withMass(54)");
+});
+
+it("retains invalid or out-of-scope Robot config drafts rather than applying them", async () => {
+  render(<RobotCodeScreen section="setup" />);
+  fireEvent.click(screen.getByRole("button", { name: "Edit code" }));
+  const editor = screen.getByRole("textbox", { name: "Robot config draft editor" });
+  changeCode(editor, `${codeValue(editor).replace(".withMass(54)", ".withMass(61)")}
+void extra() {}
+`);
+  fireEvent.click(screen.getByRole("button", { name: "Review draft" }));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Apply to Robot" })));
+  await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Apply can change only the TempoConfig declaration."));
+  expect(useRobotStore.getState().config.mass).toBe("54 kg");
+  expect(screen.getByRole("region", { name: "Robot config draft review" })).toHaveTextContent("extra");
 });

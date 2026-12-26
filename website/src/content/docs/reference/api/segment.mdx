@@ -6,11 +6,13 @@ description: Limit a route's speed and acceleration with named levels or explici
 import CodeTabs from '../../../../components/CodeTabs.astro';
 import LangOnly from '../../../../components/LangOnly.astro';
 
-`speed(level)` sets a leg's limits from the robot's hardware and `limits(...)`
-sets them as numbers. Both apply to the next `to(...)` and every later leg until
-changed, and the later call replaces the earlier one. Without either one every leg
-runs at `Speed.FULL`. In this example the legs to `a` and `b` use the numbers, and
-the leg to `c` runs at `CAREFUL` without them.
+Put `speed(level)` or `limits(...)` before the `to(...)` it applies to.
+The setting stays in effect until either call replaces it. The default is
+`Speed.FULL`.
+
+Here the numeric limits apply to `a` and `b`, then `Speed.CAREFUL` applies
+to `c`. A [`Tempo.to(...)` starter](/reference/api/composer/#option-scope)
+also accepts a speed or limits after the target.
 
 <CodeTabs>
   <Fragment slot="java">

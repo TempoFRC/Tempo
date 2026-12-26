@@ -340,6 +340,12 @@ class SequencingTraceOracleTest {
         }
         Scenario s = scenario(name);
         TempoAuto auto = ComposerAccess.newRuntime(s.route());
+        // the traces were recorded on the stock curves
+        auto.editRouteText(json -> {
+            JsonObject route = JsonParser.parseString(json).getAsJsonObject();
+            route.getAsJsonObject("config").addProperty("fastestCurves", false);
+            return route.toString();
+        });
         AutoCoordination coordination = auto.coordination();
         double translationTolM = Tempo.config().defaultTranslationToleranceM();
 

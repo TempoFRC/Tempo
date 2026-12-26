@@ -17,7 +17,7 @@
 //   dropped, with any content of a wrapper kept.
 // Links to site pages become absolute docs.tempofrc.com URLs.
 import { desktop, gui, offlineBundle, pendingText, vendordep, type ReleaseLink } from './installLinks';
-import { bookPageFor, linkFor, pageLinks, sections, type DocSection } from './nav';
+import { bookPageFor, frontPages, linkFor, pageLinks, sections, type DocSection } from './nav';
 
 export const SITE = 'https://docs.tempofrc.com';
 
@@ -25,6 +25,16 @@ export interface DocsEntry { id: string; body?: string; data: { title: string; d
 export interface Chapter { section: DocSection; pages: DocsEntry[] }
 
 export const pageUrl = (id: string) => (id === 'index' ? `${SITE}/` : `${SITE}/${id}/`);
+
+// The pages between the Introduction and the first chapter, in sidebar order.
+export function frontDocs(docs: DocsEntry[]): DocsEntry[] {
+  const byHref = new Map(docs.map((doc) => [`/${doc.id}/`, doc]));
+  return frontPages.map((link) => {
+    const doc = byHref.get(linkFor(link));
+    if (!doc) throw new Error(`nav.ts lists ${linkFor(link)}, which has no page`);
+    return doc;
+  });
+}
 
 // The sidebar's chapters with their pages, in reading order.
 export function chapters(docs: DocsEntry[]): Chapter[] {

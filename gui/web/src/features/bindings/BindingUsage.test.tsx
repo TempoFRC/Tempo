@@ -12,6 +12,9 @@ import { usageLabel, useBindingUses, useSensorUses } from "./BindingLibrary";
 import { CommandsScreen } from "./CommandsScreen";
 import { SensorsScreen } from "./SensorsScreen";
 import { ExtensionsScreen } from "./ExtensionsScreen";
+import { buildCommandCallMap } from "./extensionResolve";
+import { pathChecks } from "../paths/pathChecks";
+import { NO_SENSORS } from "./sensorLookup";
 
 const path = (id: string, used: boolean): PathProject => ({ id, name: `Path ${id}`, createdAt: 0, updatedAt: 0,
   fieldLen: 16, fieldWid: 8, maxV: 4, maxA: 3, maxC: 4,
@@ -91,10 +94,12 @@ const drive = (entry: Record<string, unknown>) => ({ id: "drive", kind: "compose
 const KINDS: { kind: string; target: "command" | "sensor"; paths?: Record<string, PathProject>; autos?: Record<string, AutoProject> }[] = [
   { kind: "path event", target: "command", paths: { only: basePath({ events: [{ id: "e", name: "Original name", phase: "during" }] }) } },
   { kind: "failCase", target: "command", paths: { only: basePath({ failCase: { timeoutSec: 1, command: "Original name" } }) } },
+  { kind: "path stop command", target: "command", paths: { only: basePath({ events: [{ id: "e", name: "Other", phase: "during", onEnd: "Original name" }] }) } },
   { kind: "untilSensor", target: "sensor", paths: { only: basePath({ untilSensor: "sensor" }) } },
   { kind: "auto Check sensor", target: "sensor", autos: { only: baseAuto({ id: "check", kind: "check", condition: { kind: "sensor", sensorId: "sensor" }, yes: null, no: null } as unknown as SetlistNode) } },
   { kind: "direct command", target: "command", autos: { only: baseAuto({ id: "run", kind: "command", commandId: "command" } as unknown as SetlistNode) } },
   { kind: "run command", target: "command", autos: { only: baseAuto(drive({ phase: "during", commandId: "command" })) } },
+  { kind: "run stop command", target: "command", autos: { only: baseAuto(drive({ phase: "during", commandId: "other", onEnd: "command" })) } },
   { kind: "at", target: "sensor", autos: { only: baseAuto(drive({ phase: "at", commandId: "other", at: { kind: "sensor", sensorId: "sensor" } })) } },
   { kind: "endWhen", target: "sensor", autos: { only: baseAuto(drive({ phase: "endWhen", untilSensor: "sensor" })) } },
 ];
@@ -155,4 +160,31 @@ it("Link starts a command named after the unlinked name, which links it once add
   fireEvent.click(screen.getByRole("button", { name: "Add command" }));
   expect(useBindingsStore.getState().bindings.commands.map((command) => command.label)).toContain("Stow");
   expect(screen.queryByRole("group", { name: "Not linked Stow" })).toBeNull();
+});
+
+it("a renamed command a path uses only as a window's stop command keeps its alias and its use, and the stop command stays an issue to clear", () => {
+  useBindingsStore.getState().setBindings((current) => ({ ...current, commands: [
+    { id: "intake", label: "Intake", effect: { kind: "none" }, driveOwnership: "none", codeRefs: { java: "intake", python: "intake", cpp: "makeIntake" } },
+    { id: "stop", label: "StopIntake", effect: { kind: "none" }, driveOwnership: "none",
+      codeRefs: { java: "stopIntakeAction()", python: "stop_intake_action()", cpp: "makeStopIntake" } },
+  ] }));
+  useProjectStore.setState({ autos: {}, paths: { only: basePath({ events: [{ id: "e", name: "Intake", phase: "during", from: 0.2, to: 0.7, onEnd: "StopIntake" }] }) } });
+  openCommands("stop");
+  render(<CommandsScreen />);
+  fireEvent.change(screen.getByLabelText("Command label"), { target: { value: "Retract" } });
+  const commands = useBindingsStore.getState().bindings.commands;
+  expect(commands.find((command) => command.id === "stop")).toMatchObject({ label: "Retract", name: "StopIntake" });
+  expect(useProjectStore.getState().paths.only.waypoints[1].events?.[0].onEnd).toBe("StopIntake");
+  expect(screen.queryByRole("group", { name: "Not linked StopIntake" })).toBeNull();
+  // no binding's run takes a command to run as a window stops, so the path holds export on it.
+  expect(pathChecks(useProjectStore.getState().paths.only, "java", NO_SENSORS, buildCommandCallMap(commands)))
+    .toEqual([expect.objectContaining({ code: "stop-command", path: "waypoints.1.events.0.onEnd",
+      message: "Waypoint 1: Code can't run 'StopIntake' as 'Intake' stops. Delete 'Intake' and add it again, then add 'StopIntake' as its own command at 70% of the way." })]);
+});
+
+it("lists a stop command name no command links", () => {
+  useProjectStore.setState({ autos: {}, paths: { only: basePath({ events: [{ id: "e", name: "Original name", phase: "during", onEnd: "Stow" }] }) } });
+  openCommands("command");
+  render(<CommandsScreen />);
+  expect(screen.getByRole("group", { name: "Not linked Stow" })).toHaveTextContent("Used in 1 path · Only path");
 });

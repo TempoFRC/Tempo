@@ -22,6 +22,6 @@ components = [
 # Other pip packages to install, such as vendor packages (each element
 # is equivalent to a line in requirements.txt)
 requires = [
-    "robotpy-tempo==0.9.0",
+    "robotpy-tempo==0.10.0",
     "wpilib-drivers==2027.0.0a7",
 ]

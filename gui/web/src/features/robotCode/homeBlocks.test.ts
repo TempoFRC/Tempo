@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GOOGLE_JAVA_FORMAT } from "../../test/javaFormatter";
 import { defaultDestinations, destinationIssue, normalizeDestinations } from "./destinations";
 import { ownFileDestinations } from "../../test/destinations";
 import { fileLocation, homePath, includePath, placement } from "./where";
@@ -476,6 +479,38 @@ describe("adding the autos to a file that already holds them", () => {
     disk.set(FULL, JAVA);
     expect(heldAutos("java", team(PATH))).toBeNull();
   });
+});
+
+describe("a run's footprints bound in a team's class", () => {
+  const PATH = "frc/robot/RobotContainer.java";
+  const FULL = `${ROOTS.java}/${PATH}`;
+  const BIND = 'Tempo.commands().bind("Intake", intakeCommand, CommandEffect.set(RobotExtension.rect(0.5, 0, 0, 0)));';
+
+  beforeEach(() => {
+    useBindingsStore.setState({ bindings: { version: 1, sensors: [], commands: [{ id: "intake", label: "Intake",
+      effect: { kind: "set", target: { inline: { frontM: 0.5, backM: 0, leftM: 0, rightM: 0 } } }, driveOwnership: "none",
+      codeRefs: { java: "intakeCommand", python: "intake_command", cpp: "makeIntake" } }] } });
+    useProjectStore.setState({ autos: { [DEPOT_SWEEP.id]: { ...structuredClone(DEPOT_SWEEP), root: { kind: "group", id: "root", type: "sequence", children: [
+      { kind: "composer", id: "drive", composerId: DEPOT_RUN.id, commands: [{ id: "c", phase: "before", commandId: "intake" }] }] } } } });
+  });
+
+  it.each([[/^End of the constructor/, `        ${BIND}`], [/^As fields at the top of the class/, `    {\n        ${BIND}\n    }`]] as const)(
+    "writes them where the autos go (%s), reads the file back unchanged, and holds an edit to them", async (where, written) => {
+      disk.set(FULL, JAVA);
+      await addToFile("autos", team(PATH), spot("autos", team(PATH), where));
+      const file = disk.get(FULL)!;
+      expect(file).toContain(written);
+      expect(file.indexOf(BIND)).toBeLessThan(file.indexOf("Setlist depotSweep"));
+      await checkReadBack();
+      expect(useReadBackStore.getState().status.autos ?? null).toBeNull();
+      // the next write leaves the file as it is.
+      writes.length = 0;
+      await writeRobotProject([generated("autos")]);
+      expect(disk.get(FULL)).toBe(file);
+      disk.set(FULL, file.replace("rect(0.5, 0, 0, 0)", "rect(0.7, 0, 0, 0)"));
+      await checkReadBack();
+      expect(useReadBackStore.getState().status.autos).toMatchObject({ state: "blocked" });
+    });
 });
 
 describe("C++ headers where the team keeps them", () => {
@@ -1208,5 +1243,189 @@ describe("a whole file Tempo writes", () => {
     expect(usePoseStore.getState().poses.hub.x).toBe(1.75);
     await writeRobotProject([generated("poses")]);
     expect(disk.get(full)).toBe(`${edited}\n`);
+  });
+});
+
+describe("a team file its formatter rewrites", () => {
+  const PATH = "frc/robot/RobotContainer.java";
+  const full = () => `${ROOTS.java}/${PATH}`;
+  const AKIT = readFileSync(join(__dirname, "../../../../../examples/java/2026/akit_talonfx_swerve/src/main/java", PATH), "utf8");
+  const PIECES: Piece[] = ["setup", "poses", "autos"];
+  /** each piece of Tempo's added to the AdvantageKit template's RobotContainer at the end of its class or constructor. */
+  async function added(tracking: boolean) {
+    open("java");
+    if (tracking) setNewCodeTracking(true);
+    disk.set(full(), AKIT);
+    for (const piece of PIECES) await addToFile(piece, team(PATH), spot(piece, team(PATH), piece === "autos" ? /^End of the constructor/ : /^End of/));
+  }
+  /** a change to every piece: the path's speed, the waypoint and the robot's mass. */
+  function edit(step: number) {
+    useProjectStore.getState().updatePath(DEPOT_RUN.id, { maxV: 3 + step / 10 });
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2 + step / 4 } } });
+    useRobotStore.getState().setRobot({ mass: `${60 + step} kg` });
+  }
+  const writeAll = async () => { for (const piece of PIECES) await writeCodeFileNow(generated(piece)); };
+
+  it.skipIf(!GOOGLE_JAVA_FORMAT).each([false, true])("writes every piece again after each Spotless build of an AdvantageKit RobotContainer, New code tracking %s", async (tracking) => {
+    await added(tracking);
+    for (const step of [1, 2, 3]) {
+      disk.set(full(), GOOGLE_JAVA_FORMAT!(disk.get(full())!));
+      edit(step);
+      await writeAll();
+      const written = disk.get(full())!;
+      expect(written).toContain(`.limits(${3 + step / 10}, `);
+      expect(written).toContain(`.withMass(${60 + step})`);
+      expect(written).toContain(`HUB_SHOT = new Pose2d(${2 + step / 4}, `);
+    }
+    // a build and a write with nothing changed in Tempo leave the imports as the build left them.
+    const built = GOOGLE_JAVA_FORMAT!(disk.get(full())!);
+    disk.set(full(), built);
+    await writeAll();
+    const imports = (text: string) => text.slice(0, text.indexOf("\n/**"));
+    expect(imports(disk.get(full())!)).toBe(imports(built));
+    expect([undefined, "imported"]).toContain(useReadBackStore.getState().status.autos?.state);
+  });
+
+  it.each([false, true])("finds the autos again after the imports were sorted and an unused one removed, New code tracking %s", async (tracking) => {
+    await added(tracking);
+    const written = disk.get(full())!;
+    // the autos' imports block holds only what the autos and the file name.
+    expect(written).not.toContain("import java.util.List;");
+    const lines = written.split("\n");
+    const imports = lines.filter((line) => line.startsWith("import "));
+    const first = lines.findIndex((line) => line.startsWith("import "));
+    const sorted = [...lines.slice(0, first), ...[...imports].sort().filter((line) => !line.endsWith(".Translation2d;") || imports.indexOf(line) !== imports.lastIndexOf(line)),
+      ...lines.slice(first).filter((line) => !line.startsWith("import "))];
+    disk.set(full(), sorted.join("\n"));
+    edit(1);
+    await writeAll();
+    expect(disk.get(full())).toContain(".limits(3.1, ");
+    expect([undefined, "imported"]).toContain(useReadBackStore.getState().status.autos?.state);
+  });
+});
+
+describe("imports of Tempo's blocks the team's own code came to use", () => {
+  const JAVA = "frc/robot/RobotContainer.java";
+  const javaFull = () => `${ROOTS.java}/${JAVA}`;
+  const SOURCE = "package frc.robot;\n\npublic class RobotContainer {\n  public RobotContainer() {}\n}\n";
+  /** the file with a method of the team's after its constructor, which names `type` without importing it. */
+  const withTeamMethod = (text: string, type: string) =>
+    text.replace("  public RobotContainer() {}", `  public RobotContainer() {}\n\n  public ${type} start() {\n    return new ${type}();\n  }`);
+
+  it("keeps the waypoints' Pose2d import and its short name once the team's code uses it", async () => {
+    open("java");
+    disk.set(javaFull(), SOURCE);
+    await addToFile("poses", team(JAVA), spot("poses", team(JAVA), /^End of RobotContainer/));
+    expect(disk.get(javaFull())).toContain("import edu.wpi.first.math.geometry.Pose2d;");
+    disk.set(javaFull(), withTeamMethod(disk.get(javaFull())!, "Pose2d"));
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2.5 } } });
+    await writeRobotProject([generated("poses")]);
+    const written = disk.get(javaFull())!;
+    expect(written).toContain("import edu.wpi.first.math.geometry.Pose2d;");
+    expect(written).toContain("HUB_SHOT = new Pose2d(2.5, ");
+    // with no waypoint left the block imports nothing of its own, and the line the team's code names stays.
+    usePoseStore.setState({ poses: {} });
+    await writeRobotProject([generated("poses")]);
+    expect(disk.get(javaFull())).toContain("import edu.wpi.first.math.geometry.Pose2d;");
+  });
+
+  it("saves a config edit with the Translation2d import the team's code uses left in place", async () => {
+    open("java");
+    disk.set(javaFull(), SOURCE);
+    await addToFile("setup", team(JAVA), spot("setup", team(JAVA), /^End of RobotContainer/));
+    disk.set(javaFull(), withTeamMethod(disk.get(javaFull())!, "Translation2d"));
+    useRobotStore.getState().setRobot({ mass: "63 kg" });
+    await writeRobotProject([generated("setup")]);
+    const written = disk.get(javaFull())!;
+    expect(written).toContain(".withMass(63)");
+    expect(written).toContain("import edu.wpi.first.math.geometry.Translation2d;");
+    expect(written).not.toContain("edu.wpi.first.math.geometry.Translation2d(");
+  });
+
+  it("keeps the config's import of a Tempo type a Python module's own code uses after the config stops naming it", async () => {
+    open("python");
+    const full = "/robot/robotcontainer.py";
+    disk.set(full, readFileSync(join(__dirname, "../../../../../examples/python/2026/wpilib_tank/robotcontainer.py"), "utf8"));
+    useRobotStore.getState().setRobot((config) => ({ ...config, tuning: { ...config.tuning, measured: { maxVelocity: 4.2 } } }));
+    await addToFile("setup", team("robotcontainer.py"), spot("setup", team("robotcontainer.py"), /^End of the file/));
+    expect(disk.get(full)).toMatch(/^# tempo:begin config-imports\nfrom tempo import \([^)]*\bMeasuredConfigs\b/m);
+    disk.set(full, `${disk.get(full)!}\n\ndef calibrated():\n    return MeasuredConfigs()\n`);
+    useRobotStore.getState().setRobot((config) => ({ ...config, tuning: { ...config.tuning, measured: undefined } }));
+    await writeRobotProject([generated("setup")]);
+    const written = disk.get(full)!;
+    expect(written).not.toContain(".with_measured(");
+    expect(blockText(blockRegions(written, "python", "config").imports!)).toMatch(/^from tempo import\b.*\bMeasuredConfigs\b/ms);
+  });
+
+  it("writes a waypoint's heading type in full once the team's Java code declares a field of that name", async () => {
+    open("java");
+    useSettingsStore.getState().update({ angularUnit: "deg" });
+    disk.set(javaFull(), readFileSync(join(__dirname, "../../../../../examples/java/2026/wpilib_tank/src/main/java", JAVA), "utf8"));
+    await addToFile("poses", team(JAVA), spot("poses", team(JAVA), /^End of RobotContainer/));
+    expect(disk.get(javaFull())).toContain("Rotation2d.fromDegrees(0)");
+    disk.set(javaFull(), disk.get(javaFull())!.replace("public class RobotContainer {\n", "public class RobotContainer {\n  private final double Rotation2d = 0;\n"));
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2.5 } } });
+    await writeRobotProject([generated("poses")]);
+    expect(disk.get(javaFull())).toContain("HUB_SHOT = new Pose2d(2.5, 2.25, edu.wpi.first.math.geometry.Rotation2d.fromDegrees(0));");
+    expect(disk.get(javaFull())).not.toContain("import edu.wpi.first.math.geometry.Rotation2d;");
+  });
+
+  it("imports a waypoint's heading type under an alias once the team's Python module binds that name", async () => {
+    open("python");
+    useSettingsStore.getState().update({ angularUnit: "deg" });
+    const full = "/robot/robotcontainer.py";
+    disk.set(full, readFileSync(join(__dirname, "../../../../../examples/python/2026/wpilib_tank/robotcontainer.py"), "utf8"));
+    await addToFile("poses", team("robotcontainer.py"), spot("poses", team("robotcontainer.py"), /^End of the file/));
+    expect(disk.get(full)).toContain("Rotation2d.fromDegrees(0)");
+    disk.set(full, disk.get(full)!.replace("import constants\n", "import constants\n\nRotation2d = \"the team's heading\"\n"));
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2.5 } } });
+    await writeRobotProject([generated("poses")]);
+    const written = disk.get(full)!;
+    expect(written).toContain("HUB_SHOT = Pose2d(2.5, 2.25, _tempo_Rotation2d.fromDegrees(0))");
+    expect(written).toMatch(/^from wpimath\.geometry import Rotation2d as _tempo_Rotation2d$/m);
+    expect(written).not.toMatch(/^from wpimath\.geometry import .*\bRotation2d\b(?! as)/m);
+  });
+
+  it("keeps the waypoints' Rotation2d import for a Java parameter type beside a parameter of that name", async () => {
+    open("java");
+    useSettingsStore.getState().update({ angularUnit: "deg" });
+    disk.set(javaFull(), readFileSync(join(__dirname, "../../../../../examples/java/2026/wpilib_tank/src/main/java", JAVA), "utf8"));
+    await addToFile("poses", team(JAVA), spot("poses", team(JAVA), /^End of RobotContainer/));
+    expect(disk.get(javaFull())).toContain("import edu.wpi.first.math.geometry.Rotation2d;");
+    disk.set(javaFull(), disk.get(javaFull())!.replace("public class RobotContainer {\n",
+      "public class RobotContainer {\n  void turn(Rotation2d heading, double Rotation2d) {}\n"));
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2.5 } } });
+    await writeRobotProject([generated("poses")]);
+    const written = disk.get(javaFull())!;
+    expect(written).toContain("import edu.wpi.first.math.geometry.Rotation2d;");
+    expect(written).toMatch(/HUB_SHOT = new Pose2d\(2\.5, 2\.25, (?:edu\.wpi\.first\.math\.geometry\.)?Rotation2d\.fromDegrees\(0\)\);/);
+  });
+
+  it("keeps the waypoints' Pose2d import, unaliased, for a Python default value that constructs one", async () => {
+    open("python");
+    const full = "/robot/robotcontainer.py";
+    disk.set(full, readFileSync(join(__dirname, "../../../../../examples/python/2026/wpilib_tank/robotcontainer.py"), "utf8"));
+    await addToFile("poses", team("robotcontainer.py"), spot("poses", team("robotcontainer.py"), /^End of the file/));
+    disk.set(full, `${disk.get(full)!}\n\ndef reset(pose=Pose2d()):\n    return pose\n`);
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2.5 } } });
+    await writeRobotProject([generated("poses")]);
+    const written = disk.get(full)!;
+    expect(written).toMatch(/^from wpimath\.geometry import .*\bPose2d\b(?! as)/m);
+    expect(written).not.toContain("_tempo_Pose2d");
+    expect(written).toContain("HUB_SHOT = Pose2d(2.5, ");
+  });
+
+  it("keeps a Python module's Pose2d import unaliased once the module's own code uses it", async () => {
+    open("python");
+    disk.set("/robot/robotcontainer.py", "class RobotContainer:\n    def __init__(self):\n        pass\n");
+    await addToFile("poses", team("robotcontainer.py"), spot("poses", team("robotcontainer.py"), /^End of the file/));
+    const added = disk.get("/robot/robotcontainer.py")!;
+    disk.set("/robot/robotcontainer.py", added.replace("        pass\n", "        pass\n\n    def start(self):\n        return Pose2d()\n"));
+    usePoseStore.setState({ poses: { [POSE.id]: { ...POSE, x: 2.5 } } });
+    await writeRobotProject([generated("poses")]);
+    const written = disk.get("/robot/robotcontainer.py")!;
+    expect(written).toMatch(/^from wpimath\.geometry import .*\bPose2d\b(?! as)/m);
+    expect(written).not.toContain("_tempo_Pose2d");
+    expect(written).toContain("HUB_SHOT = Pose2d(2.5, ");
   });
 });

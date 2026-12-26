@@ -12,6 +12,7 @@
 #include <cmath>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -34,9 +35,14 @@ using json = nlohmann::json;
 namespace angular = tempo::detail::angular_defaults;
 namespace check = tempo::detail::limits_check;
 
-json table(const std::string& name) {
-    std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/" + name);
-    return json::parse(file);
+const json& table(const std::string& name) {
+    static std::map<std::string, json> parsed;
+    const auto [entry, added] = parsed.try_emplace(name);
+    if (added) {
+        std::ifstream file(std::string(TEMPO_REPO_ROOT) + "/tests/fixtures/api/" + name);
+        entry->second = json::parse(file);
+    }
+    return entry->second;
 }
 
 std::array<double, 3> triple(const json& value) {

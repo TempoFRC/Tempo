@@ -13,13 +13,13 @@ import { PathCodeMode } from "./PathCodeMode";
 import { PlaybackBar } from "./PlaybackBar";
 import { PathPanel } from "./PathPanel";
 import { PathToolbar } from "./PathToolbar";
-import { pathIssues, type PathIssue } from "./pathIssues";
+import { differentialDepartureIssues, pathIssues, type PathIssue } from "./pathIssues";
 import { navigate } from "../../app/router";
 import { useEditorDocument } from "../../app/editorDocuments";
 import { CodeBlockedNote } from "../../components/code/CodeBlockedNote";
 import { useEditorStore, selectDragging, currentEditorPlanStamp, selectPathItem } from "./pathEditorStore";
 import { isPlanStale } from "../../planner/planStamp";
-import { useProjectStore, type PathProject } from "../../workspace/projectStore";
+import { projectSaveLabel, useProjectStore, type PathProject } from "../../workspace/projectStore";
 import { useRobotStore } from "../robot/robotStore";
 import { usePackStore, selectActivePack } from "../packs/packStore";
 import { PlanStatus } from "../../planner/PlanStatus";
@@ -32,6 +32,7 @@ import { MAX_SETLIST_STRING_LENGTH } from "../autos/tree";
 import { EditorHeader } from "../../components/layout/EditorHeader";
 import { Modal } from "../../components/layout/Modal";
 import { usePathEditing } from "./usePathEditing";
+import { PathSaveConflict } from "./PathSaveConflict";
 import { useLeaveGuard } from "../../app/leaveGuard";
 import { PATH_DOCUMENT } from "./pathDocument";
 import { useSteadyWaypoints } from "./useSteadyWaypoints";
@@ -48,6 +49,8 @@ export function PathScreen() {
   const codeBlocked = useEditorStore((s) => s.codeBlocked);
   const origin = storedPath?.origin;
   const dirty = useEditorStore((s) => s.dirty);
+  const saveConflict = useEditorStore((s) => s.saveConflict);
+  const saving = useProjectStore((s) => s.saving.paths);
   const waypoints = useSteadyWaypoints();
   const rotTargets = useEditorStore((s) => s.rotTargets);
   const constraintZones = useEditorStore((s) => s.constraintZones);
@@ -108,7 +111,18 @@ export function PathScreen() {
     settledIssues.current = pathIssues(path, effects, sensors, defaultLang, calls, drivetrain);
     return settledIssues.current;
   }, [dragging, pathId, name, waypoints, maxV, maxA, maxC, fieldLen, fieldWid, rotTargets, constraintZones, endVel, origin, resetOdometry, effects, sensors, calls, defaultLang, avoidZones, disableZones, enableZones, simpleNames, drivetrain]);
-  const problemCount = usePathProblems(issues).length;
+  // how a differential drivetrain leaves its rest points is read off the plan
+  // drawn for the path as it stands, so a landing plan updates these without
+  // running the emitter again.
+  const plan = useEditorStore((s) => s.plan != null && s.planStamp === currentEditorPlanStamp() ? s.plan : null);
+  const settledDepartures = useRef<PathIssue[]>([]);
+  const departures = useMemo(() => {
+    if (dragging) return settledDepartures.current;
+    settledDepartures.current = drivetrain === "differential" ? differentialDepartureIssues(waypoints, plan) : [];
+    return settledDepartures.current;
+  }, [dragging, drivetrain, waypoints, plan, simpleNames]);
+  const allIssues = useMemo(() => departures.length ? [...issues, ...departures] : issues, [issues, departures]);
+  const problemCount = usePathProblems(allIssues).length;
 
   // leaving the path saves it first; an invalid code draft keeps it open.
   useLeaveGuard(() => {
@@ -120,7 +134,7 @@ export function PathScreen() {
     if (editor.codeBlocked) return false;
     editor.endGesture();
     editor.setPlaying(false);
-    if (editor.pathId && useProjectStore.getState().paths[editor.pathId]) editor.saveProject();
+    if (editor.dirty && editor.pathId && useProjectStore.getState().paths[editor.pathId]) return editor.saveProject();
     return true;
   });
   usePathExit(undefined, viewSession);
@@ -142,17 +156,18 @@ export function PathScreen() {
       document={{ kind: "path", id: pathId }}
       title={name ?? "Path"}
       onRename={(name) => useEditorStore.getState().setPathName(name)} renameDisabled={codeInvalid} nameMaxLength={MAX_SETLIST_STRING_LENGTH}
-      status={dirty ? "Unsaved changes" : "All changes saved"}
+      status={saveConflict ? "Path changed in another tab" : projectSaveLabel(dirty, saving)}
       actions={<>
+        <PathSaveConflict />
         <Button aria-label="Mirror left/right" disabled={codeInvalid || empty} onClick={mirror} iconLeft={<Icon name="mirror-field" />}
           title="Mirror the path left/right across the field's long centerline">Mirror</Button>
         {mirrorError && <Modal title="Cannot mirror path" message={mirrorError} onClose={() => setMirrorError(null)}
           footer={<Button onClick={() => setMirrorError(null)}>Close</Button>} />}
       </>}
     />
-  ), [pathId, name, codeInvalid, dirty, empty, mirror, mirrorError]);
-  const properties = useMemo(() => <PathPanel key={pathId} issues={issues} onShowCode={() => setMode("code")} />, [pathId, issues, setMode]);
-  const code = useMemo(() => <PathCodeMode key={pathId} issues={issues} active={mode === "code"} onShowProperties={() => setMode("list")} />, [pathId, issues, mode, setMode]);
+  ), [pathId, name, codeInvalid, dirty, empty, mirror, mirrorError, saving, saveConflict]);
+  const properties = useMemo(() => <PathPanel key={pathId} issues={allIssues} onShowCode={() => setMode("code")} />, [pathId, allIssues, setMode]);
+  const code = useMemo(() => <PathCodeMode key={pathId} issues={allIssues} active={mode === "code"} onShowProperties={() => setMode("list")} />, [pathId, allIssues, mode, setMode]);
   const canvas = useMemo(() => <div data-testid="path-canvas" style={{ position: "absolute", inset: 0 }}>
     <CanvasStage viewSession={viewSession} tools />
     {codeInvalid && <CodeBlockedNote />}
@@ -163,7 +178,7 @@ export function PathScreen() {
       <PathPlanStatus busy={editing.busy} unrouted={editing.unrouted}
         unroutedReason={editing.unroutedReason} blockedReason={editing.blockedReason} hasPack={hasPack}
         onReplan={editing.retry}
-        onChoosePack={() => { useEditorStore.getState().saveProject(); navigate({ view: "packs" }); }} />
+        onChoosePack={() => navigate({ view: "packs" })} />
     </div>
   </>, [editing.busy, editing.unrouted, editing.unroutedReason, editing.blockedReason, hasPack, editing.retry]);
   const timeline = useMemo(() => <PlaybackBar />, []);

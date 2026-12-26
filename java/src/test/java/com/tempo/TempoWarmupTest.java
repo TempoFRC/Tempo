@@ -3,6 +3,7 @@ package com.tempo;
 import com.tempo.config.TankConfigs;
 import com.tempo.config.TankSideConfigs;
 import com.tempo.config.TestConfigs;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -12,6 +13,8 @@ import com.tempo.config.RobotFootprint;
 import com.tempo.config.TempoConfig;
 import com.tempo.internal.TempoConsole;
 import com.tempo.internal.WarmupAccess;
+import com.tempo.logging.TempoLogging;
+import com.tempo.logging.TempoWarning;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.lang.reflect.Field;
@@ -70,6 +73,41 @@ class TempoWarmupTest {
         Files.deleteIfExists(packPath);
     }
 
+    @Test
+    void aFieldCenterPackIsProbedFromItsOwnOrigin() throws Exception {
+        Tempo.resetForTesting();
+        Files.writeString(packPath, """
+            [meta]
+            name = "CenterWarmupProbe"
+            year = 2027
+            version = 1
+            [field]
+            lengthM = 20.0
+            widthM = 20.0
+            origin = "fieldCenter"
+            symmetry = "rotational"
+            """);
+        Tempo.configureForTesting(
+            TestConfigs.exact(ReplanSettings.defaults(), TrajectoryConstraints.defaults(),
+                FollowerGains.defaults(), RobotFootprint.circle(0.4)),
+            packPath);
+        Field routeCommands = WarmupAccess.class.getDeclaredField("routeCommands");
+        routeCommands.setAccessible(true);
+        Class.forName("com.tempo.wpi.RouteWarmup");
+        Object real = routeCommands.get(null);
+        AtomicReference<double[]> probed = new AtomicReference<>();
+        WarmupAccess.install(probed::set);
+        try {
+            Method warmup = Tempo.class.getDeclaredMethod("runWarmup");
+            warmup.setAccessible(true);
+            warmup.invoke(null);
+        } finally {
+            routeCommands.set(null, real);
+        }
+        // the first probe, a fifth of the way in from the corner at the field's low x and y.
+        assertArrayEquals(new double[] {-6.0, -6.0, 1.0, 0.6}, probed.get(), 1e-9);
+    }
+
     private static String console(Runnable body) {
         PrintStream out = System.out;
         PrintStream err = System.err;
@@ -92,13 +130,19 @@ class TempoWarmupTest {
         Method warmup = Tempo.class.getDeclaredMethod("runWarmup");
         warmup.setAccessible(true);
         long start = System.nanoTime();
-        String printed = console(() -> {
-            try {
-                warmup.invoke(null);
-            } catch (ReflectiveOperationException failure) {
-                throw new AssertionError(failure);
-            }
-        });
+        String printed;
+        TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, false);
+        try {
+            printed = console(() -> {
+                try {
+                    warmup.invoke(null);
+                } catch (ReflectiveOperationException failure) {
+                    throw new AssertionError(failure);
+                }
+            });
+        } finally {
+            TempoLogging.silence(TempoWarning.Code.PLAN_WAIT, true);
+        }
         assertFalse(printed.contains("warmup skipped"), printed);
         assertFalse(printed.contains("first tick"), "a throwaway route says nothing: " + printed);
         assertFalse(printed.contains("failed"), printed);

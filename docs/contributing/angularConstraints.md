@@ -2,9 +2,9 @@
 
 The standard swerve planner accepts a chassis angular acceleration limit through
 `LimitsConfigs.maxAngularAcceleration(AngularAcceleration)`. Python and
-C++ use `max_angular_acceleration` with a value in rad/s². The existing
-`maxAngularVelocity` setting supplies the angular speed limit. Zero and positive
-infinity leave either limit unset. Negative values and NaN are rejected.
+C++ use `max_angular_acceleration` in rad/s². Set the angular speed limit
+with `maxAngularVelocity`. Zero and positive infinity leave either limit
+unset. Negative values and NaN are rejected.
 
 The acceleration limit is opt-in. With it disabled, heading interpolation
 does not impose an acceleration bound. The C entry point
@@ -99,6 +99,8 @@ acceleration may change discontinuously. No jerk bound is implied. These
 profiles follow the cubic and trapezoidal time scaling in
 [Modern Robotics, chapter 9](https://modernrobotics.northwestern.edu/nu-gm-book-resource/9-1-and-9-2-point-to-point-trajectories-part-2-of-2/).
 
+### Module speed and wheel force
+
 On a swerve drive a module at offset `r` moves at the chassis velocity plus
 `omega x r`, so a turn shares the module's wheel speed with translation. A
 route resolved from a robot configuration carries the drive's wheel speed and
@@ -126,6 +128,23 @@ never ask a module for more than it drives. A differential or mecanum leg (the
 mecanum wheel model shares its own wheel speed), a leg that crosses terrain
 and a leg with Rotation Lock holds plan against the angular caps alone.
 
+A leg entered turning, as one planned again after a hit is, cannot take a rate
+below its entry rate: a start above the cap stops the robot to slow the turn
+first. A stretch that wants a slower turn would hold the entry rate's share to
+its end, which at `S / r` leaves nothing to translate with. Where it saves more
+than a twentieth of the stretch's estimated time (`SPLIT_GAIN`), the planner
+slows the entry turn to rest over a short first part, with a target at the
+heading it stops at, and shares the rest of the stretch as a turn from rest
+(`Trajectory::spin_down`). Translation over the first part follows what the
+slowing turn leaves of the wheel speed. An entry turn that needs half a turn or
+more to stop ends at the target nearest where it stops (`turn_from`), since the
+shortest turn would unwind a whole revolution from there. In 3,000 seeded hits
+on a hairpin, a slalom and a straight leg at 4 m/s, each up to 3.5 rad and
+0.7 m over 0.1 s, holding the entry rate leaves 218 routes unfinished after
+40 s and this leaves none. The slowest finishes in 7.2 s in place of 36.8 s. Of
+the 2,782 routes that finish either way, 949 finish sooner and 138 later, by
+1.26 s at most, and 99 in 100 finish no more than 0.3 s later.
+
 A module's wheel force at a wheel speed falls toward the drive's top speed
 (back EMF and the loss that grows with speed), so the angular acceleration a
 robot reaches while it translates falls with its speed. `ModuleSpeed` carries
@@ -147,6 +166,8 @@ leg, the plans that ask for more angular acceleration than the curve gives at
 their speed drop from 433 of 1,272 (peak 1.64 times the curve) to none. That
 comes at +4.5% plan time (3 faster, 799 slower, 470 unchanged). Without a curve
 every plan keeps its bits.
+
+### Speed caps between keyframes
 
 A turn whose stretch between keyframes would run short of its turn time caps
 that stretch's speed at the highest value whose capped profile, with its ramps
@@ -174,6 +195,8 @@ that loses a little on every round never settles. On CTRE's "Tests"
 auto a module share clipping the second leg's first sample ahead of a
 tightening curve braked it by 0.7 mm/s a round, until the junction gave up and
 stopped the robot there.
+
+### Heading on travel-facing legs
 
 A travel-facing leg's bounded heading goes through the travel heading at
 anchors picked from the path's samples (`Trajectory::face_travel_anchors`).

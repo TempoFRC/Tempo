@@ -3,7 +3,7 @@
 // again once the pointer is released.
 import { StrictMode } from "react";
 import { beforeEach, expect, test, vi } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { PathScreen } from "./PathScreen";
 import { PlannerContext } from "../../planner/plannerContext";
 import { useEditorStore } from "./pathEditorStore";
@@ -95,6 +95,23 @@ test.each([
   expect(within(screen.getByTestId("wp-attention")).getByRole("alert")).toHaveTextContent(message);
 });
 
+test("a waypoint off the field says so in full once, under its position, and Needs attention names the field in the danger color", () => {
+  useProjectStore.setState({ paths: { p1: { ...project, waypoints: [project.waypoints[0], { ...project.waypoints[1], x: 99 }, project.waypoints[2]] } } });
+  render(<PlannerContext.Provider value={planner}><PathScreen /></PlannerContext.Provider>);
+  act(() => useEditorStore.getState().select(1));
+  const attention = within(screen.getByTestId("wp-attention")).getByRole("alert");
+  expect(attention).toHaveTextContent(/^Position: off the field$/);
+  expect(attention).toHaveClass("isec__error");
+  expect(attention).not.toHaveClass("right-panel__note--warning");
+  const full = screen.getAllByText(/Waypoint 1 is off the field \(x = 99 m\)\. The field is/);
+  expect(full).toHaveLength(1);
+  expect(screen.getByTestId("wp-position")).toContainElement(full[0]);
+  for (const axis of ["waypoint x", "waypoint y"]) {
+    expect(screen.getByLabelText(axis)).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText(axis)).toHaveAccessibleDescription(/Waypoint 1 is off the field/);
+  }
+});
+
 test("a leg's issue names the keep-in in the form Simple names picks, and follows a change", () => {
   useProjectStore.setState({ paths: { p1: { ...project, waypoints: [project.waypoints[0],
     { ...project.waypoints[1], keepIn: { kind: "near", id: "hub", distM: 1 } }, project.waypoints[2]] } } });
@@ -106,4 +123,23 @@ test("a leg's issue names the keep-in in the form Simple names picks, and follow
   expect(alert()).toContain("Keep-in 'near zone'");
   act(() => useSettingsStore.getState().update({ simpleNames: false }));
   expect(alert()).toContain("Stay within 'near zone'");
+});
+
+test("a differential drivetrain's start off the drawn plan marks the start waypoint and counts on the Code tab", async () => {
+  // the plan leaves (2, 2) toward (5, 4), 33.7 degrees off the start heading of 0.
+  const along = Math.atan2(2, 3);
+  const turned = {
+    ...planner,
+    planPreview: async () => ({ samples: new Float64Array([0, 2, 2, along, 0, 0.5, 5, 4, along, 0, 1, 8, 6, along, 0]), stride: 5, count: 3, duration: 1,
+      waypointTimes: new Float64Array([0, 0.5, 1]) }),
+    planRouted: async () => ({ samples: new Float64Array([0, 2, 2, along, 0, 0.5, 5, 4, along, 0, 1, 8, 6, along, 0]), stride: 5, count: 3, duration: 1,
+      waypointTimes: new Float64Array([0, 0.5, 1]) }),
+  } as PlannerService;
+  useRobotStore.setState({ config: { ...useRobotStore.getState().config, drivetrainType: "differential" } });
+  render(<PlannerContext.Provider value={turned}><PathScreen /></PlannerContext.Provider>);
+  const start = () => screen.getByTestId("waypoint-list").querySelector<HTMLElement>('[data-waypoint-row="0"]')!;
+  await waitFor(() => expect(within(start()).getByRole("img", { name: "has an issue" })).toBeInTheDocument());
+  expect(screen.getByRole("tab", { name: /to fix/ })).toBeInTheDocument();
+  act(() => useRobotStore.setState({ config: { ...useRobotStore.getState().config, drivetrainType: "swerve" } }));
+  await waitFor(() => expect(within(start()).queryByRole("img", { name: "has an issue" })).toBeNull());
 });

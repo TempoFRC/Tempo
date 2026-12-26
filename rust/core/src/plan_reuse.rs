@@ -9,9 +9,11 @@
 //! the cache's state reads it as such a plan would. A plan whose inputs are an
 //! earlier plan's to the bit asks the cache for the routes that plan asked,
 //! in the same order ([`crate::pathfinding::replay_routes`]); where each is
-//! still the route it got, the plan is that plan. Past the route, three
+//! still the route it got, the plan is that plan. Past the route, four
 //! results are kept:
 //!
+//! - the shape a run of legs takes, by the points, limits, ways and obstacles
+//!   its search reads;
 //! - the fitted spline, by every input the fit reads: the route's points,
 //!   curve modes and anchors, and the certificate's context (obstacles, swept
 //!   outline, radius, keep-ins, field bounds, handoff tangents);
@@ -75,20 +77,26 @@ struct Limits {
 /// ([`crate::spline::Sampling::Spaced`]).
 const PLANS: Limits = Limits {
     count: 256,
-    bytes: 8 << 20,
+    bytes: 7 << 20,
 };
 
-/// Finished plans retain two MiB of the ten MiB plan budget, so large
+/// Finished plans retain three MiB of the ten MiB plan budget, so large
 /// intermediate candidates cannot evict the answers of complete legs.
 const FINISHED_PLANS: Limits = Limits {
     count: 256,
-    bytes: 2 << 20,
+    bytes: 3 << 20,
 };
 
 /// the fits kept, with their keys, splines and anchors
 const FITS: Limits = Limits {
     count: 64,
     bytes: 1 << 20,
+};
+
+/// the shapes kept, with their keys, a few hundred words each
+const SHAPES: Limits = Limits {
+    count: 64,
+    bytes: 1 << 18,
 };
 
 /// the sample grids kept
@@ -110,6 +118,7 @@ const PROFILES: Limits = Limits {
 pub(crate) struct PlanReuse {
     plans: Mutex<Kept<(PlanKey, Arc<Plan>)>>,
     finished_plans: Mutex<Kept<(PlanKey, Arc<Plan>)>>,
+    shapes: Mutex<Kept<(Words, Option<Shaped>)>>,
     fits: Mutex<Kept<(Words, Fit)>>,
     grids: Mutex<GridMemo>,
     profiles: Mutex<Kept<Profile>>,
@@ -117,6 +126,9 @@ pub(crate) struct PlanReuse {
     /// served ([`PlanReuse::work`])
     work: std::sync::atomic::AtomicU64,
 }
+
+/// a run's shape and the time its search expects, in seconds
+pub(crate) type Shaped = (Vec<crate::shape::ShapeKnot>, f64);
 
 /// Records with their latest use and how many bytes each holds. A record
 /// is found by its tags first, which sit in the list of entries itself, so a
@@ -352,6 +364,7 @@ impl PlanKey {
                 }
             }
         }
+        curve_words(&mut words, config.curve.as_deref());
         push_point(&mut words, from);
         crossing_words(&mut words, crossings);
         optional_word(&mut words, head_budget_m);
@@ -607,6 +620,67 @@ fn shape_words(words: &mut Vec<u64>, shape: &Shape) {
     }
 }
 
+fn curve_words(words: &mut Vec<u64>, curve: Option<&[crate::shape::ShapeKnot]>) {
+    // a route the search takes samples its curve apart from one it does not,
+    // even where it found no shape
+    words.push(curve.map_or(0, |knots| 1 + knots.len() as u64));
+    let knots = curve.unwrap_or_default();
+    for knot in knots {
+        push_point(words, knot.point);
+        vector_words(words, knot.arriving);
+        vector_words(words, knot.leaving);
+        words.push(u64::from(knot.added));
+    }
+}
+
+/// every input the search for the shape of a run of legs reads
+/// ([`crate::shape::fastest_tangents`]): the obstacles `config` plans around,
+/// the robot's `radius`, and the run's `knots`, `legs` and `ways`
+pub(crate) fn run_words(
+    config: &ReplannerConfig,
+    radius: f64,
+    knots: &[crate::shape::Knot],
+    legs: &[crate::shape::LegLimits],
+    ways: &[&[Point2d]],
+) -> Words {
+    let mut words = Vec::with_capacity(16 + 10 * knots.len() + 8 * ways.len());
+    words.push(config.pack.source_id());
+    words.push(alliance_word(config.alliance));
+    words.extend([
+        config.avoid_zone_mask,
+        radius.to_bits(),
+        config.obstacle_margin_m.to_bits(),
+    ]);
+    words.push(config.custom_obstacles.len() as u64);
+    for obstacle in &config.custom_obstacles {
+        words.push(alliance_word(obstacle.alliance));
+        push_obstacles(&mut words, std::iter::once(obstacle));
+    }
+    words.push(knots.len() as u64);
+    for knot in knots {
+        push_point(&mut words, knot.point);
+        words.extend([knot.speed_cap_mps.to_bits(), u64::from(knot.added)]);
+        match knot.fixed {
+            None => words.push(0),
+            Some(tangent) => {
+                words.push(1);
+                vector_words(&mut words, tangent);
+            }
+        }
+    }
+    for leg in legs {
+        words
+            .extend([leg.speed_mps, leg.acceleration_mps2, leg.centripetal_mps2].map(f64::to_bits));
+    }
+    for way in ways {
+        words.push(way.len() as u64);
+        for &point in *way {
+            push_point(&mut words, point);
+        }
+    }
+    Words::new(words)
+}
+
 /// every input the route fit reads, as bits
 /// ([`crate::replanner::Replanner`]'s `fit_route_spline_profiled`): the pack,
 /// alliance and masks that make its hard set, the radius, footprint and
@@ -680,6 +754,7 @@ pub(crate) fn fit_words(
             }
         }
     }
+    curve_words(&mut words, config.curve.as_deref());
     crossing_words(&mut words, &config.cross_order);
     words.push(config.custom_obstacles.len() as u64);
     for obstacle in &config.custom_obstacles {
@@ -725,7 +800,10 @@ const SEGMENT_INDEX: usize = 4096;
 pub(crate) struct Grid {
     /// the spline's segments as bits, eight words each
     spline: Vec<u64>,
-    /// [`words_hash`] of `spline`
+    /// whether it gives short, gentle segments half their samples
+    /// ([`halves_in`])
+    halves: bool,
+    /// [`grid_hash`] of `spline` and `halves`
     hash: u64,
     /// [`segment_hash`] of the first segment, zero for none
     first_segment: u64,
@@ -747,6 +825,17 @@ fn segment_hash(spline: &[u64], index: usize, sampling: Sampling) -> u64 {
     words[8] = index as u64;
     words[9] = sampling.word();
     words_hash(&words)
+}
+
+/// whether `sampling` gives the short, gentle segments of `spline` half their
+/// samples ([`Spline::halves_short`]): only a spaced grid does
+fn halves_in(spline: &Spline, sampling: Sampling) -> bool {
+    sampling == Sampling::Spaced && spline.halves_short()
+}
+
+/// a hash of a spline's words and of whether its grid halves short segments
+fn grid_hash(words: &[u64], halves: bool) -> u64 {
+    words_hash(words) ^ u64::from(halves)
 }
 
 fn spline_words(spline: &Spline) -> Vec<u64> {
@@ -772,8 +861,11 @@ impl Grid {
 
     /// whether this is the grid of `spline`, with hash `hash`, sampled as
     /// `sampling` samples it
-    fn is_of(&self, spline: &[u64], hash: u64, sampling: Sampling) -> bool {
-        self.hash == hash && self.sampling == sampling && words_equal(&self.spline, spline)
+    fn is_of(&self, spline: &[u64], halves: bool, hash: u64, sampling: Sampling) -> bool {
+        self.hash == hash
+            && self.halves == halves
+            && self.sampling == sampling
+            && words_equal(&self.spline, spline)
     }
 
     /// whether this grid holds segment `index` of `spline` sampled as
@@ -831,7 +923,8 @@ impl Grid {
         for index in 0..segments {
             let n = starts[index + 1] - starts[index];
             // a donor holds the segment's bits at this index under this
-            // sampling, and so its count
+            // sampling, though not its count where one halves the segment
+            // and the other does not
             let donor = donor(&words, index).filter(|grid| {
                 grid.starts
                     .get(index + 1)
@@ -851,7 +944,7 @@ impl Grid {
                             evaluated(
                                 index,
                                 index as f64 + i as f64 / n as f64,
-                                basis.map(|b| &b[i]),
+                                basis.as_ref().map(|b| b.at(i)),
                             ),
                             None,
                         );
@@ -860,8 +953,10 @@ impl Grid {
             }
         }
         take(evaluated(segments, segments as f64, None), None);
+        let halves = halves_in(spline, sampling);
         Grid {
-            hash: words_hash(&words),
+            halves,
+            hash: grid_hash(&words, halves),
             first_segment: if segments > 0 {
                 segment_hash(&words, 0, sampling)
             } else {
@@ -977,7 +1072,7 @@ struct Profile {
 /// whether two grids are one: the same record, or samples of the same
 /// spline at the same spacing
 fn same_grid(a: &Arc<Grid>, b: &Arc<Grid>) -> bool {
-    Arc::ptr_eq(a, b) || a.is_of(&b.spline, b.hash, b.sampling)
+    Arc::ptr_eq(a, b) || a.is_of(&b.spline, b.halves, b.hash, b.sampling)
 }
 
 /// how many leading samples two grids share to the bit in everything a
@@ -1089,6 +1184,34 @@ impl PlanReuse {
         }
     }
 
+    /// The shape of the inputs `key` names, or none where the search found
+    /// none; on inputs no record holds, `search` finds it and the result is
+    /// kept.
+    pub(crate) fn shape(
+        &self,
+        mut key: Words,
+        search: impl FnOnce() -> Option<Shaped>,
+    ) -> Option<Shaped> {
+        if let Some(mut shapes) = lock_if_free(&self.shapes) {
+            if let Some((_, kept)) =
+                shapes.find(|[hash, _]| hash == key.hash, |(words, _)| *words == key)
+            {
+                return kept.clone();
+            }
+        }
+        let shape = search();
+        if let Some(mut shapes) = lock_if_free(&self.shapes) {
+            key.compact();
+            let bytes = std::mem::size_of::<(Words, Option<Shaped>)>()
+                + key.bytes()
+                + shape.as_ref().map_or(0, |(knots, _)| {
+                    knots.capacity() * std::mem::size_of::<crate::shape::ShapeKnot>()
+                });
+            shapes.keep([key.hash, 0], (key, shape.clone()), bytes, SHAPES);
+        }
+        shape
+    }
+
     /// the spline a fit with inputs `key` found, its anchors written to
     /// `target_waypoints`; on a fit no record holds, `fit` fits it and the
     /// result is kept. A fit that unwinds keeps nothing.
@@ -1140,19 +1263,20 @@ impl PlanReuse {
     /// the sample grid of `spline` sampled as `sampling` samples it
     pub(crate) fn grid(&self, spline: &Spline, sampling: impl Into<Sampling>) -> Arc<Grid> {
         let words = spline_words(spline);
-        let hash = words_hash(&words);
         let sampling = match sampling.into() {
             Sampling::Uniform(per_segment) => Sampling::Uniform(per_segment.max(2)),
             Sampling::Spaced => Sampling::Spaced,
         };
         let n = sampling;
+        let halves = halves_in(spline, sampling);
+        let hash = grid_hash(&words, halves);
         let Some(mut memo) = lock_if_free(&self.grids) else {
             return Arc::new(Grid::sample(spline, words, sampling, |_, _| None));
         };
-        if let Some(grid) = memo
-            .grids
-            .find(|[kept, _]| kept == hash, |grid| grid.is_of(&words, hash, n))
-        {
+        if let Some(grid) = memo.grids.find(
+            |[kept, _]| kept == hash,
+            |grid| grid.is_of(&words, halves, hash, n),
+        ) {
             return Arc::clone(grid);
         }
         let GridMemo { grids, segments } = &mut *memo;
@@ -1329,6 +1453,18 @@ mod tests {
             .sweeps
         };
         assert_ne!(inputs(None), inputs(Some(drive)));
+    }
+
+    /// A route the curve search takes and one it does not sample the same
+    /// curve apart, so neither's plan is taken for the other's.
+    #[test]
+    fn a_curve_search_that_found_no_shape_is_part_of_the_plan_identity() {
+        let words = |curve| {
+            let mut words = Vec::new();
+            curve_words(&mut words, curve);
+            words
+        };
+        assert_ne!(words(None), words(Some(&[])));
     }
 
     #[test]
@@ -1656,8 +1792,69 @@ mod tests {
             leg_curve_modes: Vec::new(),
             boundary_tangents: [None; 2],
             biased_boundaries: [false; 2],
+            curve: None,
             follower_latency_s: 0.0,
         }
+    }
+
+    /// A run's shape is found once for its inputs, and again where any of
+    /// them moves: the obstacles, the radius, a knot, a limit or a way.
+    #[test]
+    fn a_shape_is_searched_again_only_on_other_inputs() {
+        let limits = |speed_mps| crate::shape::LegLimits {
+            speed_mps,
+            acceleration_mps2: 3.0,
+            centripetal_mps2: 3.0,
+        };
+        let knots = |x_m, speed_cap_mps, fixed| {
+            [(1.0, 1.0), (x_m, 4.0), (9.0, 4.0)].map(|(x_m, y_m)| crate::shape::Knot {
+                point: Point2d::new(x_m, y_m),
+                fixed,
+                speed_cap_mps,
+                added: false,
+            })
+        };
+        let near = config_avoiding(Point2d::new(3.0, 2.0));
+        let far = config_avoiding(Point2d::new(3.0, 7.0));
+        let way = [Point2d::new(1.0, 1.0), Point2d::new(4.0, 4.0)];
+        let plain = knots(4.0, 4.0, None);
+        let key = |config: &ReplannerConfig, radius, knots: &[_], speed, way: &[Point2d]| {
+            run_words(config, radius, knots, &[limits(speed); 2], &[way, way])
+        };
+        let keys = || {
+            [
+                key(&near, 0.3, &plain, 4.0, &way),
+                key(&far, 0.3, &plain, 4.0, &way),
+                key(&near, 0.4, &plain, 4.0, &way),
+                key(&near, 0.3, &knots(4.5, 4.0, None), 4.0, &way),
+                key(&near, 0.3, &knots(4.0, 3.0, None), 4.0, &way),
+                key(
+                    &near,
+                    0.3,
+                    &knots(4.0, 4.0, Some(Vector2d::new(1.0, 0.0))),
+                    4.0,
+                    &way,
+                ),
+                key(&near, 0.3, &plain, 3.0, &way),
+                key(&near, 0.3, &plain, 4.0, &way[..1]),
+            ]
+        };
+        let reuse = PlanReuse::default();
+        let mut searches = 0;
+        for round in 0..2 {
+            for (i, key) in keys().into_iter().enumerate() {
+                let shape = reuse.shape(key, || {
+                    searches += 1;
+                    (i > 0).then(|| (Vec::new(), i as f64))
+                });
+                assert_eq!(
+                    shape.map(|(_, drive_s)| drive_s),
+                    (i > 0).then_some(i as f64),
+                    "round {round}, key {i}"
+                );
+            }
+        }
+        assert_eq!(searches, keys().len());
     }
 
     /// A custom obstacle whose coordinate differs only in the sign of a zero

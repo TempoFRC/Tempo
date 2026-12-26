@@ -41,6 +41,8 @@ import { blockRegions, blockText, existingMembers, memberSlots, withBlock, wrapM
 import { cppConstant, screamingSnake, uniqueNames } from "../poses/poseConstantNames";
 import { sortedPoses, usePoseStore } from "../poses/poseStore";
 import { fileLocation, homePath, pickRoot } from "./where";
+import { folderSeparator } from "./robotFolder";
+import { desktopCodeReader } from "../bindings/codeImport";
 import { workspaceRobotFiles } from "./workspaceFiles";
 import { asLocal, forgetTracking, leaveAutos, readTracking, saveTracking, spelledRecord, trackingInWorkspace, trackingKey, withPiece, type LeftAutos, type WrittenFile } from "./writtenFiles";
 import { fileYears } from "../robot/code/yearSpelling";
@@ -58,6 +60,8 @@ export function suggestedFileName(piece: Piece, lang: Lang): string {
 
 /** The marked block a piece is kept as in a team file; the autos are tracked by their text and carry no markers. */
 const markedBlock = (piece: Piece): MarkedBlock | null => piece === "setup" ? "config" : piece === "poses" ? "poses" : null;
+/** which waypoint each constant of a generated waypoints block stands for, as the block's tracking record keeps it. */
+const posesFor = (block: RobotCodeFile): Pick<WrittenFile, "poseLinks"> => block.poseLinks ? { poseLinks: [...block.poseLinks] } : {};
 
 const context = () => {
   const settings = useSettingsStore.getState();
@@ -131,6 +135,17 @@ const spellingOf = (source: string, lang: Lang): CodeSpelling => {
 interface NewFile { path: string; existed: boolean }
 
 /**
+ * The folder a Java project's Robot.java is in, below `root`, or null when
+ * the project has none there. A Java file Tempo creates goes in a package,
+ * which code in another package can import; the default package can't be.
+ */
+async function robotPackageFolder(root: string): Promise<string | null> {
+  const files = await desktopCodeReader.list(root, ["java"]).catch(() => [] as string[]);
+  const robot = files.filter((path) => /(?:^|\/)Robot\.java$/.test(path)).sort((a, b) => a.split("/").length - b.split("/").length)[0];
+  return robot?.includes("/") ? robot.slice(0, robot.lastIndexOf("/")) : null;
+}
+
+/**
  * Create a file: asks for the new file's name and folder, then writes the
  * piece there as a whole file and makes it the piece's home. A file that
  * existed when the dialog closed is replaced, as the dialog confirmed, and a
@@ -144,8 +159,12 @@ export async function createFile(piece: Piece): Promise<string | null> {
   if (!root) throw new Error("Choose the robot project first.");
   // a lesson's practice project takes the suggested name, beside the Java template's classes; it has no dialog to leave
   // the project through, and a file of that name there is the lesson's own to replace.
+  const dialogRoot = pickRoot(root, lang);
+  // a Java file opens beside the robot's classes, in their package.
+  const start = lang === "java" && !practiceRealm() ? await robotPackageFolder(dialogRoot) : null;
   const picked: NewFile | null = practiceRealm() ? { path: `${lang === "java" ? "frc/robot/" : ""}${suggestedFileName(piece, lang)}`, existed: true }
-    : await invoke<NewFile | null>("pick_new_code_file", { codebaseDir: pickRoot(root, lang), suggested: suggestedFileName(piece, lang) });
+    : await invoke<NewFile | null>("pick_new_code_file", { codebaseDir: dialogRoot, suggested: suggestedFileName(piece, lang),
+      ...(start ? { startDir: [dialogRoot, ...start.split("/")].join(folderSeparator(dialogRoot)) } : {}) });
   if (!picked) return null;
   const at = practiceRealm() ? { path: picked.path } : homePath(root, lang, picked.path);
   const path = at.path;
@@ -348,7 +367,7 @@ async function markedTakeOver(piece: Piece, lang: Lang, file: TeamFile, source: 
   const written = withBlock(marked, lang, id, block.imports, block.body, undefined, undefined, autos);
   const text = (of: string) => blockText(blockRegions(of, lang, id).block!);
   const mine = text(marked), tempos = text(written), record = adopted(tempos, mine);
-  const difference = piece === "setup" ? await setupDifference(mine, tempos, record, lang, location.root, file.name)
+  const difference = piece === "setup" ? await setupDifference(mine, tempos, record, lang, location.root, file.name, marked)
     : posesDifference(mine, tempos, record, lang, file.name);
   return { marked, written, tempos, record, difference };
 }
@@ -485,7 +504,7 @@ export async function addToFile(piece: Piece, file: TeamFile, spot: string | nul
           // the file's code stays as it is, between Tempo's markers, unless Tempo's version was chosen over it.
           contents = kept === "tempo" ? taken.written : taken.marked;
           const record = kept === "tempo" ? taken.tempos : taken.record;
-          owned = piece === "setup" ? { block: record, setup: block.setup, setupImports: block.imports, ...spelledRecord(undefined, contents, lang, useSettingsStore.getState().wpilibYear) } : { poses: record };
+          owned = piece === "setup" ? { block: record, setup: block.setup, setupImports: block.imports, ...spelledRecord(undefined, contents, lang, useSettingsStore.getState().wpilibYear) } : { poses: record, ...posesFor(block) };
           if (piece === "setup") guardSetup(block, source, contents, { block: true, ...(kept === "tempo" ? { replaces: true } : { keeps: true }) });
         } else {
           const slot = memberSlots(source, lang)[Number(spot)];
@@ -494,7 +513,7 @@ export async function addToFile(piece: Piece, file: TeamFile, spot: string | nul
           const autos = readTracking()[key]?.slices?.map((slice) => slice.text) ?? [];
           contents = withBlock(source, lang, id, block.imports, block.body, slot.className, slot, autos);
           const tempos = blockText(blockRegions(contents, lang, id).block!);
-          owned = piece === "setup" ? { block: tempos, setup: block.setup, setupImports: block.imports, ...spelledRecord(undefined, contents, lang, useSettingsStore.getState().wpilibYear) } : { poses: tempos };
+          owned = piece === "setup" ? { block: tempos, setup: block.setup, setupImports: block.imports, ...spelledRecord(undefined, contents, lang, useSettingsStore.getState().wpilibYear) } : { poses: tempos, ...posesFor(block) };
           if (piece === "setup") guardSetup(block, source, contents, { block: true });
         }
         const holder = readBlockHolder(lang, file, contents, id);

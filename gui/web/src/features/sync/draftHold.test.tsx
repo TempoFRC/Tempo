@@ -17,13 +17,13 @@ import { useEditorStore } from "../paths/pathEditorStore";
 import { useAutoEditorStore } from "../autos/autoEditorStore";
 import { PathCodeMode } from "../paths/PathCodeMode";
 import { AutoCodeMode } from "../autos/AutoCodeMode";
-import { insertedDestinations, INSERTED_DESTINATIONS } from "../../test/destinations";
+import { insertedDestinations } from "../../test/destinations";
 
 vi.mock("./sourceFiles", () => ({ readCodeFile: vi.fn(), writeCodeFile: vi.fn(), createCodeFile: vi.fn() }));
 vi.mock("../../platform/tauriBridge", () => ({ isTauri: () => true, writeFile: vi.fn(), readFile: vi.fn(),
   invoke: vi.fn(async (command: string) => command === "list_code_files" ? Object.keys(files) : undefined) }));
 
-const ROOT = "/robot", CONFIG = "TempoSetup.java", CONSTANTS = "src/main/java/frc/robot/Constants.java";
+const ROOT = "/robot", CONFIG = "frc/robot/TempoSetup.java", CONSTANTS = "src/main/java/frc/robot/Constants.java";
 const constantsSource = (mass: number) => `package frc.robot;\npublic class Constants {\n  public static final double mass = ${mass};\n}`;
 const PATH: PathProject = {
   id: "depot-run", name: "Depot Run", createdAt: 0, updatedAt: 0,
@@ -143,8 +143,8 @@ describe("robot configuration read-back while a draft does not parse", () => {
   // robot configuration written to the setup file, with Live update on.
   async function connectConfig() {
     useRobotStore.setState({ config: { ...structuredClone(DEFAULT_ROBOT), mass: "62 kg" } });
-    const settings = useSettingsStore.getState();
-    settings.update({ robotCode: { ...settings.robotCode, java: { ...INSERTED_DESTINATIONS } } });
+    // the setup file in the robot's package: a Java setup file in no package is refused.
+    useSettingsStore.getState().update({ robotCode: insertedDestinations() });
     await act(async () => { await setLiveUpdate("setup", true); });
     expect(files[CONFIG]).toContain(".withMass(62)");
     expect(useCodeSyncStore.getState().live.setup?.enabled).toBe(true);

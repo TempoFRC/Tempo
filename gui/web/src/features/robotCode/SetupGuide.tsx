@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useContext, useId, useState, type ReactNode } from "react";
 import { changeWpilibYear } from "./writtenFiles";
 import { Button } from "../../components/Button";
 import { Icon } from "../../components/Icon";
@@ -13,17 +13,22 @@ import { autosRegister, CHOOSER_LOCKED, chooserOptional } from "./destinations";
 import { setChooser } from "./destinationEdits";
 import { HomeRows } from "./CodeHomes";
 import { useCodeScreenStore } from "./codeScreenStore";
+import { openCodeFromSetup } from "./setupCodeNavigation";
 import { addedArea } from "./codeRows";
 import { CodeAreaView } from "./CodeFileView";
-import { copyField, writeCodeFiles } from "./codeProject";
+import { useCopyText } from "../../components/code/useCopyText";
+import { copyField, writeCodeFiles, writeTarget } from "./codeProject";
 import type { CodeFile, DeployState } from "./codeFiles";
 import type { RobotCodeFile } from "./projectFiles";
 import { useRobotFolderPicker } from "./useRobotFolderPicker";
-import type { ProjectFacts } from "./projectFacts";
+import { packOriginProblem, type ProjectFacts } from "./projectFacts";
+import { selectActivePack, usePackStore } from "../packs/packStore";
+import { navigate } from "../../app/router";
 import { addProcessor, processorDescriptor, processorState } from "./buildGradle";
 import { addTempoLibrary, bundledReason, libraryCheck } from "./vendordep";
 import { ConnectDrivetrain } from "./ConnectDrivetrain";
 import { spotWords } from "./blockPlacement";
+import { PlannerContext } from "../../planner/plannerContext";
 
 const STEPS = ["Project", "Files", "Drivetrain", "Field & sensors", "Review"] as const;
 const LANG_NAME: Record<Lang, string> = { java: "Java", python: "Python", cpp: "C++" };
@@ -44,9 +49,31 @@ function SwitchRow({ label, hint, checked, disabled, onChange }: { label: string
 function Preview({ file, lang }: { file: RobotCodeFile; lang: Lang }) {
   const text = file.text.split("\n").slice(0, 14).join("\n");
   return <div className="rcode-guide__preview">
-    <div className="rcode-guide__preview-head rcode-muted">Preview · {file.destination.file}</div>
+    <div className="rcode-guide__preview-head rcode-call__head">
+      <span className="rcode-muted">Preview · {file.destination.file}</span>
+      <Button size="sm" onClick={() => openCodeFromSetup(file.id)}>Open full code</Button>
+    </div>
     <CodeAreaView area={addedArea(text)} language={lang} label={`Preview of ${file.destination.file}`} />
   </div>;
+}
+
+/** The line that creates a whole autos file's class, with Copy, and whether the project has it yet. */
+function CreateAutos({ row, lang }: { row: CodeFile; lang: Lang }) {
+  const copy = useCopyText(row.after ?? "");
+  return <>
+    <div className="rcode-guide__preview">
+      <div className="rcode-guide__preview-head rcode-call__head">
+        <span className="rcode-muted">{lang === "cpp" ? "Add this to the class that holds your drivetrain" : "Add this after the configure call runs"}</span>
+        <span className="rcode-code-actions">
+          <Button size="sm" onClick={() => openCodeFromSetup("create")}>Open autos creation code</Button>
+          <Button size="sm" onClick={() => void copy.copy()}>{copy.copied ? "Copied" : "Copy"}</Button>
+        </span>
+      </div>
+      <CodeAreaView area={{ text: (row.after ?? "").trimEnd(), diff: { added: [], removed: [] } }} language={lang} label="The line that creates the autos" />
+      {copy.error && <p className="rcode-error" role="alert">{copy.error}</p>}
+    </div>
+    {row.what && <Row label="In your project" hint={row.needs ? row.card?.title ?? row.what : `✓ ${row.what}`} hintTone={row.needs ? undefined : "success"} />}
+  </>;
 }
 
 /**
@@ -66,7 +93,7 @@ export function SetupGuide({ generated, files, deploy, facts, onMigrate }: {
   const settings = useSettingsStore();
   const lang = settings.defaultLang;
   const destinations = settings.robotCode[lang];
-  const constants = useConstantStore((state) => state.connection);
+  const constants = useConstantStore((state) => state.connection?.root === settings.codebaseDir ? state.connection : null);
   const folder = useRobotFolderPicker();
   const [copyFieldOn, setCopyField] = useState(true);
   const [liveOn, setLive] = useState(true);
@@ -74,13 +101,15 @@ export function SetupGuide({ generated, files, deploy, facts, onMigrate }: {
   const [fieldLive, setFieldLive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const planner = useContext(PlannerContext);
   const root = settings.codebaseDir;
   const year = settings.wpilibYear;
   const library = facts ? libraryCheck(facts, year) : null;
+  const origin = packOriginProblem(facts, usePackStore(selectActivePack));
   const processor = lang === "java" && facts?.gradle ? processorState(facts.gradle.text, facts.gradle.path) : null;
   const descriptor = facts ? processorDescriptor(facts, year) : "Tempo.json";
   // the 2 lines read the vendordep's version, so they wait until the project has it.
-  const processorReady = processor === "missing" && !!facts?.vendordeps.includes(descriptor);
+  const processorReady = processor === "missing" && descriptor !== null && !!facts?.vendordeps.includes(descriptor);
   const addsProcessor = processorOn && processorReady;
   const runAdd = (work: () => Promise<void>) => {
     setBusy(true); setError(null);
@@ -97,6 +126,7 @@ export function SetupGuide({ generated, files, deploy, facts, onMigrate }: {
   const count = writable.length + (fieldOn ? 1 : 0) + (addsProcessor ? 1 : 0);
   const lines = (file?: RobotCodeFile) => file ? `+${file.text.split("\n").filter((line) => line.trim()).length}` : "";
   const autosRow = files.find((file) => file.id === "autos");
+  const create = files.find((file) => file.id === "create");
   const map = [
     autos && { from: "Paths & Autos", file: autos.destination.file, what: autos.wholeFile ? "whole file"
       : autosRow?.spot ? `autos block ${spotWords(autosRow.spot.next, lang) ?? "where it is now"}`
@@ -106,14 +136,21 @@ export function SetupGuide({ generated, files, deploy, facts, onMigrate }: {
     fieldOn && deploy && { from: "Field", file: deploy.path, what: "whole file", lines: `+${deploy.contents.split("\n").filter((line) => line.trim()).length}` },
     addsProcessor && facts?.gradle && { from: "Library", file: facts.gradle.path, what: "annotation processor, 2 lines", lines: "+2" },
   ].filter(Boolean) as { from: string; file: string; what: string; lines: string }[];
-  const blocked = files.some((file) => file.needs && file.group === "writes");
+  const blocked = files.some((file) => file.needs && file.group === "writes" && !file.copyOnly);
   const finish = async () => {
     setBusy(true); setError(null);
+    const target = writeTarget();
+    const checkTarget = () => {
+      if (writeTarget() !== target) throw new Error("The project changed. Review the files again.");
+    };
     try {
       const report = await writeCodeFiles(writable);
-      if (fieldOn && deploy) await copyField(deploy);
-      if (addsProcessor && facts) await addProcessor(facts, year);
       if (report.failed.length) throw new Error(report.failed.map((entry) => `${entry.file}: ${entry.message}`).join("\n"));
+      checkTarget();
+      if (fieldOn && deploy) await copyField(deploy, planner, checkTarget);
+      checkTarget();
+      if (addsProcessor && facts) await addProcessor(facts, year, checkTarget);
+      checkTarget();
       if (liveOn) for (const file of generated) await setLiveUpdate(file.id, true);
       if (fieldOn && fieldLive) await setLiveUpdate("deploy", true);
       useCodeScreenStore.getState().closeSetup();
@@ -139,7 +176,8 @@ export function SetupGuide({ generated, files, deploy, facts, onMigrate }: {
       </Row>
       {root && library && <Row label="Tempo library" hintTone={library.state === "installed" ? "success" : undefined}
         hint={library.state === "installed" ? `✓ ${lang === "python" ? "robotpy-tempo in pyproject.toml" : "vendordep installed"}`
-          : library.state === "mismatch" ? `${library.value} is for another WPILib; this project needs ${library.file}`
+          : library.state === "unsupported" ? library.reason
+            : library.state === "mismatch" ? `${library.value} is for another WPILib; this project needs ${library.file}`
             : library.state === "missing" && library.reason ? library.reason
               : lang === "python" ? "Tempo needs robotpy-tempo in pyproject.toml." : bundledReason(library.file) ?? `Tempo needs vendordeps/${library.file} to build.`}>
         {library.state === "missing" && library.bundled && !library.reason
@@ -154,16 +192,21 @@ export function SetupGuide({ generated, files, deploy, facts, onMigrate }: {
     </>,
     <>
       <ConnectDrivetrain lang={lang} facts={root ? facts?.configure ?? null : undefined} />
+      {create && <CreateAutos row={create} lang={lang} />}
     </>,
     <>
       <SwitchRow label="Copy the field to the robot" hint={`${deploy?.path ?? "deploy/tempo/game.toml"}, read when the robot boots`}
         checked={fieldOn} disabled={!deploy} onChange={setCopyField} />
+      {origin && <Row label="Field origin" hint={origin}>
+        <Button size="sm" onClick={() => navigate({ view: "packs" })}>Choose a field</Button>
+      </Row>}
       <SwitchRow label="Keep the field copy live" checked={fieldOn && fieldLive} disabled={!fieldOn} onChange={setFieldLive} />
       <Row label="Read robot settings from" hint={constants ? undefined : "Connect a constants file on the Robot screen"}>
         <span className="rcode-muted rcode-mono">{constants ? constants.paths.map((path) => path.split("/").at(-1)).join(", ") : "None"}</span>
       </Row>
       <SwitchRow label="Find @TempoCommand and @TempoSensor" hint="They show up in Library" checked disabled />
-      {processor === "missing" ? <SwitchRow label="Add Tempo's annotation processor to build.gradle"
+      {processor && library?.state === "unsupported" ? <Row label="Tempo's annotation processor" hint={library.reason} />
+        : processor === "missing" ? <SwitchRow label="Add Tempo's annotation processor to build.gradle"
         hint={processorReady ? "2 lines. A backup is kept." : `Needs vendordeps/${descriptor} first`}
         checked={addsProcessor} disabled={!processorReady} onChange={setProcessorOn} />
         : processor && <Row label="Tempo's annotation processor" hint={`✓ in ${facts?.gradle?.path ?? "build.gradle"}`} hintTone="success" />}

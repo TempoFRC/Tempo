@@ -1,5 +1,7 @@
 /* a bar of controls floating over a field: a panel-colored strip of 32px icon
-   buttons, the pressed one filled with the accent. */
+   buttons. The active tool, a pressed button with data-tool, is filled with the
+   accent. Any other pressed button is a view toggle (overlays, uses, pan,
+   fullscreen) and takes the neutral toggle colors. */
 .field-float {
   position: absolute; z-index: var(--z-canvas-ui, 2);
   display: flex; align-items: center; gap: 2px; padding: 4px; box-sizing: border-box;
@@ -11,7 +13,12 @@
   background: transparent; color: var(--text-heading); cursor: pointer; transition: var(--transition-control);
 }
 .field-float__button:hover:not(:disabled) { background: var(--surface-hover); }
-.field-float__button[aria-pressed="true"], .field-float__button[aria-pressed="true"]:hover:not(:disabled) { background: var(--tempo-accent); color: var(--ink-on-fill); }
+.field-float__button[aria-pressed="true"], .field-float__button[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--toggle-on-bg); color: var(--toggle-on-ink); box-shadow: inset 0 0 0 1px var(--toggle-on-line);
+}
+.field-float__button[data-tool][aria-pressed="true"], .field-float__button[data-tool][aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--tempo-accent); color: var(--ink-on-fill); box-shadow: none;
+}
 .field-float__button:disabled { opacity: 0.45; cursor: default; }
 .field-float__button:focus-visible { outline-offset: -2px; }
 .field-float__separator { flex: 0 0 auto; width: 1px; height: 20px; margin: 0 4px; background: var(--tempo-line); }

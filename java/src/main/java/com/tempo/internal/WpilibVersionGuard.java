@@ -28,7 +28,11 @@ import java.util.regex.Pattern;
  * <p>A release runs on that release and every later release of the same year:
  * WPILib keeps a season's API compatible across its point releases, and a later
  * one only adds to it, while an earlier one can lack what this artifact calls. A
- * pre-release matches only the same pre-release. A development build
+ * pre-release matches only the same pre-release. From WPILib 2027's first beta a
+ * version is {@code <year>.<image>-<major>.<minor>} with a stage name that carries no
+ * compatibility ({@code 2027.1-1.0-beta}): an artifact runs on the same year, image and
+ * major version from its own minor version up, which is WPILib's rule for vendordeps
+ * with the lower bound added. A development build
  * ({@code 2027.0.0-alpha-7-120-g985dea119}) is checked as the release it follows
  * and prints a one-line note. A local WPILib build ({@code 2027.424242.0.0}) names
  * no release; it prints a note and runs unchecked within its year. A running
@@ -97,12 +101,20 @@ public final class WpilibVersionGuard {
      * a parsed version: the release it names, in WPILib's spelling, and whether the
      * text names commits after that release. A local WPILib build carries minor
      * version {@value #LOCAL_MINOR} and is a development build.
+     *
+     * <p>{@code image} is the SystemCore image version of a {@code 2027.1-1.0-beta}
+     * spelling, whose major and minor versions are {@code minor} and {@code patch}, and
+     * {@value #NO_IMAGE} for every other spelling.
      */
-    public record Version(int year, int minor, int patch, String preKind, int preNumber,
-            boolean devBuild) {
+    public record Version(int year, int image, int minor, int patch, String preKind,
+            int preNumber, boolean devBuild) {
 
         /** the release in WPILib's spelling, e.g. {@code 2027.0.0-alpha-7}. */
         public String release() {
+            if (image != NO_IMAGE) {
+                return year + "." + image + "-" + minor + "." + patch
+                    + (preKind == null ? "" : "-" + preKind);
+            }
             String base = year + "." + minor + "." + patch;
             return preKind == null ? base : base + "-" + preKind + "-" + preNumber;
         }
@@ -114,8 +126,11 @@ public final class WpilibVersionGuard {
 
         /** whether an artifact built for {@code this} runs on {@code running}. */
         boolean runsOn(Version running) {
-            if (year != running.year) {
+            if (year != running.year || image != running.image) {
                 return false;
+            }
+            if (image != NO_IMAGE) {
+                return minor == running.minor && running.patch >= patch;
             }
             if (preKind == null && running.preKind == null) {
                 return running.minor > minor || (running.minor == minor && running.patch >= patch);
@@ -129,12 +144,18 @@ public final class WpilibVersionGuard {
     /** the minor version WPILib's build gives a local, untagged build. */
     static final int LOCAL_MINOR = 424242;
 
+    /** {@link Version#image} of a version whose spelling names no SystemCore image. */
+    static final int NO_IMAGE = 0;
+
     // 2027.424242.0.0: a local WPILib build, with anything after it.
     private static final Pattern LOCAL = Pattern.compile(
         "(\\d{4})\\.424242\\.(\\d+)(?:\\.\\d+)?(?:[-+.].*)?");
     // 2027.0.0-alpha-7, then an optional git-describe suffix and -dirty.
     private static final Pattern WPILIB = Pattern.compile(
         "(\\d{4})\\.(\\d+)\\.(\\d+)(?:-(alpha|beta|rc)-(\\d+))?(-\\d+-g[0-9a-f]+)?(-dirty)?");
+    // 2027.1-1.0-beta: year.image-major.minor and the stage, then the same suffixes.
+    private static final Pattern IMAGE = Pattern.compile(
+        "(\\d{4})\\.([1-9]\\d*)-([1-9]\\d*)\\.(\\d+)(?:-(alpha|beta|rc))?(-\\d+-g[0-9a-f]+)?(-dirty)?");
     // RobotPy's PEP 440 spelling: 2027.0.0a7, 2027.0.0a6.post1, 2026.2.1.1.
     private static final Pattern ROBOTPY = Pattern.compile(
         "(\\d{4})\\.(\\d+)\\.(\\d+)(?:(a|b|rc)(\\d+)|\\.\\d+)?(?:\\.post\\d+)?");
@@ -146,12 +167,18 @@ public final class WpilibVersionGuard {
         }
         Matcher m = LOCAL.matcher(text);
         if (m.matches()) {
-            return new Version(Integer.parseInt(m.group(1)), LOCAL_MINOR,
+            return new Version(Integer.parseInt(m.group(1)), NO_IMAGE, LOCAL_MINOR,
                 Integer.parseInt(m.group(2)), null, 0, true);
+        }
+        m = IMAGE.matcher(text);
+        if (m.matches()) {
+            return new Version(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+                Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4)), m.group(5), 0,
+                m.group(6) != null || m.group(7) != null);
         }
         m = WPILIB.matcher(text);
         if (m.matches()) {
-            return new Version(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+            return new Version(Integer.parseInt(m.group(1)), NO_IMAGE, Integer.parseInt(m.group(2)),
                 Integer.parseInt(m.group(3)), m.group(4),
                 m.group(5) == null ? 0 : Integer.parseInt(m.group(5)),
                 m.group(6) != null || m.group(7) != null);
@@ -164,7 +191,7 @@ public final class WpilibVersionGuard {
                     case "b" -> "beta";
                     default -> "rc";
                 };
-            return new Version(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+            return new Version(Integer.parseInt(m.group(1)), NO_IMAGE, Integer.parseInt(m.group(2)),
                 Integer.parseInt(m.group(3)), kind,
                 m.group(5) == null ? 0 : Integer.parseInt(m.group(5)), false);
         }

@@ -3,6 +3,10 @@
 // layouts are attached from local files, typically src/main/deploy/apriltags;
 // parsed points persist with the pack for offline use. Unattached packs have no overlay.
 
+import type { FieldOrigin } from "../../../canvas/view/transform";
+import { tomlValue, type TomlValue } from "../toml/tomlDocument";
+import { stripTomlComments, tomlKeyLines } from "../toml/tomlSyntax";
+
 export interface FieldTag {
   id: number;
   /** metres, in the pack's own field coordinates. */
@@ -59,16 +63,32 @@ export function fieldSizeGap(layout: TagLayout, packLen: number, packWid: number
   return { len: Math.abs(layout.fieldLen - packLen) * 1000, wid: Math.abs(layout.fieldWid - packWid) * 1000 };
 }
 
+/** a `[meta]` key's value, its key read as TOML reads it, bare or quoted; an array may run over several lines. */
+function metaValue(toml: string, key: string): TomlValue | undefined {
+  const entry = tomlKeyLines(toml).find((line) => line.table === "meta" && line.key === key);
+  if (!entry) return undefined;
+  const code = stripTomlComments(toml).split("\n");
+  return tomlValue([entry.value, ...code.slice(entry.line + 1, entry.endLine + 1)].join(" "));
+}
+
 /** the `fieldImage` link in a pack's [meta], if it has one. */
 export function fieldImageRef(toml: string): string | null {
-  const m = /^\s*fieldImage\s*=\s*"([^"]*)"/m.exec(toml);
-  return m && m[1].trim() ? m[1].trim() : null;
+  const value = metaValue(toml, "fieldImage");
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 /** the `fieldImageCorners` link in a pack's [meta]: [left, top, right, bottom] in image pixels. */
 export function fieldImageCorners(toml: string): [number, number, number, number] | null {
-  const m = /^\s*fieldImageCorners\s*=\s*\[([^\]]*)\]/m.exec(toml);
-  if (!m) return null;
-  const n = m[1].split(",").map((s) => Number(s.trim()));
-  return n.length === 4 && n.every((v) => Number.isFinite(v)) ? [n[0], n[1], n[2], n[3]] : null;
+  const n = metaValue(toml, "fieldImageCorners");
+  return Array.isArray(n) && n.length === 4 && n.every((v) => typeof v === "number" && Number.isFinite(v))
+    ? [n[0], n[1], n[2], n[3]] as [number, number, number, number] : null;
+}
+
+/**
+ * the origin a layout's tags are measured from. A field's tags reach both of
+ * its ends, so a layout measured from the field center has some well below
+ * zero, and one measured from the blue corner has none.
+ */
+export function tagOrigin(points: readonly { x: number; y: number }[]): FieldOrigin {
+  return points.some((tag) => tag.x < -0.5 || tag.y < -0.5) ? "fieldCenter" : "alwaysBlue";
 }

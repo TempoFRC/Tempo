@@ -23,6 +23,7 @@ function waitForEntry<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
 export function TutorialHost({ onClose }: { onClose: () => void }) {
   const [ready, setReady] = useState(false);
   const [booted, setBooted] = useState(false);
+  const [attempt, retry] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const exit = useRef<HTMLButtonElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -49,7 +50,7 @@ export function TutorialHost({ onClose }: { onClose: () => void }) {
       if (event.data.type === "tempo-practice-ready") setBooted(true);
       if (event.data.type === "tempo-practice-failed") {
         setBooted(false);
-        setError("The practice editor could not load. Exit lesson to return to the workspace, then try again.");
+        setError("The practice editor could not load.");
       }
       if (event.data.type === "tempo-practice-location") {
         const url = new URL(location.href);
@@ -62,7 +63,11 @@ export function TutorialHost({ onClose }: { onClose: () => void }) {
     return () => { unsubscribe(); window.removeEventListener("message", receive); };
   }, [onClose]);
   useEffect(() => {
-    const focus = document.activeElement;
+    if (!ready || booted || error) return;
+    const timer = window.setTimeout(() => setError("The practice editor could not load."), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [ready, booted, error, attempt]);
+  useEffect(() => {
     let closed = false, suspended = false;
     const entry = new AbortController();
     const { signal } = entry;
@@ -108,7 +113,6 @@ export function TutorialHost({ onClose }: { onClose: () => void }) {
         current.searchParams.delete("lesson");
         history.replaceState(history.state, "", current);
       });
-      if (focus instanceof HTMLElement) focus.focus();
     };
   }, []);
   return <section ref={host} className="tutorial-host" aria-label="Learn Tempo">
@@ -118,9 +122,11 @@ export function TutorialHost({ onClose }: { onClose: () => void }) {
       <span className="learn-header__spacer" />
       <Button ref={exit} onClick={onClose}>Exit lesson</Button>
     </header>
-      {error ? <p role="alert">{error}</p> : <p role="status">{ready ? "Loading the practice editor…" : "Waiting for workspace saving to finish…"}</p>}
+      {error ? <><p role="alert">{error}</p>
+        {ready && <Button className="tutorial-host__retry" onClick={() => { setError(null); retry((value) => value + 1); }}>Retry</Button>}
+      </> : <p role="status">{ready ? "Loading the practice editor…" : "Waiting for workspace saving to finish…"}</p>}
     </div>}
-    {ready ? <iframe ref={frame} title="Tempo practice lessons" src={`./?practice=1&${preferences}${lesson ? `&lesson=${encodeURIComponent(lesson)}` : ""}`} />
+    {ready ? <iframe key={attempt} ref={frame} tabIndex={booted ? 0 : -1} title="Tempo practice lessons" src={`./?practice=1&${preferences}${lesson ? `&lesson=${encodeURIComponent(lesson)}` : ""}`} />
       : null}
   </section>;
 }

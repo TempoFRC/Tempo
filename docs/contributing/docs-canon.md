@@ -13,9 +13,9 @@ pose is (17.548 - x, 8.052 - y, theta + 180 deg). Docs autos author blue and rel
 
 ## The canonical pack: `reefscape-2025`
 
-The teaching examples load `website/public/examples/reefscape-2025.toml`, a byte-for-byte copy
-of the bundled `assets/fields/reefscape-2025.toml`, printed in full on
-`robot-code/game-pack.mdx`:
+The [game pack guide](../../website/src/content/docs/robot-code/game-pack.mdx)
+and `website/public/examples/reefscape-2025.toml` use the bundled
+`assets/fields/reefscape-2025.toml` byte for byte:
 
 ```toml
 [meta]

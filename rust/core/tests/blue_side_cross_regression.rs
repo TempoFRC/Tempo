@@ -103,6 +103,7 @@ fn blue_side_hitting_flipped_cross_stays_on_near_side_and_speed_capped() {
         leg_curve_modes: Vec::new(),
         boundary_tangents: [None; 2],
         biased_boundaries: [false; 2],
+        curve: None,
         follower_latency_s: 0.0,
     };
 

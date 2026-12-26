@@ -14,6 +14,7 @@
 #include "internal/FieldPrebake.h"
 #include "internal/LiveConfig.h"
 #include "internal/PackSelection.h"
+#include "geometry.h"
 
 namespace {
 struct SelectionDirectory {
@@ -92,6 +93,22 @@ TEST(PackSelection, RegisteredIdsSelectTheirOwnResources) {
         EXPECT_DOUBLE_EQ(by_enum.field_length_m(), by_id.field_length_m());
     }
     EXPECT_THROW(tempo::GamePack::bundled("../unknown"), std::invalid_argument);
+}
+
+// a WPILib pose goes to Tempo as it is, so the pack uses the origin of that WPILib:
+// the field center with +X toward blue from 2027 beta 1 on, the blue corner before it.
+TEST(PackSelection, TheBundledPacksUseThePoseOriginOfTheirWpilib) {
+    for (const auto& entry : tempo::GamePacks::all()) {
+        EXPECT_EQ(tempo::GamePack::bundled(entry.id).is_rotationally_symmetric(), TEMPO_PACK_CENTER != 0)
+            << entry.pack_id;
+    }
+    EXPECT_EQ(tempo::Tempo::bundled_game_pack().is_rotationally_symmetric(), TEMPO_PACK_CENTER != 0);
+    // the middle of the blue hub, 4.63 m from the blue wall
+    const auto pack = tempo::GamePack::bundled(tempo::GamePacks::kRebuilt2026);
+    const Translation2d center{3.643, 0.0};
+    const Translation2d corner{4.6275, 4.0345};
+    EXPECT_EQ(pack.point_in_obstacle(center, tempo::Alliance::Blue), TEMPO_PACK_CENTER != 0);
+    EXPECT_EQ(pack.point_in_obstacle(corner, tempo::Alliance::Blue), TEMPO_PACK_CENTER == 0);
 }
 
 class ConfigGamePack : public ::testing::Test {

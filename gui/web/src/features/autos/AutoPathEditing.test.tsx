@@ -694,6 +694,27 @@ describe("the auto preview's passes", () => {
     expect(asked.some((request) => request.start.x === 3 && !request.flow_out)).toBe(true);
   });
 
+  it("plans a saved path on the robot's defaults at the defaults it has now, and its own limits within them", async () => {
+    // the first path keeps the numbers the defaults had when it was saved; the second has its own
+    useProjectStore.setState({ paths: { first: { ...straight("first", [1, 2], [3, 2]), robotLimits: true }, second: straight("second", [6, 2], [8, 2]) } });
+    const defaults = { maxV: useSettingsStore.getState().maxV, autoPathLimits: useSettingsStore.getState().autoPathLimits };
+    useSettingsStore.setState({ maxV: 1, autoPathLimits: { maxV: false, maxA: true, maxC: true } });
+    try {
+      mountPage();
+      await settle();
+      const velocity = (x: number) => planRouted.mock.calls.map(([request]) => request).find((request) => request.start.x === x)!.constraints.max_velocity_mps;
+      expect(velocity(1)).toBe(1);
+      expect(velocity(6)).toBe(1);
+      planRouted.mockClear();
+      act(() => useSettingsStore.setState({ maxV: 2 }));
+      await settle();
+      expect(velocity(1)).toBe(2);
+      expect(velocity(6)).toBe(2);
+    } finally {
+      useSettingsStore.setState(defaults);
+    }
+  });
+
   it("plans on the next task after a change, with no timer to wait for", async () => {
     mountPage();
     expect(planRouted).not.toHaveBeenCalled();

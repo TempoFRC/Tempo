@@ -1,8 +1,12 @@
 use std::process::{Command, Stdio};
 
+// web/src/platform/externalLink.test.ts checks this list against the addresses
+// in the page's sources.
 const ALLOWED_URLS: &[&str] = &[
     "https://checkout.square.site/merchant/ML0R1476JKAT8/checkout/EMRU53TKKUEYTV6NPYSRLAIT?src=webqr",
     "https://github.com/TempoFRC/Tempo/releases/latest",
+    "https://docs.tempofrc.com/",
+    "https://docs.tempofrc.com/getting-started/installation/#java-annotation-processor",
 ];
 
 fn browser_command(input: &str, platform: &str) -> Result<Command, String> {
@@ -148,15 +152,27 @@ mod tests {
 
     #[test]
     fn approved_url_uses_each_platforms_browser_launcher() {
-        for (platform, program, prefix) in [
-            ("linux", "xdg-open", vec![]),
-            ("macos", "open", vec![]),
-            ("windows", "cmd.exe", vec!["/d", "/c", "start", ""]),
-        ] {
-            let command = browser_command(ALLOWED_URLS[0], platform).unwrap();
-            assert_eq!(command.get_program(), OsStr::new(program));
-            let expected: Vec<_> = prefix.into_iter().chain([ALLOWED_URLS[0]]).collect();
-            assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+        for url in ALLOWED_URLS.iter().copied() {
+            for (platform, program, prefix) in [
+                ("linux", "xdg-open", vec![]),
+                ("macos", "open", vec![]),
+                ("windows", "cmd.exe", vec!["/d", "/c", "start", ""]),
+            ] {
+                let command = browser_command(url, platform).unwrap();
+                assert_eq!(command.get_program(), OsStr::new(program));
+                let expected: Vec<_> = prefix.into_iter().chain([url]).collect();
+                assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn no_approved_url_holds_a_character_the_windows_launcher_reads() {
+        for url in ALLOWED_URLS {
+            assert!(
+                !url.contains(['&', '|', '^', '%', '<', '>', '"', ' ']),
+                "{url}"
+            );
         }
     }
 

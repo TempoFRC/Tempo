@@ -8,6 +8,8 @@ import { Select } from "../../components/form/Select";
 import { Field } from "../../components/form/Field";
 import { OptionalNumberField } from "../paths/OptionalNumberField";
 import { BUNDLED_PACKS } from "../packs/bundledRegistry";
+import { bundledPackLabel, robotPackOverride } from "../packs/deployPack";
+import { selectActivePackDoc, usePackStore } from "../packs/packStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { importsFor } from "../sync/sourceImports";
 import { HeldValue, useHeldSettings } from "./HeldSetting";
@@ -39,8 +41,9 @@ function NumberRow({ label, value, si, placeholder, accept = positive, held = fa
   label: string; value: number | undefined; si?: string; placeholder?: string;
   accept?: (value: number | null) => boolean; held?: boolean; onChange: (value: number | undefined) => void;
 }) {
-  return <Row label={label}>{held ? <HeldValue label={label} /> : <OptionalNumberField ariaLabel={label} si={si} value={value ?? null} placeholder={placeholder}
-    onChange={(next) => { if (accept(next)) onChange(next ?? undefined); }} />}</Row>;
+  return <Row label={label}>{held ? <HeldValue label={label} /> : <span className="robot-tuning__number" data-unit={si ? "" : undefined}>
+    <OptionalNumberField ariaLabel={label} si={si} value={value ?? null} placeholder={placeholder}
+      onChange={(next) => { if (accept(next)) onChange(next ?? undefined); }} /></span>}</Row>;
 }
 
 /** A setting that is on or off, stating only a change from its default. */
@@ -221,9 +224,16 @@ export function RobotTerrain({ cfg }: { cfg: RobotConfig }) {
 
 export function RobotGamePack({ cfg }: { cfg: RobotConfig }) {
   const update = useTuning();
-  const options = [{ value: "", label: "Default" }, ...BUNDLED_PACKS.map((pack) => ({ value: pack.id, label: `${pack.gameName} ${pack.year}` }))];
-  return <Row label="Game pack"><Select aria-label="Game pack" value={cfg.tuning?.gamePack ?? ""} options={options} style={{ width: 180 }}
-    onChange={(gamePack) => update((tuning) => ({ ...tuning, gamePack: gamePack || undefined }))} /></Row>;
+  const override = robotPackOverride(cfg.tuning?.gamePack, usePackStore(selectActivePackDoc));
+  const options = [{ value: "", label: "Default" }, ...BUNDLED_PACKS.map((pack) => ({ value: pack.id, label: bundledPackLabel(pack) }))];
+  return <>
+    <Row label="Game pack"><Select aria-label="Game pack" value={cfg.tuning?.gamePack ?? ""} options={options} style={{ width: 180 }}
+      onChange={(gamePack) => update((tuning) => ({ ...tuning, gamePack: gamePack || undefined }))} /></Row>
+    {override && <div className="robot-tuning__row robot-tuning__withheld" role="alert">
+      <span>The robot plans on {bundledPackLabel(override)}, not the active field in Field.<InfoHint text={`The config loads ${bundledPackLabel(override)} and ignores the field copied to the robot project, while paths and autos here plan on the active field. Default loads the copied field.`} /></span>
+      <Button size="sm" onClick={() => update((tuning) => ({ ...tuning, gamePack: undefined }))}>Set to Default</Button>
+    </div>}
+  </>;
 }
 
 /** The kept code without one line, and without the imports only that line used. */

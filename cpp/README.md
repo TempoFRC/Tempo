@@ -1,31 +1,31 @@
 # Tempo C++ bindings
 
-The C++23 wrapper over the Tempo Rust core and the WPILib adapter for 2026 and
-2027. It calls the same C ABI as the Java and Python bindings.
-
 ## Use in a robot project
 
-Install the Tempo vendordep for the project's WPILib version, following
-[Installation](https://docs.tempofrc.com/getting-started/installation/). The
-vendordep brings the wrapper, the headers, the WPILib adapter and the shared
-Rust library.
+Check the GradleRIO version in `build.gradle` and install the matching
+[Tempo vendordep](https://docs.tempofrc.com/getting-started/installation/).
+It includes the C++23 wrapper, headers, WPILib adapter and shared Rust library.
 
 | WPILib | Artifact version |
 | --- | --- |
-| 2026 | `0.9.0` |
-| 2027 alpha-6 | `0.9.0-wpilib2027-alpha6` |
-| 2027 alpha-7 | `0.9.0-wpilib2027-alpha7` |
-| 2027 alpha-8 | `0.9.0-wpilib2027-alpha8` |
+| 2026 | `0.10.0` |
+| 2027 alpha-6 | `0.10.0-wpilib2027-alpha6` |
+| 2027 alpha-7 | `0.10.0-wpilib2027-alpha7` |
+| 2027 alpha-8 | `0.10.0-wpilib2027-alpha8` |
+| 2027 beta 1 | `0.10.0-wpilib2027-beta1` |
 
-The C++ robot projects in [`examples/cpp`](../examples/README.md) are public
-templates with Tempo added. The API is on the
-[docs site](https://docs.tempofrc.com).
+Next, [configure the robot](https://docs.tempofrc.com/getting-started/robot-setup/)
+or open a [C++ example](../examples/README.md). For simulation, set
+`includeDesktopSupport = true` in the robot project's `build.gradle`.
 
 ## Build and test the wrapper
 
-This needs Rust, CMake 3.21 or later, a C++23 compiler and Python 3, because
-configure runs `tools/packs/sync-bundled-pack.py`. CMake fetches nlohmann/json and
-GoogleTest. From the repository root on Linux:
+Use Rust, CMake 3.21 or later, a C++23 compiler and Python 3. CMake runs
+`tools/packs/sync-bundled-pack.py` and fetches nlohmann/json and GoogleTest.
+With CMake 4.x, add `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` to the configure
+command because nlohmann/json declares an older policy minimum.
+
+From the repository root on Linux:
 
 ```bash
 cargo build --manifest-path rust/Cargo.toml --release -p tempo-core
@@ -35,28 +35,29 @@ cmake -E copy_if_different rust/target/release/libtempo_core.so cpp/build/libtem
 ctest --test-dir cpp/build --output-on-failure
 ```
 
-The tests load `libtempo_core` at runtime. CMake looks for it in
-`rust/target/release` at configure time and copies it next to the tests after
-each build. Pass `-DTEMPO_CORE_DIR=<dir>` to test a core built somewhere else.
-Configure fails when the directory has no `libtempo_core`. A Rust-only rebuild
-can leave the test target up to date, and the `copy_if_different` line
-refreshes the library in that case.
+CMake looks for `libtempo_core` in `rust/target/release` at configure time.
+Use `-DTEMPO_CORE_DIR=<dir>` for another location. Configuration fails if
+the library is missing.
+
+After a Rust-only change, rerun the Cargo build and the `copy_if_different`
+command before CTest. CMake copies the library next to the tests only when
+it rebuilds the target.
 
 macOS uses `libtempo_core.dylib`. On Windows, run `.\cpp\build.ps1` from
 PowerShell. It builds the core, configures CMake with the Visual Studio 2022
 generator, builds and runs CTest, and `Get-Help .\cpp\build.ps1` lists its
 switches. [Windows testing](../docs/contributing/windows.md) has the full setup.
-With CMake 4.x, add `-DCMAKE_POLICY_VERSION_MINIMUM=3.5` at configure time
-because nlohmann/json declares an older policy minimum.
 
 ## WPILib adapter
 
 The default CMake build leaves the adapter out. To build and run its tests,
 follow the [packaged consumer commands](../docs/contributing/testing.md#the-packaged-c-consumer-gate).
-They publish local C++ artifacts, install the generated vendordep in
-`tests/robot/cpp_docs`, and run the adapter tests there. `sh gradlew build` in
-`java/` runs `checkWpiAdapter`, which compiles the adapter against real WPILib
-headers but runs no tests.
+They publish local C++ artifacts and install the generated vendordep in
+`tests/robot/cpp_docs`. That project tests the adapter and runs C++ examples
+from the [docs site](https://docs.tempofrc.com).
+
+In `java/`, `sh gradlew build` runs `checkWpiAdapter`, which compiles the
+adapter against WPILib headers but runs no adapter tests.
 
 To build the adapter from source, add `cpp/` to a CMake project that provides
 the WPILib targets:
@@ -73,6 +74,10 @@ target_link_libraries(tempo_wpi PUBLIC wpilibc wpimath ntcore wpiutil)
 compiler's search path. In a robot project, `include/tempo/wpi/WpiCompat.h`
 detects the season from the WPILib headers, and `-DTEMPO_WPILIB_YEAR=2027`
 overrides that. The headers and the prebuilt archives must be the same season.
+
+A `2027` build bundles game packs that measure from the field center, as WPILib
+does from 2027 beta 1. The 2027 alphas measure from the blue corner, so a build
+for one also needs `-DTEMPO_PACK_CENTER=OFF`.
 
 Setting `TEMPO_WPILIB_HEADERS_<year>` at configure time to a season's unpacked
 WPILib headers adds tests that compile the adapter headers against them.

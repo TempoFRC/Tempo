@@ -174,7 +174,8 @@ function fileLister(): (location: Location) => Promise<boolean> {
  */
 async function prepareFile(file: RobotCodeFile, { root, lang, tracking, exists, overwrite, tempoWins, holders, fresh }: PrepareContext, held?: string): Promise<Prepared | Edited> {
   const definitions = (text: string) => Object.fromEntries([...definitionSources(text, lang)].map(([symbol, range]) => [symbol, range.text]));
-  const links = (entry: RobotCodeFile) => entry.pathLinks ? { pathLinks: [...entry.pathLinks] } : {};
+  const links = (entry: RobotCodeFile) => ({ ...(entry.pathLinks ? { pathLinks: [...entry.pathLinks] } : {}),
+    ...(entry.poseLinks ? { poseLinks: [...entry.poseLinks] } : {}) });
   const whole = (entry: RobotCodeFile): WrittenFile => ({ text: entry.text, generated: definitions(entry.text), ...links(entry),
     ...(entry.setup !== undefined ? { setup: entry.setup, setupImports: entry.imports } : {}) });
   const sliced = (entry: RobotCodeFile, slices: WrittenFile["slices"]): WrittenFile => ({ slices, generated: definitions(entry.body), ...links(entry) });
@@ -240,7 +241,7 @@ async function prepareFile(file: RobotCodeFile, { root, lang, tracking, exists, 
     const mine = last !== undefined ? current === last : current === file.body || current === next;
     if (current !== undefined && !mine && !wins) return { file, location, source, contents: source, edited: true };
     if (file.id === "setup") guardSetup(file, source, contents, { block: true, edit: current !== undefined && !wins ? file.setupEdit : null, tempoImports: lastImports, replaces: wins });
-    return { file, location, source, contents, owned: file.id === "setup" ? { block: next, setup: file.setup, setupImports: file.imports } : { poses: next },
+    return { file, location, source, contents, owned: file.id === "setup" ? { block: next, setup: file.setup, setupImports: file.imports } : { poses: next, ...links(file) },
       marked: [{ id, text: blockRegions(contents, lang, id).block!.body, before: "", after: "", indent: "", newline: "\n" }],
       ...(wins && current !== undefined && current !== last ? { replaced: true as const } : {}) };
   }

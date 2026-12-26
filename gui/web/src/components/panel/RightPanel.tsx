@@ -98,12 +98,14 @@ export function PanelSection({ title, count, defaultOpen = true, open: controlle
   );
 }
 
-/** a row of a panel section: its label at the left, its control at the right. */
+const CARRIES = "Carries to later legs";
+
+/** a row of a panel section: its label at the left, its control at the right. `carries` marks a setting later legs keep. */
 export function PanelRow({ label, carries = false, children, row, stack = false }: {
   label: ReactNode; carries?: boolean; children?: ReactNode; row?: string; stack?: boolean;
 }) {
   return <div className={`right-panel__row${stack ? " right-panel__row--stack" : ""}`} data-row={row}>
-    <span className="right-panel__label">{label}{carries && <Icon name="arrow-down" size={12} label="Carries to later legs"
+    <span className="right-panel__label">{label}{carries && <Icon name="arrow-down" size={12} label={CARRIES} title={CARRIES}
       className="right-panel__carries" />}</span>
     {children}
   </div>;

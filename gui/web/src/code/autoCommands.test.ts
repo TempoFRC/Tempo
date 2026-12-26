@@ -494,25 +494,77 @@ describe("reading them back", () => {
     expect(authored(parsed.doc, lang)).toBe(text);
   });
 
-  it.each(LANGS)("reads a window back with and without the command that runs as it ends, and writes it again, in %s", (lang) => {
+  it.each(LANGS)("reads a window back and writes it again, in %s", (lang) => {
     const windowed = auto([{ kind: "composer", id: "d", composerId: "depot", commands: [
       { id: "w1", phase: "during", commandId: "cmd-intake", from: 0.2, to: 0.8 },
-      { id: "w2", leg: "d2", phase: "during", commandId: "cmd-aim", from: 0.25, onEnd: "cmd-shoot" },
+      { id: "w2", leg: "d2", phase: "during", commandId: "cmd-aim", from: 0.25 },
     ] }]);
     const text = authored(windowed, lang);
-    const [intake, aim, shoot] = lang === "java" ? ["intakeCommand", "aimCommand", "shootCommand"]
-      : lang === "python" ? ["intake_command", "aim_command", "shoot_command"] : ["Intake", "Aim", "Shoot"];
+    const [intake, aim] = lang === "java" ? ["intakeCommand", "aimCommand"]
+      : lang === "python" ? ["intake_command", "aim_command"] : ["Intake", "Aim"];
     expect(text).toContain(`.run(0.2, 0.8, ${intake})`);
-    expect(text).toContain(`.run(0.25, 1, ${aim}, ${shoot})`);
+    expect(text).toContain(`.run(0.25, 1, ${aim})`);
     const parsed = parseAutoCode(text, lang, ctx(windowed));
     if (!parsed.ok) throw new QuantityError(parsed.message);
     expect(parsed.doc.root).toEqual(windowed.root);
     // an edit in code reads into the stored window, and writes back as edited.
-    const edited = parseAutoCode(text.replace(`.run(0.2, 0.8, ${intake})`, `.run(0.1, 0.6, ${intake}, ${shoot})`), lang, ctx(windowed));
+    const edited = parseAutoCode(text.replace(`.run(0.2, 0.8, ${intake})`, `.run(0.1, 0.6, ${intake})`), lang, ctx(windowed));
     if (!edited.ok) throw new QuantityError(edited.message);
     const commands = (edited.doc.root.children[0] as Extract<SetlistNode, { kind: "composer" }>).commands!;
-    expect(commands[0]).toEqual({ id: "w1", phase: "during", commandId: "cmd-intake", from: 0.1, to: 0.6, onEnd: "cmd-shoot" });
-    expect(authored(edited.doc, lang)).toContain(`.run(0.1, 0.6, ${intake}, ${shoot})`);
+    expect(commands[0]).toEqual({ id: "w1", phase: "during", commandId: "cmd-intake", from: 0.1, to: 0.6 });
+    expect(authored(edited.doc, lang)).toContain(`.run(0.1, 0.6, ${intake})`);
+  });
+
+  it.each(LANGS)("writes a window without the command saved to run as it stops, and holds export on it, in %s", (lang) => {
+    const stopped = auto([{ kind: "composer", id: "d", composerId: "depot", commands: [
+      { id: "w1", phase: "during", commandId: "cmd-intake", from: 0.2, to: 0.8, onEnd: "cmd-shoot" },
+      { id: "w2", leg: "d2", phase: "during", commandId: "cmd-aim", onEnd: "gone" },
+    ] }]);
+    const result = generateRoutineSource(stopped, lang, LOOKUP);
+    if (!result.ok) throw new Error(JSON.stringify(result.issues));
+    const [intake, aim, shoot] = lang === "java" ? ["intakeCommand", "aimCommand", "shootCommand"]
+      : lang === "python" ? ["intake_command", "aim_command", "shoot_command"] : ["Intake", "Aim", "Shoot"];
+    // every binding's four-argument run takes two plain actions, never commands.
+    expect(result.value.source).toContain(`.run(0.2, 0.8, ${intake})`);
+    expect(result.value.source).toContain(`.run(0, 1, ${aim})`);
+    expect(result.value.source).not.toMatch(/\.run\([^()]*,[^()]*,[^()]*,[^()]*\)/);
+    expect(authored(stopped, lang)).not.toContain(shoot);
+    expect(validateAuto(stopped.root, {
+      hostSetlistId: stopped.id, composerRoute: () => undefined, setlistRoot: () => undefined, namedCommands: COMMANDS, language: lang,
+    }).filter((issue) => issue.code === "stop_command").map((issue) => issue.runCommand)).toEqual(["w1", "w2"]);
+  });
+
+  it.each(LANGS)("keeps a stored command to run as a window stops, which the code does not write, in %s", (lang) => {
+    const written = auto([{ kind: "composer", id: "d", composerId: "depot", commands: [
+      { id: "w1", phase: "during", commandId: "cmd-intake", from: 0.2, to: 0.8 }] }]);
+    const stored = auto([{ kind: "composer", id: "d", composerId: "depot", commands: [
+      { id: "w1", phase: "during", commandId: "cmd-intake", from: 0.2, to: 0.8, onEnd: "cmd-shoot" }] }]);
+    const [intake, aim] = lang === "java" ? ["intakeCommand", "aimCommand"] : lang === "python" ? ["intake_command", "aim_command"] : ["Intake", "Aim"];
+    const text = authored(written, lang);
+    const commands = (code: string) => {
+      const parsed = parseAutoCode(code, lang, ctx(stored));
+      if (!parsed.ok) throw new QuantityError(parsed.message);
+      return (parsed.doc.root.children[0] as Extract<SetlistNode, { kind: "composer" }>).commands;
+    };
+    expect(commands(text)).toEqual([{ id: "w1", phase: "during", commandId: "cmd-intake", from: 0.2, to: 0.8, onEnd: "cmd-shoot" }]);
+    expect(commands(text.replace(`.run(0.2, 0.8, ${intake})`, `.run(0.1, 0.6, ${intake})`)))
+      .toEqual([{ id: "w1", phase: "during", commandId: "cmd-intake", from: 0.1, to: 0.6, onEnd: "cmd-shoot" }]);
+    // another command in its place is another window.
+    expect(commands(text.replace(`.run(0.2, 0.8, ${intake})`, `.run(0.2, 0.8, ${aim})`)))
+      .toEqual([{ id: "w1", phase: "during", commandId: "cmd-aim", from: 0.2, to: 0.8 }]);
+  });
+
+  it.each(LANGS)("refuses a window written with two commands and names the call that runs the second at its end, in %s", (lang) => {
+    const windowed = auto([{ kind: "composer", id: "d", composerId: "depot", commands: [
+      { id: "w1", phase: "during", commandId: "cmd-intake", from: 0.2, to: 0.8 }] }]);
+    const [intake, shoot] = lang === "java" ? ["intakeCommand", "shootCommand"]
+      : lang === "python" ? ["intake_command", "shoot_command"] : ["Intake", "Shoot"];
+    const text = authored(windowed, lang).replace(`.run(0.2, 0.8, ${intake})`, `.run(0.2, 0.8, ${intake}, ${shoot})`);
+    expect(text).toContain(`, ${shoot})`);
+    const parsed = parseAutoCode(text, lang, ctx(windowed));
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.message).toBe("A run window takes one command: `.run(from, to, command)`. "
+      + `Run another as the window ends with its own call, \`.run(0.8, ${shoot})\`.`);
   });
 
   it("refuses a four-argument run that is not a window", () => {

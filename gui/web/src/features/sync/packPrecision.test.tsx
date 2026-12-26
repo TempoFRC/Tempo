@@ -10,9 +10,17 @@ import { usePackStore } from "../packs/packStore";
 import { usePackEditorStore } from "../packs/packEditorStore";
 import { useSettingsStore } from "../settings/settingsStore";
 import { CopyToRobot, useDeployPackMatch } from "../packs/deployPack";
+import { PlannerContext } from "../../planner/plannerContext";
+import { normalizePack } from "../../planner/normalizePack";
+import type { PlannerService } from "../../planner/types";
 
-function DeployPackSync() {
+function CopyButton() {
   return <CopyToRobot deploy={useDeployPackMatch()} />;
+}
+/** Field's Copy to robot, with the app's planner reading packs through the core. */
+function DeployPackSync() {
+  const planner = { parsePack: async (toml: string) => normalizePack(wasm.parse_pack(toml)) } as unknown as PlannerService;
+  return <PlannerContext.Provider value={planner}><CopyButton /></PlannerContext.Provider>;
 }
 
 vi.mock("../../platform/tauriBridge", () => ({ invoke: vi.fn(), isTauri: vi.fn(), desktopHost: vi.fn(), writeFile: vi.fn(), readFile: vi.fn() }));

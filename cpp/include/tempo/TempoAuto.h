@@ -606,6 +606,13 @@ struct TempoAutoTestAccess {
     }
     /// the core runtime's handle, or null before the first tick builds it.
     static void* native_handle(const TempoAuto& auto_ref) { return auto_ref.native_rt_; }
+    /// build the core runtime, then run on `runtime` in its place, which `auto_ref`
+    /// owns from here on, and hand back the built one for the caller to free: how a
+    /// test sets a route key no config states.
+    static void* exchange_native(TempoAuto& auto_ref, void* runtime) {
+        auto_ref.ensure_native();
+        return std::exchange(auto_ref.native_rt_, runtime);
+    }
     /// the plan key the status block reports, 0 for none.
     static uint64_t plan_key(const TempoAuto& auto_ref) { return auto_ref.plan_key(); }
     /// True when the core sequencer (tempo_auto_*) has been built for this auto.

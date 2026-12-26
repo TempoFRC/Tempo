@@ -1,9 +1,9 @@
 ---
 title: Write the first auto
-description: Write an auto that drives from the center of the starting line to the reef face toward the barge, and pick it from a dashboard chooser.
+description: Run Center approach from a dashboard chooser and check the start and target poses in simulation.
 pageLayout: guide
 tableOfContents: false
-compatibility: "Examples: WPILib 2026. Teaching field: REEFSCAPE 2025"
+compatibility: "WPILib 2026 and 2027. Teaching field: REEFSCAPE 2025"
 prev:
   label: Connect the drivetrain
   link: /getting-started/wpilib-wiring/
@@ -23,20 +23,25 @@ import Fail from '../../../components/Fail.astro';
 
 ## Before you start
 
-[Install Tempo](/getting-started/installation/),
-[configure the robot](/getting-started/robot-setup/) and
-[connect the drivetrain](/getting-started/wpilib-wiring/) first.
+This auto drives from the center of the starting line to the back of the
+reef. [Connect the drivetrain](/getting-started/wpilib-wiring/) before
+building the route.
 
-The poses are on the REEFSCAPE 2025 field, so, if you want to write an auto like this, the robot needs the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack).
-Download its
-<a href="/examples/reefscape-2025.toml" download="game.toml">game.toml</a> and save it as
-`src/main/deploy/tempo/game.toml` in Java or C++, or as
-`deploy/tempo/game.toml` next to `robot.py` in Python.
+The robot needs the [REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack)
+instead of the default REBUILT 2026 field. Download
+<a href="/examples/reefscape-2025.toml" download="game.toml">game.toml</a>
+and save it at:
 
-We use the
-[REEFSCAPE 2025 pack](/robot-code/game-pack/#the-reefscape-2025-pack)
-because autos are much easier to write for REEFSCAPE than they are for REBUILT.
+- Java or C++: `src/main/deploy/tempo/game.toml`
+- Python: `deploy/tempo/game.toml`, with `deploy` next to `robot.py`
+
+If your project already has a field file, [select REEFSCAPE in
+code](/reference/api/tempo-config/#game-pack) for this example. A pack
+selected in code takes priority over the file.
+
+On WPILib 2027 beta 1, skip the download and select REEFSCAPE in code. The poses
+on this page are from the blue corner, so
+[move them to the field center](/getting-started/wpilib-years/#field-coordinates) too.
 
 <span id="1-wire-tempo-to-your-drivetrain"></span>
 <span id="2-author-a-reusable-route"></span>
@@ -46,21 +51,23 @@ because autos are much easier to write for REEFSCAPE than they are for REBUILT.
 
 ## 1. Create the route
 
-A `Composer` is one route, and you can reuse it in different autos. `named` is the name it gets on the
-chooser, `startAt` sets where it starts, and each
-`.to(...)` adds a waypoint, which the robot drives to in order
-([Terms](/reference/#terms) lists the words these pages use).
+Create `Center approach` after the drivetrain is configured. When the
+route starts, Tempo resets odometry to `START_CENTER`. The robot drives to
+`REEF_G` facing the reef at 180 degrees. Both poses are in meters on blue.
+Tempo [mirrors them for red](/concepts/alliance-flip/).
 
-The poses are in meters and written for the blue alliance, with the robot
-facing the reef at 180 degrees. `originAlliance(BLUE)` marks the route as
-blue, and when the robot is on red Tempo mirrors it.
+<LangOnly langs="cpp">
 
-`resetOdometry(true)` sets the pose estimator to the start pose when the
-auto begins. The route has no `.speed(...)`, so it runs at the default `Speed.FULL`.
+The C++ examples in this step use [WPILib 2026 headers and types](/getting-started/wpilib-years/).
+
+</LangOnly>
 
   </Fragment>
-<CodeTabs>
+<CodeTabs prose>
   <Fragment slot="java">
+<YearTabs>
+  <Fragment slot="y2026">
+
 ```java
 import com.tempo.Alliance;
 import com.tempo.Composer;
@@ -75,8 +82,32 @@ Composer approach = Composer.named("Center approach").startAt(START_CENTER)
     .resetOdometry(true)
     .to(REEF_G);
 ```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+```java
+import com.tempo.Alliance;
+import com.tempo.Composer;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+
+static final Pose2d START_CENTER = new Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180));
+static final Pose2d REEF_G = new Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180));
+
+Composer approach = Composer.named("Center approach").startAt(START_CENTER)
+    .originAlliance(Alliance.BLUE)
+    .resetOdometry(true)
+    .to(REEF_G);
+```
+
+  </Fragment>
+</YearTabs>
   </Fragment>
   <Fragment slot="python">
+<YearTabs>
+  <Fragment slot="y2026">
+
 ```python
 from tempo import Alliance, Composer
 from wpimath.geometry import Pose2d, Rotation2d
@@ -89,6 +120,27 @@ self.approach = (Composer.named("Center approach").start_at(START_CENTER)
     .reset_odometry(True)
     .to(REEF_G))
 ```
+
+  </Fragment>
+  <Fragment slot="y2027">
+
+```python
+from math import pi
+
+from tempo import Alliance, Composer
+from wpimath import Pose2d, Rotation2d
+
+START_CENTER = Pose2d(7.58, 4.03, Rotation2d(pi))
+REEF_G = Pose2d(5.77, 4.03, Rotation2d(pi))
+
+self.approach = (Composer.named("Center approach").start_at(START_CENTER)
+    .origin_alliance(Alliance.BLUE)
+    .reset_odometry(True)
+    .to(REEF_G))
+```
+
+  </Fragment>
+</YearTabs>
   </Fragment>
   <Fragment slot="cpp">
 ```cpp
@@ -114,7 +166,42 @@ tempo::Composer approach_ = tempo::Composer::named("Center approach").start_at(S
 
 ## 2. Put it in a chooser
 
-`TempoAutos.populate` adds every named Tempo auto to your chooser.
+Call `TempoAutos.populate` once at startup. It adds the named autos to your
+chooser without changing its default.
+
+<LangOnly langs="java python">
+
+Replace the snippet from step 1 with the example below. It includes the route.
+
+</LangOnly>
+
+The 2027 examples use `Selectable`, for alpha-7 and later.
+[Alpha-6](/getting-started/wpilib-years/#choosers) still uses
+`SendableChooser` and `SmartDashboard`. On beta 1, `autonomousInit` is
+[named `autonomousStart`](/getting-started/wpilib-years/#moving-from-an-alpha-to-beta-1),
+and the other `Init` methods change the same way.
+
+<LangOnly langs="java">
+
+<span id="the-whole-thing"></span>
+
+In `RobotContainer.java`, keep your project's package and drivetrain import.
+Here `Drive` calls `Tempo.configure(...)` in its constructor. On a roboRIO,
+set the [loop priority](/getting-started/wpilib-wiring/#3-raise-the-loop-priority)
+in `Robot.java`.
+
+</LangOnly>
+
+<LangOnly langs="python">
+
+<span id="the-whole-robotpy"></span>
+
+In this `robot.py`, `Drive` comes from `drive.py` and calls
+`Tempo.configure(...)` in its constructor. In Python,
+[`Tempo.warmup()`](/reference/api/tempo/#warmup-python) starts the one-time
+warm-up.
+
+</LangOnly>
 
   </Fragment>
 <CodeTabs prose>
@@ -123,39 +210,79 @@ tempo::Composer approach_ = tempo::Composer::named("Center approach").start_at(S
   <Fragment slot="y2026">
 
 ```java
+package frc.robot;
+
+import com.tempo.Alliance;
+import com.tempo.Composer;
 import com.tempo.TempoAutos;
+import edu.wpi.first.math.geometry.Pose2d;
+import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
 import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
 import edu.wpi.first.wpilibj2.command.Command;
+import frc.robot.subsystems.Drive;
 
-private final SendableChooser<Command> autos = new SendableChooser<>();
+public class RobotContainer {
+    static final Pose2d START_CENTER = new Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180));
+    static final Pose2d REEF_G = new Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180));
 
-// once at startup, after the route
-TempoAutos.populate(autos);
-SmartDashboard.putData("Auto", autos);
+    private final Drive drive = new Drive();
+    private final SendableChooser<Command> autos = new SendableChooser<>();
 
-public Command getAutonomousCommand() {
-    return autos.getSelected();
+    public RobotContainer() {
+        Composer approach = Composer.named("Center approach").startAt(START_CENTER)
+            .originAlliance(Alliance.BLUE)
+            .resetOdometry(true)
+            .to(REEF_G);
+
+        TempoAutos.populate(autos);
+        SmartDashboard.putData("Auto", autos);
+    }
+
+    public Command getAutonomousCommand() {
+        return autos.getSelected();
+    }
 }
 ```
 
   </Fragment>
   <Fragment slot="y2027">
 
+This uses the Commands v2 template. For v3, see [Commands v3 for Java](/getting-started/commands-v3/).
+
 ```java
+package first.robot;
+
+import com.tempo.Alliance;
+import com.tempo.Composer;
 import com.tempo.TempoAutos;
+import first.robot.subsystems.Drive;
 import org.wpilib.command2.Command;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.tunable.Selectable;
 import org.wpilib.tunable.Tunables;
 
-private final Selectable<Command> autos = new Selectable<>();
+public class RobotContainer {
+    static final Pose2d START_CENTER = new Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180));
+    static final Pose2d REEF_G = new Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180));
 
-// once at startup, after the route
-TempoAutos.populate(autos);
-Tunables.publish("Auto", autos);
+    private final Drive drive = new Drive();
+    private final Selectable<Command> autos = new Selectable<>();
 
-public Command getAutonomousCommand() {
-    return autos.getSelected();
+    public RobotContainer() {
+        Composer approach = Composer.named("Center approach").startAt(START_CENTER)
+            .originAlliance(Alliance.BLUE)
+            .resetOdometry(true)
+            .to(REEF_G);
+
+        TempoAutos.populate(autos);
+        Tunables.publish("Auto", autos);
+    }
+
+    public Command getAutonomousCommand() {
+        return autos.getSelected();
+    }
 }
 ```
 
@@ -168,27 +295,44 @@ public Command getAutonomousCommand() {
 
 ```python
 import commands2
-from tempo import TempoAutos
-from wpilib import SendableChooser, SmartDashboard
+import wpilib
+from tempo import Alliance, Composer, Tempo, TempoAutos
+from wpimath.geometry import Pose2d, Rotation2d
 
-def robotInit(self):
-    # after the route
-    self.auto = None
-    self.autos = SendableChooser()
-    TempoAutos.populate(self.autos)
-    SmartDashboard.putData("Auto", self.autos)
+from drive import Drive
 
-def robotPeriodic(self):
-    commands2.CommandScheduler.getInstance().run()
+START_CENTER = Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180))
+REEF_G = Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180))
 
-def autonomousInit(self):
-    self.auto = self.autos.getSelected()
-    if self.auto is not None:
-        commands2.CommandScheduler.getInstance().schedule(self.auto)
 
-def teleopInit(self):
-    if self.auto is not None:
-        self.auto.cancel()
+class MyRobot(wpilib.TimedRobot):
+    def robotInit(self):
+        self.auto = None
+        self.drive = Drive()
+        Tempo.warmup()
+
+        self.approach = (Composer.named("Center approach").start_at(START_CENTER)
+            .origin_alliance(Alliance.BLUE)
+            .reset_odometry(True)
+            .to(REEF_G))
+
+        self.autos = wpilib.SendableChooser()
+        TempoAutos.populate(self.autos)
+        wpilib.SmartDashboard.putData("Auto", self.autos)
+
+        wpilib.setCurrentThreadPriority(True, 99)  # roboRIO, WPILib 2026
+
+    def robotPeriodic(self):
+        commands2.CommandScheduler.getInstance().run()
+
+    def autonomousInit(self):
+        self.auto = self.autos.getSelected()
+        if self.auto is not None:
+            commands2.CommandScheduler.getInstance().schedule(self.auto)
+
+    def teleopInit(self):
+        if self.auto is not None:
+            self.auto.cancel()
 ```
 
   </Fragment>
@@ -197,27 +341,43 @@ def teleopInit(self):
 ```python
 import commands2
 import tunables
-from tempo import TempoAutos
+import wpilib
+from tempo import Alliance, Composer, Tempo, TempoAutos
+from wpimath import Pose2d, Rotation2d
 
-def __init__(self):
-    super().__init__()
-    # after the route
-    self.auto = None
-    self.autos = tunables.Selectable()
-    TempoAutos.populate(self.autos)
-    tunables.publish("Auto", self.autos)
+from drive import Drive
 
-def robot_periodic(self):
-    commands2.CommandScheduler.get_instance().run()
+START_CENTER = Pose2d(7.58, 4.03, Rotation2d.from_degrees(180))
+REEF_G = Pose2d(5.77, 4.03, Rotation2d.from_degrees(180))
 
-def autonomous_init(self):
-    self.auto = self.autos.get_selected()
-    if self.auto is not None:
-        commands2.CommandScheduler.get_instance().schedule(self.auto)
 
-def teleop_init(self):
-    if self.auto is not None:
-        self.auto.cancel()
+class MyRobot(wpilib.TimedRobot):
+    def __init__(self):
+        super().__init__()
+        self.auto = None
+        self.drive = Drive()
+        Tempo.warmup()
+
+        self.approach = (Composer.named("Center approach").start_at(START_CENTER)
+            .origin_alliance(Alliance.BLUE)
+            .reset_odometry(True)
+            .to(REEF_G))
+
+        self.autos = tunables.Selectable()
+        TempoAutos.populate(self.autos)
+        tunables.publish("Auto", self.autos)
+
+    def robot_periodic(self):
+        commands2.CommandScheduler.get_instance().run()
+
+    def autonomous_init(self):
+        self.auto = self.autos.get_selected()
+        if self.auto is not None:
+            commands2.CommandScheduler.get_instance().schedule(self.auto)
+
+    def teleop_init(self):
+        if self.auto is not None:
+            self.auto.cancel()
 ```
 
   </Fragment>
@@ -274,226 +434,14 @@ wpi::cmd::Command* RobotContainer::GetAutonomousCommand() {
 
 <LangOnly langs="cpp">
 
-WPILib's C++ template returns a `CommandPtr`, and the chooser holds plain
-pointers. Change `GetAutonomousCommand()` to return a `Command*`, change the
-autonomous command field in `Robot.h` to a `Command*` that starts as `nullptr`,
-and remove `.value()` in `Robot::AutonomousInit()`. Keep the route and the
-chooser as members so they last as long as the robot program. The `_m` and
-`_deg` literals need no `using` line
-([Geometry and units](/reference/#geometry-and-units)).
+The chooser stores `Command*`. In the WPILib C++ template:
 
-</LangOnly>
+1. Change `GetAutonomousCommand()` to return `Command*`.
+2. In `Robot.h` (`Robot.hpp` on 2027), change the autonomous command member
+   to a `Command*` initialized to `nullptr`.
+3. Remove `.value()` in `Robot::AutonomousInit()`.
 
-<LangOnly langs="java">
-
-## The whole thing
-
-This is `RobotContainer.java` from WPILib's command-based template after the
-two steps. `Drive` is your drivetrain subsystem, and it calls
-`Tempo.configure(...)` when it's constructed, so the route is built after it.
-`Robot.java` stays the way the template wrote it, plus the priority line from
-[Connect the drivetrain](/getting-started/wpilib-wiring/#3-raise-the-loop-priority).
-
-<YearTabs>
-  <Fragment slot="y2026">
-
-```java
-package frc.robot;
-
-import com.tempo.Alliance;
-import com.tempo.Composer;
-import com.tempo.TempoAutos;
-import edu.wpi.first.math.geometry.Pose2d;
-import edu.wpi.first.math.geometry.Rotation2d;
-import edu.wpi.first.wpilibj.smartdashboard.SendableChooser;
-import edu.wpi.first.wpilibj.smartdashboard.SmartDashboard;
-import edu.wpi.first.wpilibj2.command.Command;
-import frc.robot.subsystems.Drive;
-
-public class RobotContainer {
-    static final Pose2d START_CENTER = new Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180));
-    static final Pose2d REEF_G = new Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180));
-
-    private final Drive drive = new Drive();
-    private final SendableChooser<Command> autos = new SendableChooser<>();
-
-    public RobotContainer() {
-        // Routes don't have to be built in RobotContainer
-        Composer approach = Composer.named("Center approach").startAt(START_CENTER)
-            .originAlliance(Alliance.BLUE)
-            .resetOdometry(true)
-            .to(REEF_G);
-
-        TempoAutos.populate(autos);
-        SmartDashboard.putData("Auto", autos);
-    }
-
-    public Command getAutonomousCommand() {
-        return autos.getSelected();
-    }
-}
-```
-
-  </Fragment>
-  <Fragment slot="y2027">
-
-This is for alpha-7 and alpha-8 with the Commands v2 template, and a SystemCore
-doesn't need the priority line.
-
-```java
-package frc.robot;
-
-import com.tempo.Alliance;
-import com.tempo.Composer;
-import com.tempo.TempoAutos;
-import frc.robot.subsystems.Drive;
-import org.wpilib.command2.Command;
-import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.tunable.Selectable;
-import org.wpilib.tunable.Tunables;
-
-public class RobotContainer {
-    static final Pose2d START_CENTER = new Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180));
-    static final Pose2d REEF_G = new Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180));
-
-    private final Drive drive = new Drive();
-    private final Selectable<Command> autos = new Selectable<>();
-
-    public RobotContainer() {
-        // Routes don't have to be built in RobotContainer
-        Composer approach = Composer.named("Center approach").startAt(START_CENTER)
-            .originAlliance(Alliance.BLUE)
-            .resetOdometry(true)
-            .to(REEF_G);
-
-        TempoAutos.populate(autos);
-        Tunables.publish("Auto", autos);
-    }
-
-    public Command getAutonomousCommand() {
-        return autos.getSelected();
-    }
-}
-```
-
-  </Fragment>
-</YearTabs>
-
-</LangOnly>
-
-<LangOnly langs="python">
-
-## The whole robot.py
-
-In Python, the two steps make this `robot.py`, with a `Tempo.warmup()`
-call and the priority line from
-[Connect the drivetrain](/getting-started/wpilib-wiring/#3-raise-the-loop-priority)
-added. `Drive` is your
-drivetrain subsystem in `drive.py`, and its `__init__` builds the
-config from [Configure the robot](/getting-started/robot-setup/) and
-calls `Tempo.configure(...)` from
-[Connect the drivetrain](/getting-started/wpilib-wiring/).
-
-`Tempo.warmup()` starts the one-time
-[warm-up](/reference/api/tempo/#warmup-python), which Python doesn't start on
-its own.
-
-<YearTabs>
-  <Fragment slot="y2026">
-
-```python
-import commands2
-import wpilib
-from tempo import Alliance, Composer, Tempo, TempoAutos
-from wpimath.geometry import Pose2d, Rotation2d
-
-from drive import Drive
-
-START_CENTER = Pose2d(7.58, 4.03, Rotation2d.fromDegrees(180))
-REEF_G = Pose2d(5.77, 4.03, Rotation2d.fromDegrees(180))
-
-
-class MyRobot(wpilib.TimedRobot):
-    def robotInit(self):
-        self.auto = None
-        self.drive = Drive()
-        Tempo.warmup()
-
-        self.approach = (Composer.named("Center approach").start_at(START_CENTER)
-            .origin_alliance(Alliance.BLUE)
-            .reset_odometry(True)
-            .to(REEF_G))
-
-        self.autos = wpilib.SendableChooser()
-        TempoAutos.populate(self.autos)
-        wpilib.SmartDashboard.putData("Auto", self.autos)
-
-        wpilib.setCurrentThreadPriority(True, 99)  # roboRIO, WPILib 2026
-
-    def robotPeriodic(self):
-        commands2.CommandScheduler.getInstance().run()
-
-    def autonomousInit(self):
-        self.auto = self.autos.getSelected()
-        if self.auto is not None:
-            commands2.CommandScheduler.getInstance().schedule(self.auto)
-
-    def teleopInit(self):
-        if self.auto is not None:
-            self.auto.cancel()
-```
-
-  </Fragment>
-  <Fragment slot="y2027">
-
-This is for alpha-7 and alpha-8, and a SystemCore doesn't need the priority
-line.
-
-```python
-import commands2
-import tunables
-import wpilib
-from tempo import Alliance, Composer, Tempo, TempoAutos
-from wpimath import Pose2d, Rotation2d
-
-from drive import Drive
-
-START_CENTER = Pose2d(7.58, 4.03, Rotation2d.from_degrees(180))
-REEF_G = Pose2d(5.77, 4.03, Rotation2d.from_degrees(180))
-
-
-class MyRobot(wpilib.TimedRobot):
-    def __init__(self):
-        super().__init__()
-        self.auto = None
-        self.drive = Drive()
-        Tempo.warmup()
-
-        self.approach = (Composer.named("Center approach").start_at(START_CENTER)
-            .origin_alliance(Alliance.BLUE)
-            .reset_odometry(True)
-            .to(REEF_G))
-
-        self.autos = tunables.Selectable()
-        TempoAutos.populate(self.autos)
-        tunables.publish("Auto", self.autos)
-
-    def robot_periodic(self):
-        commands2.CommandScheduler.get_instance().run()
-
-    def autonomous_init(self):
-        self.auto = self.autos.get_selected()
-        if self.auto is not None:
-            commands2.CommandScheduler.get_instance().schedule(self.auto)
-
-    def teleop_init(self):
-        if self.auto is not None:
-            self.auto.cancel()
-```
-
-  </Fragment>
-</YearTabs>
+Keep the route and chooser as members for the lifetime of the robot program.
 
 </LangOnly>
 
@@ -505,16 +453,17 @@ class MyRobot(wpilib.TimedRobot):
 
 <GuideFigure image={chooserSelected} alt="Elastic with the Auto chooser open and Center approach selected"/>
 
-Run it in simulation first. The drivetrain code has to simulate its pose,
-updating it from the speeds it's given. Start the simulator with **WPILib: Simulate
-Robot Code** (or `python -m robotpy sim` in Python), pick "Center approach"
-on the "Auto" chooser and enable autonomous. The pose estimator resets to
-the start pose, the robot drives to `REEF_G` facing 180 degrees, and the
-drive output settles to zero.
+1. Start **WPILib: Simulate Robot Code** (`python -m robotpy sim` for Python).
+   The simulated drivetrain must update its pose from the speeds it receives.
+2. Select your auto in the dashboard chooser. For this example, pick
+   **Center approach** under **Auto**. For the [GUI example](/gui/build-an-auto/#add-the-path-to-an-auto),
+   pick **Leave**.
+3. Enable autonomous in simulation. Check that the robot follows your
+   path and the drive output settles to zero at the end.
 
-On the red alliance the same auto starts and ends at the
-[mirrored](/concepts/alliance-flip/) poses. The REEFSCAPE 2025 pack mirrors by
-rotating about `(8.774, 4.026)`:
+`Center approach` resets odometry to the start pose. On REEFSCAPE 2025,
+[switching alliances](/concepts/alliance-flip/) rotates these poses about
+the field center:
 
 | Pose | Blue  | Red  |
 |---|---|---|
@@ -523,9 +472,10 @@ rotating about `(8.774, 4.026)`:
 
 ## Add more with a Setlist
 
-A `Setlist` runs routes and commands in order as one auto. This one drives to `REEF_G`, runs a
-scoring command from your robot code and drives back to the start. Add it after the route, and
-`populate` puts it on the chooser next to "Center approach".
+To score and return to the start, add this [Setlist](/robot-code/setlists/)
+after the approach route. It needs a scoring command from your
+`superstructure` subsystem. The chooser lists **Score and back** alongside
+**Center approach**.
 
 <CodeTabs>
   <Fragment slot="java">
@@ -583,7 +533,7 @@ A leg was skipped or the auto was interrupted. [Inspect a running auto](/robot-c
 </Fail>
 <Fail symptom='"Center approach" is missing from the chooser' href="/robot-code/auto-chooser/#building-your-own-chooser">
 
-`populate` adds named autos. Check that the route starts with `Composer.named(...)` and that the chooser lines from step 2 run at startup.
+Check the name passed to `Composer.named(...)` and that `populate` runs at startup.
 
 </Fail>
 <Fail symptom="Startup stops with a WPILib version message" message="[Tempo] This Tempo build targets WPILib 2027.0.0-alpha-7; the robot runs WPILib 2027.0.0-alpha-6. ..." href="/troubleshooting/#wpilib-version-mismatch-at-startup">
@@ -593,17 +543,14 @@ Install the vendordep or `robotpy-tempo` release the message names.
 </Fail>
 <Fail symptom="The robot drives the wrong way" href="/troubleshooting/#the-robot-drives-in-the-wrong-direction">
 
-One of the four drivetrain methods uses the wrong frame. Test them without an auto.
+Check the pose and robot-relative speeds without running the auto.
 
 </Fail>
 </IfItFails>
 
 ## Next
 
-- [Routes & waypoints](/robot-code/writing-routines/) adds more targets and
-  mechanism commands.
-- [Build an auto from routes](/robot-code/setlists/) covers waits, branches and groups.
-- [Auto chooser](/robot-code/auto-chooser/#building-your-own-chooser) covers
-  the other ways to fill a chooser.
-- The same route can be drawn on the Paths screen in
-  [Tempo's GUI](https://gui.tempofrc.com).
+- [Add waypoints to a route](/robot-code/writing-routines/).
+- [Combine routes, waits and branches](/robot-code/setlists/).
+- [Use an existing chooser](/robot-code/auto-chooser/#building-your-own-chooser).
+- [Build an auto in Tempo's GUI](/gui/build-an-auto/).

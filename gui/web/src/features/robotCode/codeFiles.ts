@@ -23,6 +23,7 @@ import type { DiscoveredBinding } from "../bindings/codeDiscovery";
 import type { ProcessorState } from "./buildGradle";
 import { bindingsFile } from "./bindingsCodeFile";
 import { packBehindSummary } from "../packs/packDiff";
+import type { AutosCreation, FoundCreation } from "./autosCreation";
 
 export type Tone = "danger" | "info" | "accent" | "success" | "muted";
 
@@ -102,6 +103,7 @@ export interface CodeFile {
   /** New code tracking on: why the spot chosen in Place can't take the block. */
   unplaced?: string;
   generated?: RobotCodeFile;
+  packId?: string | null;
   language: SyntaxLanguage;
   location?: { root: string; path: string };
   /** the team file that still holds Tempo's old setup block, on the setup file. */
@@ -156,8 +158,13 @@ export interface CodeFilesInput {
   pieces: readonly CodePiece[];
   /** the configure call. */
   call?: string;
+  /** the line that creates the autos class, when Tempo writes the autos as a whole file. */
+  creation?: AutosCreation | null;
+  /** where the robot project creates that class; undefined while it is not read. */
+  created?: readonly FoundCreation[];
   /** the active game pack's TOML, which the browser build exports. */
   pack?: string | null;
+  packId?: string | null;
   generationError: string | null;
   previews: ReadonlyMap<RobotCodeFile["id"], FilePreview> | null;
   /** the switch for every file. */
@@ -419,7 +426,7 @@ function deployFile(input: CodeFilesInput, deploy: DeployState): CodeFile {
   const { dir, name } = splitPath(deploy.path);
   const changes = deploy.copy === undefined || deploy.error ? 0 : fileDiff(deploy.copy ?? "", deploy.contents).changes;
   const base: CodeFile = {
-    id: "deploy", group: "writes", name, dir,
+    id: "deploy", group: "writes", name, dir, packId: input.packId,
     chip: { text: "Up to date", tone: "success" }, needs: false, changes, card: null, sync: "deploy", whole: true, place: false,
     before: deploy.copy ?? null, after: deploy.contents, language: "toml", location: { root: deploy.root, path: deploy.path },
   };
@@ -481,6 +488,34 @@ function shownRow(id: CodeFileId, name: string, text: string | null, input: Code
     before: text, after: text, language: syntaxOf(input.lang), copyOnly: true, ...rest };
 }
 
+/** "1 argument", "3 arguments". */
+const argumentsText = (count: number) => plural(count, "argument");
+
+/**
+ * The line that creates the autos class, to copy. With the robot project read,
+ * it needs the team until the project creates the class with as many
+ * arguments as its constructor takes: the autos register only once it is
+ * created, and a command first used or last removed changes what it takes.
+ */
+function creationRow(creation: AutosCreation, input: CodeFilesInput): CodeFile {
+  const base = shownRow("create", "Create the autos", creation.text, input);
+  if (!input.desktop || input.browser || !input.root || !input.created) return base;
+  const taken = creation.parameters.length;
+  const right = input.created.find((found) => found.arguments === taken);
+  if (right) return { ...base, what: `${right.file}, line ${right.line}`, chip: { text: "In your code", tone: "success" } };
+  const needs = ({ what, ...card }: FileCard & { what: string }): CodeFile => ({ ...base, what, needs: true, chip: { text: "Needs you", tone: "danger" }, card });
+  const wrong = input.created[0];
+  if (wrong) {
+    return needs({ tone: "danger", icon: "error", title: `${creation.className} takes ${argumentsText(taken)} now`,
+      what: `${wrong.file}, line ${wrong.line} · passes ${argumentsText(wrong.arguments)}, takes ${taken}`,
+      lines: [{ key: `${wrong.file}, line ${wrong.line}:`, text: `passes ${argumentsText(wrong.arguments)}. Change it to the line shown here.` }], actions: [] });
+  }
+  return needs({ tone: "danger", icon: "warning", title: `Your code doesn't create ${creation.className} yet`, what: "not found",
+    lines: [{ text: `Its autos reach the chooser once it's created. ${input.lang === "cpp" ? "Copy this into the class that holds your drivetrain, below the drivetrain member."
+      : "Copy this into your robot code where it runs once at startup, after the configure call."}` }],
+    actions: [] });
+}
+
 /**
  * A piece with no file: its code to copy. With a robot project open in the
  * desktop app, a card offers the two ways to give it a file.
@@ -516,8 +551,9 @@ export function codeFiles(input: CodeFilesInput): CodeFile[] {
     return [old ? { ...row, oldSetup: old, card: splitCard(old.name) } : row];
   });
   if (input.call) files.push(shownRow("call", "Configure call", input.call, input));
+  if (input.creation) files.push(creationRow(input.creation, input));
   if (input.browser && input.pack) {
-    files.push(shownRow("pack", "Game pack", input.pack, input, { language: "toml",
+    files.push(shownRow("pack", "Game pack", input.pack, input, { language: "toml", packId: input.packId,
       card: { tone: "info", icon: "info", title: PACK_GOES, lines: [], actions: [{ id: "export-pack", label: "Export TOML", primary: true }] } }));
   }
   if (input.deploy) files.push(deployFile(input, input.deploy));

@@ -5,7 +5,7 @@
 // math.system.plant -> math.system, and ChassisSpeeds -> ChassisVelocities.
 //
 // The Java table matches java/wpilib2027Imports.tsv, checked against the
-// 2027.0.0-alpha-6 jars. C++ mappings come from the published commandsv2-cpp
+// 2027.1-1.0-beta jars. C++ mappings come from the published commandsv2-cpp
 // headers: frc2/command/*.h -> wpi/commands2/*.hpp and frc2 -> wpi::cmd.
 //
 // RobotPy 2027 exports every wpimath class from the top of `wpimath`
@@ -25,7 +25,7 @@ export type WpilibYear = "2026" | "2027";
 
 export const WPILIB_YEARS = ["2026", "2027"] as const satisfies readonly WpilibYear[];
 
-/** 2027 is an alpha, so it stays opt-in and a workspace that never chose lands on 2026. */
+/** 2027 is a beta, so it stays opt-in and a workspace that never chose lands on 2026. */
 export const DEFAULT_WPILIB_YEAR: WpilibYear = "2026";
 
 /** persisted settings and URL state are untrusted, so an unknown value reads as the default. */
@@ -77,6 +77,26 @@ const CPP_NAMES = {
   "frc2::Requirements": "wpi::cmd::Requirements",
 } as const;
 
+/**
+ * the WPILib command framework Java robot code uses. 2027 ships Commands v2
+ * (`org.wpilib.command2`) and Commands v3 (`org.wpilib.command3`) as
+ * vendordeps that conflict; 2026 has Commands v2 alone, and Tempo's Python
+ * and C++ bindings take Commands v2 alone.
+ */
+export type CommandsVersion = "v2" | "v3";
+
+export const DEFAULT_COMMANDS_VERSION: CommandsVersion = "v2";
+
+/** persisted settings are untrusted, so an unknown value reads as the default. */
+export function asCommandsVersion(value: unknown): CommandsVersion {
+  return value === "v3" ? "v3" : DEFAULT_COMMANDS_VERSION;
+}
+
+/** the Java command type robot code passes for `year` and `version`, written in full. */
+export function javaCommandName(year: WpilibYear, version: CommandsVersion = DEFAULT_COMMANDS_VERSION): string {
+  return year === "2027" && version === "v3" ? "org.wpilib.command3.Command" : javaWpilibName("edu.wpi.first.wpilibj2.command.Command", year);
+}
+
 export type JavaWpilibName = keyof typeof JAVA_NAMES;
 export type CppWpilibInclude = keyof typeof CPP_INCLUDES;
 export type CppWpilibName = keyof typeof CPP_NAMES;
@@ -101,6 +121,45 @@ export function cppInclude(path: CppWpilibInclude, year: WpilibYear): string {
 
 export function cppWpilibName(name: CppWpilibName, year: WpilibYear): string {
   return year === "2027" ? CPP_NAMES[name] : name;
+}
+
+let projectGradleRio: string | null = null;
+
+/** the GradleRIO version of the connected Java project, or null with none; it picks between the 2027 spellings. */
+export function setProjectGradleRio(version: string | null): void {
+  projectGradleRio = version;
+}
+
+/** the Java wpimath members generated code calls that WPILib 2027 beta 1 renamed, 2026 name -> beta name. */
+export const JAVA_MEMBERS = {
+  getNEO: "getNeo",
+} as const;
+
+export type JavaWpilibMember = keyof typeof JAVA_MEMBERS;
+
+/** whether Java code for `year` takes the beta 1 names; a 2027 project on an alpha keeps the 2026 ones. */
+const javaBetaNames = (year: WpilibYear, release: string | null) => year === "2027" && !release?.trim().startsWith("2027.0.0-alpha-");
+
+/**
+ * where the WPILib of a GradleRIO (`2027.1-1.0-beta`) or RobotPy (`2027.1.0b1`)
+ * version measures poses from: the blue corner in 2026 and the 2027 alphas, and
+ * the field center, with +x toward the blue wall, since 2027 beta 1. Null with
+ * no version to read.
+ */
+export function wpilibPoseOrigin(version: string | null | undefined): "alwaysBlue" | "fieldCenter" | null {
+  const release = version?.trim() ?? "";
+  if (!/^20\d\d\./.test(release)) return null;
+  return release < "2027." || /^2027\.0\.0-?a/.test(release) ? "alwaysBlue" : "fieldCenter";
+}
+
+/** a wpimath member as this year's Java WPILib spells it. */
+export function javaMember(name: JavaWpilibMember, year: WpilibYear, release: string | null = projectGradleRio): string {
+  return javaBetaNames(year, release) ? JAVA_MEMBERS[name] : name;
+}
+
+/** wpimath's Java class of unit converters, which WPILib 2027 beta 1 renamed from `Units`. */
+export function javaUnitConverters(year: WpilibYear, release: string | null = projectGradleRio): string {
+  return javaBetaNames(year, release) ? "UnitConversions" : "Units";
 }
 
 /** how one RobotPy release spells wpimath: 2026, 2027.0.0a6 (top-level imports, camelCase) or later 2027 (top-level imports, snake_case). */

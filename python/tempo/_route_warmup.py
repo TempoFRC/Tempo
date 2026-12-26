@@ -105,12 +105,7 @@ def _run() -> None:
     from .tempo_facade import Tempo, _Drivetrain
     from .wpi.tempo_command import TempoCommand
 
-    pack = Tempo.pack()
-    length_m, width_m = pack.field_length_m(), pack.field_width_m()
-    fx, fy = _warmup._PROBES[0]
-    x, y = fx * length_m, fy * width_m
-    dx = 1.0 if x < length_m / 2.0 else -1.0
-    dy = 0.6 if y < width_m / 2.0 else -0.6
+    x, y, dx, dy = _warmup._probe_hop(Tempo.pack(), _warmup._PROBES[0])
     route = (Composer.start_at(_Pose(x, y, 0.0))
              .to(_Point(x + dx, y))
              .to(_Point(x + dx * 0.4, y + dy)))

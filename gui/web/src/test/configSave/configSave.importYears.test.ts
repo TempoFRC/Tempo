@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("../../features/robot/constantStore", async (original) => ({ ...(await original<typeof import("../../features/robot/constantStore")>()),
   readConnectedConstants: vi.fn(async () => null), sourceConstantValues: vi.fn(() => ({})) }));
+import { setProjectGradleRio } from "../../code/wpilibNames";
 import { importYears } from "../../code/wpilibYearNames";
 import { fileYears, respellForYear } from "../../features/robot/code/yearSpelling";
 import { changeWpilibYear } from "../../features/robotCode/writtenFiles";
@@ -76,6 +77,26 @@ describe("which year an import belongs to, from the libraries", () => {
     expect(report("#include <wpi/json.h>\n", "cpp", "2027")).toEqual(["wpi/json.h"]);
     expect(report("from wpimath import applyDeadband\n", "python", "2026")).toEqual([]);
     expect(report("from wpimath import applyDeadband\n", "python", "2027")).toEqual(["from wpimath import applyDeadband"]);
+  });
+
+  it.each([
+    ["2027.1-1.0-beta", "UnitConversions", "getNeo"], ["2027.0.0-alpha-8", "Units", "getNEO"], [null, "UnitConversions", "getNeo"],
+  ])("spells Java's renamed converters and NEO for a project on %s", (release, converters, neo) => {
+    const old = "import edu.wpi.first.math.util.Units;\nm = Units.lbsToKilograms(125) + units.Units.Meters.of(1); motor = DCMotor.getNEO(1); // Units.lbsToKilograms\n";
+    const next = `import org.wpilib.math.util.${converters};\nm = ${converters}.lbsToKilograms(125) + units.Units.Meters.of(1); motor = DCMotor.${neo}(1); // Units.lbsToKilograms\n`;
+    setProjectGradleRio(release);
+    try {
+      const unknown = new Set<string>();
+      expect(respellForYear(old, "java", "2027", unknown)).toBe(next);
+      expect(respellForYear(next, "java", "2027", unknown)).toBe(next);
+      expect(respellForYear(next, "java", "2026", unknown)).toBe(old);
+      expect([...unknown]).toEqual([]);
+    } finally { setProjectGradleRio(null); }
+  });
+
+  it("leaves WPILib's own `Units` class alone", () => {
+    const measure = "import org.wpilib.units.Units;\nm = Units.Meters.of(1);\n";
+    expect(respellForYear(measure, "java", "2027")).toBe(measure);
   });
 
   it("translates only to a name the year has", () => {

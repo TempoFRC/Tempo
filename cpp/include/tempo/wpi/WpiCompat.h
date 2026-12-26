@@ -255,7 +255,7 @@ inline bool on_roborio() {
 /// TEMPO_WPILIB_YEAR is 2027 for both and cannot distinguish them.
 ///
 /// A requires-expression detects the enumerator so consumer builds need no
-/// extra flags. Both branches type-check on both alphas.
+/// extra flags. Both branches type-check on every 2027 release.
 template <typename Behavior>
 constexpr Behavior interruption_cancel_self() {
     if constexpr (requires { Behavior::kCancelSelf; }) {
